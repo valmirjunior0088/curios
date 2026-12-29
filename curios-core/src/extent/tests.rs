@@ -1,7 +1,7 @@
 use super::*;
 
 fn anchor(name: &str) -> Anchor {
-    Anchor::of(Anchored::Declaration(Qualifier::from([name])))
+    Anchor::of(Anchored::Declaration(Authored::from([name])))
 }
 
 /// Two anchors of one declaration are one allocation, and anchors order by what they anchor.

@@ -4,7 +4,7 @@
 
 use {
     super::test_support::*,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, Qualifier, fill},
     curios_core::{Enter, Global, Item, Subterm},
     curios_lower::into_core_with_prelude,
     curios_prelude::with_prelude,
@@ -50,7 +50,7 @@ impl Reader {
 
     /// The name the reader's declaration `label` is declared under.
     fn declared(&self, label: &str) -> Global {
-        Global::Authored(self.island().with(label))
+        Global::Authored(self.island().declaring(label))
     }
 
     /// The reader's program over `declarations`, each a `def` of the reader's module.
@@ -79,9 +79,7 @@ struct Counted {
 fn named(body: &Lowered) -> Option<Global> {
     match &**body {
         Node::Transient(Transient::Name(name)) => Some(*name),
-        Node::Transient(Transient::Method(Method { concept, field })) => {
-            Some(Global::Authored(concept.qualifier()?.with(field)))
-        }
+        Node::Transient(Transient::Method(Method { concept, field })) => concept.member(field),
         _ => None,
     }
 }
@@ -122,7 +120,11 @@ fn held(reader: &Reader, under: Option<&Qualifier>) -> Counted {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .filter(|global| {
-                under.is_none_or(|module| paths(global).iter().any(|path| path.is_within(module)))
+                under.is_none_or(|module| {
+                    paths(global)
+                        .iter()
+                        .any(|path| path.scope().is_within(module))
+                })
             })
             .filter_map(|global| Some((global, spell(&spellings, &island, Some(&owner), &global)?)))
             .collect::<Vec<_>>();
@@ -239,9 +241,9 @@ fn a_re_export_of_the_readers_own_module_is_spelled_bare_only_below_its_use() {
                 .unwrap_or_else(|error| panic!("the program lowers: {}", error.format()));
         let spellings = lowered.names.spellings(&text);
         let island = Qualifier::from(["M"]);
-        let x = Global::Authored(Qualifier::from(["M", "Inner", "x"]));
+        let x = Global::Authored(Authored::from(["M", "Inner", "x"]));
         let at = |label: &str| {
-            let owner = Global::Authored(island.with(label));
+            let owner = Global::Authored(island.declaring(label));
 
             spell(&spellings, &island, Some(&owner), &x)
         };

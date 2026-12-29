@@ -16,7 +16,7 @@ use {
         Declarations, Declared, Foreign, Global, Item, Items, Made, MemberDefinition, RecItem,
         Shaped, Term, WitnessId, WitnessKey,
     },
-    curios_common::{Persistent, Qualifier, Sorted},
+    curios_common::{Authored, Persistent, Qualifier, Sorted},
     std::{cell::OnceCell, rc::Rc},
 };
 
@@ -201,7 +201,7 @@ impl Places {
     /// The witnesses the unit declares at `concept` and `key`, in the order of their names: a witness's name states its concept and its key first ([`WitnessId`]), so the ones declared at one key are neighbours, and reading them reads no other.
     pub fn witnesses_at(
         &self,
-        concept: &Qualifier,
+        concept: &Authored,
         key: &WitnessKey,
     ) -> impl Iterator<Item = &Global> {
         let from = Global::Witness(WitnessId::Spelled {

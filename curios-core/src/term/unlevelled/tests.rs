@@ -1,6 +1,6 @@
 //! The hash up to levels and sorts is one for every spelling of a term apart in them alone, and tells two identities and two orders apart.
 
-use {crate::*, curios_common::Qualifier, std::collections::BTreeMap};
+use {crate::*, curios_common::Authored, std::collections::BTreeMap};
 
 fn local(index: u64) -> Term {
     Term::free_var(&Free::local(index, None))
@@ -8,7 +8,7 @@ fn local(index: u64) -> Term {
 
 fn global(name: &str) -> Term {
     Term::instance(
-        Global::Authored(Qualifier::from([name])),
+        Global::Authored(Authored::from([name])),
         Universes::default(),
     )
 }
@@ -27,7 +27,7 @@ fn level_meta(id: usize) -> Level {
 /// `f(x, sort, g<level>)`, a sort and an instance beside the local `x`.
 fn at(x: &Term, sort: Term, level: Level) -> Term {
     let instance = Term::instance(
-        Global::Authored(Qualifier::from(["g"])),
+        Global::Authored(Authored::from(["g"])),
         Universes::levels(vec![level]),
     );
     call([x.clone(), sort, instance])

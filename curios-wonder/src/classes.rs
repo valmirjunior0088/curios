@@ -4,8 +4,7 @@
 
 use {
     crate::{Answered, Diagnosed, Diagnosis, Ended, Placed, Stands, Subject, checked, unlowered},
-    curios_common::{Class, Span},
-    curios_core::Global,
+    curios_common::{Authored, Class, Span},
     curios_pipeline::{Judging, Progress},
     curios_prelude::root_prefixes,
     curios_surface::Overlay,
@@ -42,14 +41,11 @@ impl Placed {
                     default_library: false,
                 });
             }
-            // Each record's span, the whole span it answers over, and the path what it names lies at where that is a declaration's or a module's.
+            // Each record's span, the whole span it answers over, and the scope what it names stands in where that is a declaration, or the module it is.
             let names = written.names.iter().map(|named| {
-                let path = match named.named {
-                    Global::Authored(path) => Some(path),
-                    Global::Witness(_) => None,
-                };
+                let scope = named.named.authored().map(Authored::opens);
 
-                (last_segment(&named.written), named.written.clone(), path)
+                (last_segment(&named.written), named.written.clone(), scope)
             });
             let modules = written
                 .modules
@@ -61,7 +57,7 @@ impl Placed {
                 .map(|field| &field.written)
                 .chain(written.locals.iter().map(|local| &local.written))
                 .map(|span| (span.clone(), span.clone(), None));
-            for (span, whole, path) in names.chain(modules).chain(unplaced) {
+            for (span, whole, scope) in names.chain(modules).chain(unplaced) {
                 let Some(answer) = self.answer(written, span.start) else {
                     continue;
                 };
@@ -76,10 +72,10 @@ impl Placed {
                     Stands::Module { place, .. } => place.as_ref() == Some(&answer.range),
                     Stands::Term { .. } => false,
                 };
-                // The path is the record's, so it speaks of what stands only where the record is what answered.
-                let default_library = path
+                // The scope is the record's, so it speaks of what stands only where the record is what answered.
+                let default_library = scope
                     .filter(|_| answer.range == whole)
-                    .is_some_and(|path| roots.iter().any(|root| path.is_within(root)));
+                    .is_some_and(|scope| roots.iter().any(|root| scope.is_within(root)));
                 classed.entry((span.start, span.end)).or_insert(Classed {
                     span,
                     text: written.text.clone(),

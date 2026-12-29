@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::test_support::*,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, Qualifier, fill},
     curios_core::{Declarations, Global, Subterm, Totality},
     curios_lower::PreparedText,
     curios_prelude::with_prelude,
@@ -289,7 +289,7 @@ fn a_name_a_later_unit_exports_is_spelled_by_either_units_path() {
     let facade = mounted("facade", "pub use /lib/deep/{x}");
     let reader = mounted("reader", "pub def read: /std/Nat = /facade/x;");
     let units = compile_in_order(&[&lib, &facade, &reader]);
-    let x = Global::Authored(Qualifier::from(["lib", "deep", "x"]));
+    let x = Global::Authored(Authored::from(["lib", "deep", "x"]));
 
     with_prelude(|prelude| {
         let inside = units[1]
@@ -360,7 +360,7 @@ fn a_unit_compiled_after_another_restores_none_of_its_records() {
     let totality = |after: &Unit| {
         unit_after("after", "pub def four: /std/Nat = /lib/twice(2);", &[after])
             .classifications()
-            .classified(&Global::Authored(Qualifier::from(["after", "four"])))
+            .classified(&Global::Authored(Authored::from(["after", "four"])))
             .and_then(|classified| classified.totality)
     };
 
@@ -377,7 +377,7 @@ fn a_unit_compiled_after_another_restores_none_of_its_records() {
 
 /// What the record of `/lib/<name>` in `unit` calls the type its second written binder was opened at.
 fn opened_at<'u>(unit: &'u Unit, name: &str) -> Option<&'u str> {
-    let name = Global::Authored(Qualifier::from(["lib", name]));
+    let name = Global::Authored(Authored::from(["lib", name]));
     let held = unit.traces().held(&name).expect("the declaration's record");
     let (_, type_) = &held.concluded().binders[1];
     let Subterm::Var(var) = type_.as_ref() else {
@@ -488,7 +488,7 @@ fn what_a_lowering_minted_is_restored_as_it_was_held() {
     }
 
     let of = |constructor: &str| {
-        let name = Global::Authored(Qualifier::from(["lib", "shapes", "Shape", constructor]));
+        let name = Global::Authored(Authored::from(["lib", "shapes", "Shape", constructor]));
         Rc::clone(
             read.minted()
                 .from

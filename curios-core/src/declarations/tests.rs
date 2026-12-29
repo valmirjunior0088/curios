@@ -1,11 +1,11 @@
 use {
     super::*,
     crate::{test_support::*, *},
-    curios_common::RootKind,
+    curios_common::{Authored, Qualifier, RootKind},
 };
 
 fn definition(name: &str, universe_context: UniverseContext) -> Definition {
-    let global = Global::Authored(Qualifier::from([name]));
+    let global = Global::Authored(Authored::from([name]));
     Definition {
         name: global,
         kind: DefinitionKind::Authored,
@@ -48,7 +48,7 @@ fn a_top_level_rec_item_binds_its_members_in_the_shared_group() {
     assert_eq!(
         opened[0].body,
         Term::instance(
-            Global::Authored(Qualifier::from(["loop"])),
+            Global::Authored(Authored::from(["loop"])),
             Universes::default()
         )
     );
@@ -59,7 +59,7 @@ fn a_top_level_rec_item_binds_its_members_in_the_shared_group() {
 fn an_inhabitant_is_asked_what_its_members_type_and_body_are() {
     let loop_ = fresh(Some("loop"));
     let base = Term::instance(
-        Global::Authored(Qualifier::from(["base"])),
+        Global::Authored(Authored::from(["base"])),
         Universes::default(),
     );
     let without = RecItem::new(vec![(
@@ -77,7 +77,7 @@ fn an_inhabitant_is_asked_what_its_members_type_and_body_are() {
         assert_eq!(item.schemes()[0].2.contains(&base), stated);
         assert_eq!(
             item.reaches()
-                .contains(&Global::Authored(Qualifier::from(["base"]))),
+                .contains(&Global::Authored(Authored::from(["base"]))),
             stated
         );
     }
@@ -106,7 +106,7 @@ fn recursive_members_cannot_silently_discard_different_universe_contexts() {
 fn stored(body: Term) -> Declarations {
     Declarations {
         items: vec![Item::Def(Box::new(Definition {
-            name: Global::Authored(Qualifier::from(["held"])),
+            name: Global::Authored(Authored::from(["held"])),
             kind: DefinitionKind::Authored,
             universe_context: UniverseContext::empty(),
             proof: false,
@@ -139,7 +139,7 @@ fn mine() -> Vec<Mount> {
 /// A metavariable is found beneath a term as at its head, and beside a local of its position.
 #[test]
 fn what_no_finished_module_holds_is_found_where_it_stands() {
-    let owner = Some(Global::Authored(Qualifier::from(["held"])));
+    let owner = Some(Global::Authored(Authored::from(["held"])));
     let local = Free::local(7, Some("y"));
     let hole = MetavarId::from(3);
 
@@ -175,7 +175,7 @@ fn a_finished_term_names_its_own_binders_and_other_definitions() {
             Term::free_var(&binder),
         ),
         Term::instance(
-            Global::Authored(Qualifier::from(["elsewhere"])),
+            Global::Authored(Authored::from(["elsewhere"])),
             Universes::default(),
         ),
     ] {
@@ -217,7 +217,7 @@ fn a_stored_unit_may_not_declare_a_witness_under_its_place() {
     );
 
     let spelled = Global::Witness(WitnessId::Spelled {
-        concept: Qualifier::from(["mine", "Show"]),
+        concept: Authored::from(["mine", "Show"]),
         key: WitnessKey::from([HeadKey::Nat]),
         module: Qualifier::from(["mine", "Shape"]),
         place: 0,
@@ -252,7 +252,7 @@ fn over(items: Vec<Item>) -> Declarations {
 }
 
 fn authored(name: &str) -> Global {
-    Global::Authored(Qualifier::from([name]))
+    Global::Authored(Authored::from([name]))
 }
 
 /// A construction names its declaration in the registry rather than in the variable graph, so `mentions` misses the edge and `reaches` must not.
@@ -467,7 +467,9 @@ fn an_item_follows_what_its_registry_entry_reaches() {
 fn a_lexicon_revised_at_what_changed_answers_as_the_whole_one() {
     let nested = |path: &[&str]| {
         let mut definition = definition("placeholder", UniverseContext::empty());
-        definition.name = Global::Authored(Qualifier::from(path.to_vec()));
+        definition.name = Global::Authored(
+            Authored::read(Qualifier::from(path.to_vec())).expect("a declaration's path"),
+        );
         Item::Def(Box::new(definition))
     };
     let then = over(vec![
@@ -486,8 +488,8 @@ fn a_lexicon_revised_at_what_changed_answers_as_the_whole_one() {
     let changed = [
         authored("Box"),
         authored("Crate"),
-        Global::Authored(Qualifier::from(["gone", "shared"])),
-        Global::Authored(Qualifier::from(["b", "other"])),
+        Global::Authored(Authored::from(["gone", "shared"])),
+        Global::Authored(Authored::from(["b", "other"])),
     ]
     .into_iter()
     .collect::<BTreeSet<_>>();
@@ -564,14 +566,14 @@ fn bits() -> (Item, InductDecl) {
 #[test]
 fn an_item_makes_one_constructor_as_its_family_makes_each() {
     let (item, declaration) = bits();
-    let every = Made::constructors(Qualifier::from(["Bits"]), &declaration);
+    let every = Made::constructors(Authored::from(["Bits"]), &declaration);
 
     assert_eq!(every.len(), 3);
     for made in &every {
         assert_eq!(item.constructor(&made.name).as_ref(), Some(made));
     }
     assert_eq!(
-        item.constructor(&Global::Authored(Qualifier::from(["Bits", "three"]))),
+        item.constructor(&Global::Authored(Authored::from(["Bits", "three"]))),
         None
     );
 }

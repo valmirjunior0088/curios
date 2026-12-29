@@ -58,7 +58,7 @@ pub struct Convoy {
 impl Convoy {
     /// The function `split` is written as, where it is a match on an equation whose goal names a right side no variable solves.
     pub fn of(context: &mut Context, split: &NominalSplit) -> Result<Option<Self>, Error> {
-        let equality = Global::Authored(context.syntax().equality.family.qualifier());
+        let equality = Global::Authored(context.syntax().equality.family.authored());
         if split.name != equality || matches!(&*split.goal, Subterm::Metavar(_)) {
             return Ok(None);
         }

@@ -356,7 +356,7 @@ enum Declared {
 impl FunctionAsked {
     /// The monad a `!` asks for of its region, and a report of an action. `None` where the registry names no `Monad` concept, in an embedding elaborating without the prelude.
     fn monad(context: &Context) -> Option<Self> {
-        let concept = Global::Authored(context.syntax().monad.bind.concept.qualifier());
+        let concept = Global::Authored(context.syntax().monad.bind.concept.authored());
         context.concept(&concept)?;
 
         Some(Self {

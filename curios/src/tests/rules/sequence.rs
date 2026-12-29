@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::test_support::*,
     curios_cert::Refusal,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Build, Global, Intrinsic, Item, Nat, Subterm, Term},
     curios_num::Binary,
     curios_pipeline::{Judging, test_support::*},
@@ -327,7 +327,7 @@ fn a_surrogate_character_built_past_the_elaborator_is_refused_by_its_hidden_fiel
         Vec::new(),
         "the certifier accepts `c` at `A`"
     );
-    let name = Global::Authored(Qualifier::from(["c"]));
+    let name = Global::Authored(Authored::from(["c"]));
     let mut forged = 0;
     for item in program.declarations.items.iter_mut() {
         let Item::Def(definition) = item else {

@@ -565,7 +565,7 @@ fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
 
 /// Whether one of `locals` is held at an equation.
 fn any_equation(context: &mut Context, locals: &[(Free, Term)]) -> Result<bool, Error> {
-    let family = Global::Authored(context.syntax().equality.family.qualifier());
+    let family = Global::Authored(context.syntax().equality.family.authored());
     for (_, type_) in locals {
         let reduced =
             context.within_first_allowance(type_, |context| reduce_with(context, type_))?;
@@ -645,7 +645,7 @@ fn states_a_leaning_one(context: &mut Context, statement: &Term) -> Result<bool,
 
 /// The decision `statement` states, and how it came out, or `None` where it states none.
 fn came_out(context: &mut Context, statement: &Term) -> Result<Option<(Term, bool)>, Error> {
-    let family = Global::Authored(context.syntax().equality.family.qualifier());
+    let family = Global::Authored(context.syntax().equality.family.authored());
     let reduced = reduce_with(context, statement)?;
     let Some([_, decision, case]) = equation_of(family, &reduced) else {
         return Ok(None);
@@ -1159,7 +1159,7 @@ impl<'f> Hypotheses<'f> {
         };
         let type_ = zonk_solved_term_metas(context, &type_);
         let reduced = reduce_with(context, &type_)?;
-        let family = Global::Authored(context.syntax().equality.family.qualifier());
+        let family = Global::Authored(context.syntax().equality.family.authored());
         let [carrier, ..] = equation_of(family, &reduced).expect("a fact is stated by an equation");
         let carrier = carrier.clone();
         let argument = self.outside(&reflexivity_of(context, &reduced));
@@ -1951,7 +1951,7 @@ fn at_proofs(
 /// Whether `statement` equates two proofs, which are one value and rewrite nothing.
 pub fn equates_proofs(context: &mut Context, statement: &Term) -> Result<bool, Error> {
     let reduced = reduce_with(context, statement)?;
-    let family = Global::Authored(context.syntax().equality.family.qualifier());
+    let family = Global::Authored(context.syntax().equality.family.authored());
     let [carrier, ..] = equation_of(family, &reduced).expect("a part is stated by an equation");
     let carrier = carrier.clone();
 
@@ -1967,7 +1967,7 @@ fn solved_part(
     let equality = context.syntax().equality;
     let result = Lowered::hole(context.mint_metavar());
     let matched = Lowered::induct_match_marked(
-        Global::Authored(equality.family.qualifier()),
+        Global::Authored(equality.family.authored()),
         embed(&fact.proof),
         result,
         [(

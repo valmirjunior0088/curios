@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    curios_common::{Lineage, Qualifier},
+    curios_common::{Authored, Lineage},
 };
 
 /// Explication stamps each continuation with the role it fills, which is what lets a dump name a block instead of numbering it. Nothing below reads these — `curios-emit` takes function names only — so they are display and no more; contification adds the contified function's own name on top of them.
@@ -120,7 +120,7 @@ fn a_functions_continuations_are_of_its_lineage() {
         vec![curios_anf::test_support::named_opaque("x")],
     );
 
-    let before = builder.declaring(curios_anf::Declaring::of(Some(Qualifier::from(["pick"]))));
+    let before = builder.declaring(curios_anf::Declaring::of(Some(Authored::from(["pick"]))));
     let pick = builder.reserve_function();
     let subject = builder.value(Some("subject".into()));
     builder.open_block();
@@ -198,7 +198,7 @@ fn a_functions_continuations_are_of_its_lineage() {
 
     let cps = explicated(&module);
     let lineage = Some(Lineage {
-        declaration: Qualifier::from(["pick"]),
+        declaration: Authored::from(["pick"]),
         function: 0,
     });
     let mut continuations = cps
@@ -224,7 +224,7 @@ fn a_functions_continuations_are_of_its_lineage() {
 #[test]
 fn the_shared_carry_is_of_no_lineage() {
     let mut builder = curios_anf::Builder::new();
-    let before = builder.declaring(curios_anf::Declaring::of(Some(Qualifier::from(["bind"]))));
+    let before = builder.declaring(curios_anf::Declaring::of(Some(Authored::from(["bind"]))));
     let bind = builder.reserve_function();
     let suspension = builder.value(Some("suspension".into()));
     let rest = builder.value(Some("rest".into()));
@@ -263,7 +263,7 @@ fn the_shared_carry_is_of_no_lineage() {
     assert_eq!(
         lineage("bind"),
         Some(Lineage {
-            declaration: Qualifier::from(["bind"]),
+            declaration: Authored::from(["bind"]),
             function: 0,
         })
     );

@@ -4,7 +4,7 @@ use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
     curios_analysis::By,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Global, Polarity, Term},
 };
 
@@ -188,7 +188,7 @@ fn any_two_terms_converge_at_a_struct_with_one_inhabitant() {
     let mut certifier = certifier();
     declared(&mut certifier, ONE_INHABITANT);
     certifier.file_polarities(
-        &Global::Authored(Qualifier::from(["Pair"])),
+        &Global::Authored(Authored::from(["Pair"])),
         vec![Polarity::Strict],
     );
     let [u, v, this, that] = terms("(u, v, f(0), g(1))");
@@ -302,7 +302,7 @@ fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
     let mut certifier = certifier();
     declared(&mut certifier, FIELD_LESS_AND_ONE_FIELD);
     for name in ["U", "S"] {
-        certifier.file_polarities(&Global::Authored(Qualifier::from([name])), vec![]);
+        certifier.file_polarities(&Global::Authored(Authored::from([name])), vec![]);
     }
     let [
         function,
@@ -366,7 +366,7 @@ const STUCK: &str = "#{goal = ${goal}, cases = {family = /E}} match c end";
 fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let mut certifier = certifier();
     declared(&mut certifier, NEUTRALS);
-    certifier.file_polarities(&Global::Authored(Qualifier::from(["S"])), vec![]);
+    certifier.file_polarities(&Global::Authored(Authored::from(["S"])), vec![]);
     let stuck = |goal: &str| fill!(STUCK, goal);
     let (function, pair, structure) = (
         stuck("(x: #NatType) -> #NatType"),

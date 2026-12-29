@@ -44,7 +44,7 @@ pub fn wire_term(wire: &WireType, syntax: &SyntaxRegistry) -> Term {
             };
 
             return Term::induct_type_at(
-                Global::Authored(syntax.option.family.qualifier()),
+                Global::Authored(syntax.option.family.authored()),
                 universes,
                 vec![element],
                 Vec::<Term>::new(),

@@ -514,7 +514,7 @@ pub fn value_global(value: &CoreValue) -> Result<Global, ReadError> {
 /// The global `term` names, where it is an absolute path or a witness.
 pub fn term_global(term: &Term<CoreText>) -> Option<Global> {
     match term.as_subterm() {
-        Subterm::Name(name) if name.is_abs() => Some(Global::Authored(*name.qualifier())),
+        Subterm::Name(name) => name.absolute().map(Global::Authored),
         Subterm::Form(CoreForm::Witness(id)) => Some(Global::Witness(*id)),
         _ => None,
     }
@@ -587,10 +587,10 @@ fn form_read(
         Subterm::Type => sort_read(Quality::Type, fields),
         Subterm::Prop => sort_read(Quality::Prop, fields),
         Subterm::Sort => sort_read(Quality::Param(QualityParam(0)), fields),
-        Subterm::Name(name) if name.is_abs() => {
-            instance_read(Global::Authored(*name.qualifier()), fields)
+        Subterm::Name(name) if let Some(declared) = name.absolute() => {
+            instance_read(Global::Authored(declared), fields)
         }
-        Subterm::Name(name) if name.is_single() => match fields.take("binding") {
+        Subterm::Name(name) if !name.is_abs() && name.is_single() => match fields.take("binding") {
             Some(binding) => free_read(binding, name.head()),
             None => Ok(curios_core::Term::free_var(&reader.word(name.head()))),
         },

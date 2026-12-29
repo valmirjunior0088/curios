@@ -1,7 +1,7 @@
 use {
     crate::*,
     curios_cert::{Certifier, carries_information},
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Build, Constructors, Free, Global, GroundSort, InductDecl, Intrinsic, Level, MetavarId,
         Subterm, Telescope, Term, UniverseContext,
@@ -41,7 +41,7 @@ fn display_type_mismatch_shows_both_types() {
 // A witness for a parameterless concept has its own variant: `InvalidWitnessHead` at a fabricated position 0 would tell the user "parameter 1" of a concept that has none, where the dedicated variant states the actual rule — key on parameter heads, or supply the concept through a local `use` binder.
 #[test]
 fn display_parameterless_witness_concept_states_the_rule() {
-    let err = Error::parameterless_witness_concept(Global::Authored(Qualifier::from(["Nothing"])));
+    let err = Error::parameterless_witness_concept(Global::Authored(Authored::from(["Nothing"])));
     assert_eq!(
         err.faithful(&SYNTAX).to_string(),
         "unkeyed witness\n  the concept `/Nothing` has no parameters to key on\n  a global witness keys on its concept's parameter heads\n  supply a parameterless concept through a local `use` binder"
@@ -83,7 +83,7 @@ fn both_checkers_decide_non_informativeness_alike() {
     let binder = |index: u64| Free::local(index, Some("x"));
 
     // A `Prop`-sorted family has to be declared: `Prop` itself is `Type`-sorted, so no closed proposition can be built out of intrinsics and type formers alone. Registering it in both checkers is the whole of the setup either one needs.
-    let held = Global::Authored(Qualifier::from(["Held"]));
+    let held = Global::Authored(Authored::from(["Held"]));
     let declaration = InductDecl::new(
         UniverseContext::default(),
         Telescope::done(Telescope::done(())),

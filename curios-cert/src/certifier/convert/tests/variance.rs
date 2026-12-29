@@ -4,7 +4,7 @@ use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
     curios_analysis::{By, held_levels},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Global, LevelHead, Reducer, UniverseParam, Variance},
 };
 
@@ -34,7 +34,7 @@ end
 
 /// The family `text` writes at `variance`, declared in `certifier` with the vector filed for it, and its name: what a comparison reads is the vector the walk that accepted the entry filed, which a fixture declaring one by hand files for it.
 fn filed(certifier: &mut Certifier, text: &str, path: &str, variance: Variance) -> Global {
-    let name = Global::Authored(Qualifier::from([path]));
+    let name = Global::Authored(Authored::from([path]));
     declared(certifier, &fill!(text, variance = format!("{variance:?}")));
     certifier.file_variances(&name, vec![variance]);
 

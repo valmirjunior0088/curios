@@ -140,12 +140,12 @@ struct Once(Question);
 impl Hash for Once {
     fn hash<H: Hasher>(&self, state: &mut H) {
         mem::discriminant(&self.0).hash(state);
-        let module = match self.0.subject() {
-            Some(Global::Authored(path)) => Some(path),
-            Some(Global::Witness(id)) => Some(id.module()),
+        let segments = match self.0.subject() {
+            Some(Global::Authored(name)) => Some(name.segments()),
+            Some(Global::Witness(id)) => Some(id.module().segments()),
             None => None,
         };
-        module.map(|path| path.segments().as_ptr()).hash(state);
+        segments.map(<[String]>::as_ptr).hash(state);
     }
 }
 

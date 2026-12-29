@@ -1,6 +1,6 @@
 use {
     crate::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Anchor, Anchored, Apply, Bound, Build, Cost, Declarations, Definition, DefinitionKind,
         Extent, Free, Global, Intrinsic, Item, MetavarId, Nat, Subterm, Telescope, Term, Tuple,
@@ -26,7 +26,7 @@ fn lowered_declarations(body: Term) -> Declarations {
     declaring(
         Declarations {
             items: vec![Item::Def(Box::new(Definition {
-                name: Global::Authored(Qualifier::from(["held"])),
+                name: Global::Authored(Authored::from(["held"])),
                 kind: DefinitionKind::Authored,
                 universe_context: UniverseContext::empty(),
                 proof: false,
@@ -92,7 +92,7 @@ fn resolves_a_metavariable_in_an_inductive_match_default() {
     // The catch-all default is a real term position, so a solved metavar sitting in it is resolved like any other.
     let scrutinee = context.fresh(Some("r"));
     let term = Term::induct_match_default(
-        Global::Authored(Qualifier::from(["Opt"])),
+        Global::Authored(Authored::from(["Opt"])),
         Term::free_var(&scrutinee),
         nat(),
         [("none", Vec::<Free>::new(), nat_lit(0))],
@@ -100,7 +100,7 @@ fn resolves_a_metavariable_in_an_inductive_match_default() {
     );
 
     let expected = Term::induct_match_default(
-        Global::Authored(Qualifier::from(["Opt"])),
+        Global::Authored(Authored::from(["Opt"])),
         Term::free_var(&scrutinee),
         nat(),
         [("none", Vec::<Free>::new(), nat_lit(0))],

@@ -8,8 +8,8 @@ use {
     curios_abi::{ForeignFunction, ForeignStore, test_report},
     curios_cert::Refusal,
     curios_common::{
-        About, Candidates, CompilerFault, DEFECT_LINE, Kind, Location, Qualifier, Report, Said,
-        Style, recurse,
+        About, Authored, Candidates, CompilerFault, DEFECT_LINE, Kind, Location, Qualifier, Report,
+        Said, Style, recurse,
     },
     curios_core::{
         Build, Exhaustion, Free, Func, Global, Intrinsic, Let, Places, Program, Shaped, Subterm,
@@ -668,7 +668,7 @@ fn state(entry: &mut curios_core::Entrypoint<Lowered>, tail: &EntryTail, syntax:
             )));
         }
         EntryTail::False => {
-            let empty = Global::Authored(syntax.proof.false_type.qualifier());
+            let empty = Global::Authored(syntax.proof.false_type.authored());
 
             entry.type_ = Some(Lowered::written(empty));
         }
@@ -845,7 +845,7 @@ impl EntryTail {
                             scheduled,
                             skipped: skipped
                                 .iter()
-                                .filter_map(|test| test.qualifier().copied())
+                                .filter_map(|test| test.authored().copied())
                                 .collect(),
                         }
                     })
@@ -892,26 +892,27 @@ impl EntryTail {
 pub struct TestModule {
     pub path: Qualifier,
     pub scheduled: Vec<ScheduledTest>,
-    pub skipped: Vec<Qualifier>,
+    pub skipped: Vec<Authored>,
 }
 
 /// One test a test program runs: its path, and where its name is written, which its runner says of a test that did not pass. `None` where no label of the name was kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScheduledTest {
-    pub path: Qualifier,
+    pub path: Authored,
     pub location: Option<Location>,
 }
 
-/// Whether `prefix` selects `test`: a whole segment at a time, a test at or under it. The one statement of what a test tail's prefixes select, for what it schedules and for the prefixes that select nothing.
+/// Whether `prefix`, a path somebody wrote, selects `test`: a whole segment at a time, the test it names and every test of a module at or under it. The one statement of what a test tail's prefixes select, for what it schedules and for the prefixes that select nothing.
 fn selects(prefix: &Qualifier, test: &Global) -> bool {
-    matches!(test, Global::Authored(path) if path.is_within(prefix))
+    test.authored()
+        .is_some_and(|name| name.opens() == *prefix || name.scope().is_within(prefix))
 }
 
 /// One module's tests as [`EntryTail::schedule`] decides them.
 struct ScheduledModule {
     path: Qualifier,
     scheduled: Vec<Global>,
-    skipped: Vec<Qualifier>,
+    skipped: Vec<Authored>,
 }
 
 /// The tests a schedule's tail runs, in the order it runs them: each module's scheduled tests, a module after the other.
@@ -927,7 +928,7 @@ fn in_module_order(tests: Vec<Global>) -> Vec<(Qualifier, Vec<Global>)> {
     let mut modules: Vec<(Qualifier, Vec<Global>)> = Vec::new();
     for (path, test) in tests
         .into_iter()
-        .filter_map(|test| Some((test.qualifier()?.without_last(), test)))
+        .filter_map(|test| Some((test.authored()?.scope(), test)))
     {
         match modules.iter_mut().find(|(module, _)| *module == path) {
             Some((_, held)) => held.push(test),
@@ -963,7 +964,7 @@ fn test_modules<'a>(
                 .iter()
                 .filter_map(|test| {
                     Some(ScheduledTest {
-                        path: *test.qualifier()?,
+                        path: *test.authored()?,
                         location: Anchors::label(&anchors, test).map(|span| span.location()),
                     })
                 })
@@ -2520,7 +2521,7 @@ fn answered(source: &UnitSource<'_>, unit: &Unit) -> Result<(), CompileError> {
             .places()
             .flat_map(|place| items.declared(place))
             .filter(|(_, declared)| *declared == curios_core::Declared::Foreign)
-            .filter_map(|(name, _)| name.qualifier().map(Qualifier::join))
+            .filter_map(|(name, _)| name.authored().map(Authored::join))
             .collect::<Vec<_>>()
     });
     for (declaration, row) in source.answered() {

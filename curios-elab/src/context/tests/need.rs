@@ -3,7 +3,7 @@
 use {
     crate::context::test_support::*,
     crate::*,
-    curios_common::{InfixOp, Qualifier},
+    curios_common::{Authored, InfixOp, Qualifier},
     curios_core::{
         Build, CalleeId, ConceptDecl, Constructors, Cost, DefinitionKind, Free, Global, GroundSort,
         HeadKey, InductDecl, Instance, Intrinsic, Level, ReduceError, StructDecl, Subterm,
@@ -27,8 +27,8 @@ fn needed(context: &mut Context) -> BTreeSet<Global> {
 #[test]
 fn removing_a_witness_hands_back_every_key_it_held() {
     let mut context = context();
-    let concept = Global::Authored(Qualifier::from(["Show"]));
-    let name = Global::Authored(Qualifier::from(["show"]));
+    let concept = Global::Authored(Authored::from(["Show"]));
+    let name = Global::Authored(Authored::from(["show"]));
     let witness = || Witness {
         name,
         module: Qualifier::empty(),
@@ -183,7 +183,7 @@ fn a_method_a_concept_in_hand_does_not_declare_is_refused_by_its_name() {
 #[test]
 fn an_operator_over_a_concept_without_its_method_is_refused_by_the_methods_name() {
     let mut context = context();
-    let add = Global::Authored(SYNTAX.operator.add.concept.qualifier());
+    let add = Global::Authored(SYNTAX.operator.add.concept.authored());
     context
         .register_struct(
             &add,
@@ -217,7 +217,7 @@ fn an_operator_over_a_concept_without_its_method_is_refused_by_the_methods_name(
 /// An operator's method is called as a call written out is: read as far as its head, refused by its type where that is no function type, and by its count where it takes other than the operator's two operands. One over both operands, its type written as itself or as a call that computes it, is refused neither way.
 #[test]
 fn an_operators_method_is_refused_as_a_call_of_it_is() {
-    let add = Global::Authored(SYNTAX.operator.add.concept.qualifier());
+    let add = Global::Authored(SYNTAX.operator.add.concept.authored());
     let a = Free::local(900, Some("A"));
     let binary = |over: &Term| {
         Term::func_type(
@@ -847,7 +847,7 @@ fn a_proof_applies_another_units_name_wherever_it_is_in_scope() {
 #[test]
 fn a_forgotten_declaration_is_bound_nowhere() {
     let mut context = context();
-    let name = Global::Authored(Qualifier::from(["gone"]));
+    let name = Global::Authored(Authored::from(["gone"]));
     context.define_declaring(
         &name,
         &Term::type_ground(),

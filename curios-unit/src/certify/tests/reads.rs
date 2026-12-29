@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_cert::{Body, Environment, Signature, test_support::*},
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Build, Global, Term, UniverseContext},
     std::collections::BTreeSet,
 };
@@ -95,7 +95,7 @@ fn each_name_of_a_family_holds_what_accepting_its_entry_read() {
 
     for name in [
         global("Counted"),
-        Global::Authored(Qualifier::from(["Counted", "one"])),
+        Global::Authored(Authored::from(["Counted", "one"])),
     ] {
         assert_eq!(
             rechecked.certification().reads(&name),
@@ -124,7 +124,7 @@ end
     );
     assert_eq!(rechecked.refusals(), Vec::new());
     let w = global("W");
-    let sup = Global::Authored(Qualifier::from(["W", "sup"]));
+    let sup = Global::Authored(Authored::from(["W", "sup"]));
 
     for name in [w, sup] {
         let reads = rechecked

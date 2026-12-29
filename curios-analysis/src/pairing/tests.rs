@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Build, Free, Global, Universes},
 };
 
@@ -17,7 +17,7 @@ fn nat(value: usize) -> Term {
 fn defined(name: &'static str) -> Term {
     Term::apply(
         Term::instance(
-            Global::Authored(Qualifier::from([name])),
+            Global::Authored(Authored::from([name])),
             Universes::default(),
         ),
         [local(0)],

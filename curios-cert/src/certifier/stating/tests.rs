@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::test_support::*,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Func, Global, Item, Subterm},
 };
 
@@ -37,7 +37,7 @@ fn body(item: &Item) -> &Term {
 
 /// The entry of the family named `path` that `text` declares.
 fn entry(text: &str, path: &str) -> InductDecl {
-    read_module(text).induct_decls()[&Global::Authored(Qualifier::from([path]))].clone()
+    read_module(text).induct_decls()[&Global::Authored(Authored::from([path]))].clone()
 }
 
 /// A function literal's binders state what the certifier reads of their types, each under the binders before it: `P` at a sort binds no proof, `h` at `P` and `lemma` at a function into `P` bind one, `n` at `Nat` and `F` at a function into a sort none — each the opposite of what the module says.

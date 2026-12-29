@@ -2004,7 +2004,7 @@ pub fn watched(context: &Context, id: MetavarId, origin: Option<&MetavarOrigin>)
             let sequenced = matches!(
                 &site.callee,
                 CalleeId::Method { concept, field }
-                    if *concept == Global::Authored(bind.concept.qualifier()) && field == bind.field
+                    if *concept == Global::Authored(bind.concept.authored()) && field == bind.field
             );
             Watched::Implicit {
                 slot: slot_of(context, site),

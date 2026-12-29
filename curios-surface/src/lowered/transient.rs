@@ -122,7 +122,7 @@ pub struct Method {
 impl From<ConceptMethod> for Method {
     fn from(field: ConceptMethod) -> Self {
         Self {
-            concept: Global::Authored(field.concept.qualifier()),
+            concept: Global::Authored(field.concept.authored()),
             field: field.field.to_string(),
         }
     }

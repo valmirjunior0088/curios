@@ -45,10 +45,10 @@ use {
 
 /// The roster row for `concept`, if it has one. A row carries the names its body writer applies, so that writer and the unused-declaration lint read one value rather than two lists obliged to agree.
 fn derivation_for<'r>(syntax: &'r SyntaxRegistry, concept: &Global) -> Option<Derivation<'r>> {
-    let concept = *concept.qualifier()?;
+    let concept = *concept.authored()?;
     syntax
         .derivation_rows()
-        .find(|derivation| derivation.concept_field().concept.qualifier() == concept)
+        .find(|derivation| derivation.concept_field().concept.authored() == concept)
 }
 
 /// Whether the compiler writes a witness of `concept` at `key`, weak-head normal, for whoever declares it in `module`: a concept of the roster, at a declaration whose representation is open there. Whether what the declaration holds has witnesses of its own is the derivation's to ask.
@@ -249,10 +249,10 @@ fn transparent(
 
 /// The path a declaration or constructor spells as: the type's own name and, for a constructor, its tag — `Ordering/lt`, `Point` — which re-parses wherever the type's name is visible unqualified, the one place a value of it can be written at all. An absolute path would re-parse everywhere but read as `/std/Ordering/Ordering/lt()` in every test report, and a report is where a spelled value is read.
 fn path(name: &Global, tag: Option<&str>) -> String {
-    let qualifier = name
-        .qualifier()
+    let declared = name
+        .authored()
         .expect("a declared type has the path it was declared at");
-    let type_name = qualifier.last();
+    let type_name = declared.label();
     match tag {
         Some(tag) => format!("{type_name}/{tag}"),
         None => type_name.to_string(),
@@ -561,7 +561,7 @@ fn witness_goal(
         ordinal: payload.ordinal,
         premise: premise.map(|variable| {
             Rc::new(WantedPremise {
-                concept: Global::Authored(concept.qualifier()),
+                concept: Global::Authored(concept.authored()),
                 variable: variable.clone(),
             })
         }),
@@ -587,7 +587,7 @@ fn goal_born(context: &mut Context, site: &Site<'_>, provenance: WitnessOrigin) 
 /// What a read the derivation of `derived` makes of its key's own witness is wanted for: `derived`, named as a record of it a reader writes names it, and what the witness is to it, `role`.
 fn wanted_by(derived: SyntaxName, role: WitnessRole) -> WitnessOrigin {
     WitnessOrigin {
-        func: CalleeId::Function(Mention::Declaration(Global::Authored(derived.qualifier()))),
+        func: CalleeId::Function(Mention::Declaration(Global::Authored(derived.authored()))),
         role: Some(role),
     }
 }
@@ -595,7 +595,7 @@ fn wanted_by(derived: SyntaxName, role: WitnessRole) -> WitnessOrigin {
 /// The role of a read of `field` in a derived body whose concept holds `field`'s neither as a premise nor as a superclass.
 fn read_of(field: ConceptMethod) -> WitnessRole {
     WitnessRole::Read {
-        concept: Global::Authored(field.concept.qualifier()),
+        concept: Global::Authored(field.concept.authored()),
         field: Symbol::new(field.field),
     }
 }
@@ -648,7 +648,7 @@ fn lemma_call(
         .chain(args.into_iter().map(|arg| (Plicity::Explicit, arg)))
         .collect::<Vec<_>>();
     Ok(site.at(Lowered::apply_marked(
-        Lowered::written(Global::Authored(lemma.qualifier())),
+        Lowered::written(Global::Authored(lemma.authored())),
         arguments,
     )))
 }
@@ -959,7 +959,7 @@ fn positioned(
     values: [&Free; 2],
 ) -> Result<Lowered, Error> {
     let read = |context: &mut Context, field: ConceptMethod, args: Vec<Lowered>| {
-        let role = WitnessRole::Superclass(Global::Authored(field.concept.qualifier()));
+        let role = WitnessRole::Superclass(Global::Authored(field.concept.authored()));
         key_read(
             context,
             site,
@@ -982,10 +982,10 @@ fn positioned(
     let mut answers = Vec::new();
     for answer in [ord.lt, ord.eq, ord.gt] {
         let law = read(context, key.mono, positions().to_vec())?;
-        answers.push((Atom::from(answer.qualifier().last()), Vec::new(), law));
+        answers.push((Atom::from(answer.authored().label()), Vec::new(), law));
     }
     let answered = site.at(Lowered::induct_match_marked(
-        Global::Authored(ord.ordering.qualifier()),
+        Global::Authored(ord.ordering.authored()),
         read(context, ord.ord, positions().to_vec())?,
         goal(context),
         answers,
@@ -1104,11 +1104,11 @@ fn departing(
     let superclass = |field: ConceptMethod| {
         wanted_by(
             key.mono.concept,
-            WitnessRole::Superclass(Global::Authored(field.concept.qualifier())),
+            WitnessRole::Superclass(Global::Authored(field.concept.authored())),
         )
     };
     if order_departs(context, site, subject, ord, &superclass(ord.ord))? {
-        return Ok(Some(Global::Authored(ord.ord.concept.qualifier())));
+        return Ok(Some(Global::Authored(ord.ord.concept.authored())));
     }
 
     let value = context.fresh(None);
@@ -1123,7 +1123,7 @@ fn departing(
     let written = encoding(context, site, subject, hash, &value)?;
     let written = operation(context, site, &[value], written)?;
     if computes_otherwise(context, &resolved, &written)? {
-        return Ok(Some(Global::Authored(hash.hash.concept.qualifier())));
+        return Ok(Some(Global::Authored(hash.hash.concept.authored())));
     }
 
     Ok(None)
@@ -1276,7 +1276,7 @@ fn departing_order(
     let lawful = row.laws.flips.concept;
     let premise = wanted_by(lawful, WitnessRole::Premise(0));
     if order_departs(context, site, subject, row, &premise)? {
-        return Ok(Some(Global::Authored(row.ord.concept.qualifier())));
+        return Ok(Some(Global::Authored(row.ord.concept.authored())));
     }
 
     let (operator, cmp) = (context.syntax().operator, context.syntax().derivations.cmp);
@@ -1299,7 +1299,7 @@ fn departing_order(
             site.at(syn_call(read, [written])),
         )?;
         if computes_otherwise(context, &resolved, &written)? {
-            return Ok(Some(Global::Authored(method.concept.qualifier())));
+            return Ok(Some(Global::Authored(method.concept.authored())));
         }
     }
 
@@ -1669,7 +1669,7 @@ fn law(context: &mut Context, site: &Site<'_>, asked: LawAsked) -> Lowered {
     let origin = LawOrigin {
         concept: *site.concept,
         key: site.key.clone(),
-        of: Global::Authored(context.syntax().eql.eql.concept.qualifier()),
+        of: Global::Authored(context.syntax().eql.eql.concept.authored()),
         asked,
     };
     site.at(Lowered::metavar_birthed(
@@ -1682,11 +1682,11 @@ fn law(context: &mut Context, site: &Site<'_>, asked: LawAsked) -> Lowered {
 /// The arm of two constructors, `one` of `eq`'s first value and `other` of its second: the zero-arm match on a proof of the proposition nothing proves, which the hypothesis in scope gives where `eql` holds the two apart.
 fn refuted(context: &mut Context, site: &Site<'_>, one: String, other: String) -> Lowered {
     let nothing = site.at(Lowered::written(Global::Authored(
-        context.syntax().proof.false_type.qualifier(),
+        context.syntax().proof.false_type.authored(),
     )));
     let proof = law(context, site, LawAsked::Apart { one, other });
     site.at(Lowered::induct_match_marked(
-        Global::Authored(context.syntax().equality.family.qualifier()),
+        Global::Authored(context.syntax().equality.family.authored()),
         site.at(Lowered::ascribed(proof, nothing)),
         goal(context),
         Vec::<(Atom, Vec<(Plicity, Free)>, Lowered)>::new(),
@@ -1905,11 +1905,11 @@ fn matched(
         // The constructor's one payload is hidden, the value both sides are.
         let payload = context.fresh(None);
         proof = site.at(Lowered::induct_match_marked(
-            Global::Authored(context.syntax().equality.family.qualifier()),
+            Global::Authored(context.syntax().equality.family.authored()),
             equation,
             goal(context),
             [(
-                Atom::from(same.qualifier().last()),
+                Atom::from(same.authored().label()),
                 vec![(Plicity::Implicit, payload)],
                 proof,
             )],
@@ -2217,10 +2217,10 @@ impl<'c> Pieces<'c> {
                 None => answer,
                 Some(before) => {
                     let arms = [(lt, syn_call(lt, [])), (eq, answer), (gt, syn_call(gt, []))].map(
-                        |(name, body)| (Atom::from(name.qualifier().last()), Vec::new(), body),
+                        |(name, body)| (Atom::from(name.authored().label()), Vec::new(), body),
                     );
                     site.at(Lowered::induct_match_marked(
-                        Global::Authored(ordering.qualifier()),
+                        Global::Authored(ordering.authored()),
                         before,
                         goal(context),
                         arms,
@@ -2544,7 +2544,7 @@ fn lockstep(
                 compared,
             )],
             Some(Lowered::apply(
-                Lowered::written(Global::Authored(row.eq.qualifier())),
+                Lowered::written(Global::Authored(row.eq.authored())),
                 Vec::<Lowered>::new(),
             )),
         ));
@@ -2652,7 +2652,7 @@ fn facing<const N: usize>(
                 let apart = constructor(other, other_signature);
                 let payloads = apart.binders(context);
                 let closed = site.at(Lowered::induct_match_marked(
-                    Global::Authored(context.syntax().equality.family.qualifier()),
+                    Global::Authored(context.syntax().equality.family.authored()),
                     Lowered::free_var(tie),
                     goal(context),
                     Vec::<(Atom, Vec<(Plicity, Free)>, Lowered)>::new(),

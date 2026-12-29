@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     curios_analysis::{Analyzed, Driver, PositivityRefusal, positivity_vectors},
     curios_cert::{Certifier, test_support::*},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{
         Atom, Build, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Intrinsic,
         Level, Polarity, Telescope, Term, UniverseContext, Universes,
@@ -17,8 +17,8 @@ use {
 fn a_negative_self_occurrence_is_refused() {
     let mut certifier = certifier();
 
-    let false_name = Global::Authored(Qualifier::from(["False"]));
-    let bad_name = Global::Authored(Qualifier::from(["Bad"]));
+    let false_name = Global::Authored(Authored::from(["False"]));
+    let bad_name = Global::Authored(Authored::from(["Bad"]));
     let false_type = Term::induct_type(false_name, Vec::<Term>::new(), Vec::<Term>::new());
     let bad_type = Term::induct_type(bad_name, Vec::<Term>::new(), Vec::<Term>::new());
 
@@ -50,8 +50,8 @@ fn a_negative_self_occurrence_is_refused() {
 /// An instance names a declaration, so no parameter can be named through one and no case here is an instance. The alias cases below exercise the same arm through delta; these exercise it through beta, zeta and iota.
 #[test]
 fn a_negative_occurrence_through_an_indirection_is_refused() {
-    let false_name = Global::Authored(Qualifier::from(["False"]));
-    let bad_name = Global::Authored(Qualifier::from(["Bad"]));
+    let false_name = Global::Authored(Authored::from(["False"]));
+    let bad_name = Global::Authored(Authored::from(["Bad"]));
     let false_type = Term::induct_type(false_name, Vec::<Term>::new(), Vec::<Term>::new());
     let bad_type = || Term::induct_type(bad_name, Vec::<Term>::new(), Vec::<Term>::new());
     let bound = Free::local(2, Some("X"));
@@ -109,12 +109,12 @@ fn a_negative_occurrence_through_an_indirection_is_refused() {
 fn a_payload_type_the_driver_cannot_reduce_is_refused_not_admitted() {
     let mut certifier = Certifier::new(0);
 
-    let false_name = Global::Authored(Qualifier::from(["False"]));
-    let bad_name = Global::Authored(Qualifier::from(["Bad"]));
+    let false_name = Global::Authored(Authored::from(["False"]));
+    let bad_name = Global::Authored(Authored::from(["Bad"]));
     let false_type = Term::induct_type(false_name, Vec::<Term>::new(), Vec::<Term>::new());
     let bad_type = Term::induct_type(bad_name, Vec::<Term>::new(), Vec::<Term>::new());
 
-    let alias = Global::Authored(Qualifier::from(["D"]));
+    let alias = Global::Authored(Authored::from(["D"]));
     certifier
         .define(
             &alias,
@@ -152,12 +152,12 @@ fn a_payload_type_the_driver_cannot_reduce_is_refused_not_admitted() {
 fn a_payload_behind_a_universe_instance_of_an_alias_is_refused_by_the_rule() {
     let mut certifier = certifier();
 
-    let false_name = Global::Authored(Qualifier::from(["False"]));
-    let bad_name = Global::Authored(Qualifier::from(["Bad"]));
+    let false_name = Global::Authored(Authored::from(["False"]));
+    let bad_name = Global::Authored(Authored::from(["Bad"]));
     let false_type = Term::induct_type(false_name, Vec::<Term>::new(), Vec::<Term>::new());
     let bad_type = Term::induct_type(bad_name, Vec::<Term>::new(), Vec::<Term>::new());
 
-    let alias = Global::Authored(Qualifier::from(["D"]));
+    let alias = Global::Authored(Authored::from(["D"]));
     certifier
         .define(
             &alias,
@@ -198,12 +198,12 @@ fn a_payload_behind_a_universe_instance_of_an_alias_is_refused_by_the_rule() {
 /// Reporting it as not strictly positive would have a certifier out of budget blame a sound declaration, as it would `/std/Toml/Toml`, whose recursion reaches the walk through `Map`.
 #[test]
 fn a_strict_payload_the_driver_cannot_reduce_is_refused_for_the_budget() {
-    let good_name = Global::Authored(Qualifier::from(["Good"]));
+    let good_name = Global::Authored(Authored::from(["Good"]));
 
     for budget in [0, 100_000] {
         let mut certifier = Certifier::new(budget);
 
-        let alias = Global::Authored(Qualifier::from(["D"]));
+        let alias = Global::Authored(Authored::from(["D"]));
         certifier
             .define(
                 &alias,
@@ -244,12 +244,12 @@ fn a_strict_payload_the_driver_cannot_reduce_is_refused_for_the_budget() {
 /// A set the driver cannot finish reading is refused for the budget though nothing read reaches back: `Wrap`'s constructor takes `D(Wrap)`, where `D` is a definition discarding its argument for `Nat`, which the certifier has no budget to unfold, so the walk reads `Wrap` under a head it cannot see through. Accepted, the set would file a vector computed past that reading, and one of a parameter standing under the alias holds a `Mixed` no declaration put there, which a family declared later and stored in that parameter is refused by with no word of the budget.
 #[test]
 fn a_set_the_driver_cannot_finish_reading_is_refused_for_the_budget() {
-    let wrap_name = Global::Authored(Qualifier::from(["Wrap"]));
+    let wrap_name = Global::Authored(Authored::from(["Wrap"]));
 
     for budget in [0, 100_000] {
         let mut certifier = Certifier::new(budget);
 
-        let alias = Global::Authored(Qualifier::from(["D"]));
+        let alias = Global::Authored(Authored::from(["D"]));
         let discarded = Free::local(1, Some("x"));
         certifier
             .define(
@@ -300,7 +300,7 @@ fn a_set_the_driver_cannot_finish_reading_is_refused_for_the_budget() {
 fn a_strict_self_occurrence_is_admitted() {
     let mut certifier = certifier();
 
-    let name = Global::Authored(Qualifier::from(["Chain"]));
+    let name = Global::Authored(Authored::from(["Chain"]));
     let self_type = Term::induct_type(name, Vec::<Term>::new(), Vec::<Term>::new());
     let mut inducts = BTreeMap::new();
     inducts.insert(
@@ -405,7 +405,7 @@ fn what_a_group_is_judged_is_what_its_equations_say() {
             .map(|_| [(); 2].map(|()| Holds::drawn(&mut draw, members, 3)))
             .collect::<Vec<_>>();
         let names = (0..members)
-            .map(|member| Global::Authored(Qualifier::from([format!("G{member}").as_str()])))
+            .map(|member| Global::Authored(Authored::from([format!("G{member}").as_str()])))
             .collect::<Vec<_>>();
 
         let mut vectors = vec![Polarity::Unused; members];
@@ -532,7 +532,7 @@ fn a_family_met_through_a_recursion_is_followed_as_one_met_by_name() {
             declared(&mut certifier, &fill!(HOLDER, holder));
             let inducts = [held, holder]
                 .map(|name| {
-                    let name = Global::Authored(Qualifier::from([name]));
+                    let name = Global::Authored(Authored::from([name]));
                     let declaration = Driver::induct_decl(&certifier, &name)
                         .cloned()
                         .expect("each family is declared");
@@ -559,8 +559,8 @@ fn a_family_met_through_a_recursion_is_followed_as_one_met_by_name() {
 fn a_carried_polarity_vector_is_recomputed_rather_than_believed() {
     let mut certifier = certifier();
 
-    let false_name = Global::Authored(Qualifier::from(["False"]));
-    let bad_name = Global::Authored(Qualifier::from(["Bad"]));
+    let false_name = Global::Authored(Authored::from(["False"]));
+    let bad_name = Global::Authored(Authored::from(["Bad"]));
     let false_type = Term::induct_type(false_name, Vec::<Term>::new(), Vec::<Term>::new());
     let bad_type = Term::induct_type(bad_name, Vec::<Term>::new(), Vec::<Term>::new());
 
@@ -597,8 +597,8 @@ fn a_carried_polarity_vector_is_recomputed_rather_than_believed() {
 fn a_vector_an_entry_is_handed_in_with_is_not_the_certifiers() {
     let mut certifier = certifier();
 
-    let wrapper_name = Global::Authored(Qualifier::from(["Wrapper"]));
-    let outer_name = Global::Authored(Qualifier::from(["Outer"]));
+    let wrapper_name = Global::Authored(Authored::from(["Wrapper"]));
+    let outer_name = Global::Authored(Authored::from(["Outer"]));
     let outer_type = Term::induct_type(outer_name, Vec::<Term>::new(), Vec::<Term>::new());
 
     // Registered, never analyzed: the lie rides on `polarities` and only a registry lookup can read it.
@@ -641,8 +641,8 @@ fn a_vector_an_entry_is_handed_in_with_is_not_the_certifiers() {
 fn a_tower_of_negations_is_analysed_on_the_default_stack() {
     let mut certifier = certifier();
 
-    let false_name = Global::Authored(Qualifier::from(["False"]));
-    let bad_name = Global::Authored(Qualifier::from(["Bad"]));
+    let false_name = Global::Authored(Authored::from(["False"]));
+    let bad_name = Global::Authored(Authored::from(["Bad"]));
     let false_type = || Term::induct_type(false_name, Vec::<Term>::new(), Vec::<Term>::new());
 
     let mut tower = false_type();
@@ -712,7 +712,7 @@ fn a_group_not_shown_to_end_is_read_as_written() {
     // The three families are one set, since a family outside it the driver has not judged reaches back at `Mixed`.
     let inducts = ["N", "Zero", "W"]
         .map(|name| {
-            let name = Global::Authored(Qualifier::from([name]));
+            let name = Global::Authored(Authored::from([name]));
             let declaration = Driver::induct_decl(&certifier, &name)
                 .cloned()
                 .expect("each family is declared");

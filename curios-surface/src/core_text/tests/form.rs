@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{CoreText, Faithful, Refusal, SYNTAX, Spellable, Spelling, parse_whole_term},
-    curios_common::{Qualifier, Source, Symbol},
+    curios_common::{Authored, Qualifier, Source, Symbol},
     curios_core::{
         Build, CalleeId, Cases, Declarations, Field, Free, Func, FuncType, Global, GroundSort,
         HeadKey, Intrinsic, Item, Let, Level, Many, Match, Mention, MetavarId, MetavarOrigin, Nat,
@@ -175,7 +175,7 @@ fn a_type_formers_eta_form_is_written_as_its_lambda() {
 #[test]
 fn a_witness_is_named_by_its_concept_and_key() {
     let witness = Global::Witness(WitnessId::Spelled {
-        concept: Qualifier::from(["std", "Show"]),
+        concept: Authored::from(["std", "Show"]),
         key: WitnessKey::from([HeadKey::Nat]),
         module: Qualifier::from(["std", "Nat"]),
         place: 0,

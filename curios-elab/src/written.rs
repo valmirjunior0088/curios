@@ -656,7 +656,7 @@ impl Writing {
         // A numeral takes no written argument either: the call elaboration writes for one at a type that is none of the literal's own stands as the numeral, where resolution would put the dictionary back.
         let number = context.syntax().number.number;
         if restored
-            && number.concept.qualifier() == path
+            && number.concept.authored() == path
             && number.field == label
             && let Some([spelled]) = arguments
             && spelled.plicity == Plicity::Explicit
@@ -890,7 +890,7 @@ impl Writing {
         function: &Func,
         arguments: &[Argument],
     ) -> Option<Lowered> {
-        let equality = Global::Authored(context.syntax().equality.family.qualifier());
+        let equality = Global::Authored(context.syntax().equality.family.authored());
         let left = function.kept_side(&equality, || context.fresh(None))?;
         let [side, equation, ..] = arguments else {
             return None;
@@ -1260,7 +1260,7 @@ impl Writing {
             return None;
         }
         let decision = intrinsic.signature().decision?;
-        let holds = Global::Authored(context.syntax().proof.holds.qualifier());
+        let holds = Global::Authored(context.syntax().proof.holds.authored());
         let bound = self.instantiated(&Term::apply(
             Term::instance(holds, Universes::default()),
             [decision],
@@ -1588,7 +1588,7 @@ fn answered_by_the_carrier(context: &mut Context, op: InfixOp, intrinsic: &Intri
         _ => return false,
     };
     let method = context.syntax().operator_method(op).method;
-    let concept = Global::Authored(method.concept.qualifier());
+    let concept = Global::Authored(method.concept.authored());
     let Some(universe_context) = context
         .struct_decl(&concept)
         .map(|record| record.universe_context.clone())
@@ -1631,7 +1631,7 @@ fn local_root(term: &Term) -> Option<&Free> {
 
 /// The proof a call of the operation `intrinsic` is handed for its bound, by the place of the operand it stands for, where the operation holds one. The node holds what `/sys` makes of that proof ([`known_of_holds`](curios_surface::ProofSyntax::known_of_holds)), which no program writes; an operand that is not so made is handed as it stands.
 fn handed(context: &Context, intrinsic: &Intrinsic) -> Option<(usize, Term)> {
-    let known = Global::Authored(context.syntax().proof.known_of_holds.qualifier());
+    let known = Global::Authored(context.syntax().proof.known_of_holds.authored());
     let held = intrinsic.bound()?;
     let proof = match &**held {
         Subterm::Apply(Apply { head, arguments }) => match (&**head, &arguments[..]) {

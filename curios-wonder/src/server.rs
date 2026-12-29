@@ -1266,7 +1266,7 @@ fn outline(buffer: &Source, checked: &Placed) -> Vec<DocumentSymbol> {
             };
             // A witness is known by its head as written, and every other definition by the last segment of its path.
             let name = match &described.name {
-                Global::Authored(name) => name.last(),
+                Global::Authored(name) => name.label(),
                 Global::Witness(_) => described.asked.as_str(),
             };
             let label = range(&named.written);

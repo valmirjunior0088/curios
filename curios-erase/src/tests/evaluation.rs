@@ -6,7 +6,7 @@ use {
     crate::*,
     curios_abi::test_report,
     curios_cert::Certifier,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Build, DEFAULT_BUDGET},
     curios_surface::SYNTAX,
     std::sync::Arc,
@@ -429,7 +429,7 @@ fn a_computed_only_evaluation_cycle_is_rejected_as_an_error() {
     // rec a = b; b = a — a mutual value-level cycle no forcing order satisfies, each stating the zero a recursion not shown to end owes. The verifier rejects it; erasure surfaces the diagnostic as an error, never a panic.
     let type_ = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
     let member = |name: &str, body| curios_core::Definition {
-        name: curios_core::Global::Authored(Qualifier::from([name])),
+        name: curios_core::Global::Authored(Authored::from([name])),
         kind: curios_core::DefinitionKind::Authored,
         universe_context: curios_core::UniverseContext::empty(),
         proof: false,

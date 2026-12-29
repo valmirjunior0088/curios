@@ -5,7 +5,7 @@ use {
     crate::test_support::*,
     crate::*,
     curios_cert::Certifier,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Build, DEFAULT_BUDGET, test_support::BuildMatch},
 };
 
@@ -75,7 +75,7 @@ fn decided_bound() -> ([curios_core::Item; 2], curios_core::Term, curios_core::T
     let walks = curios_core::RecItem::new(vec![(
         walk,
         curios_core::Definition {
-            name: curios_core::Global::Authored(Qualifier::from(["walk"])),
+            name: curios_core::Global::Authored(Authored::from(["walk"])),
             kind: curios_core::DefinitionKind::Authored,
             universe_context: curios_core::UniverseContext::empty(),
             proof: false,

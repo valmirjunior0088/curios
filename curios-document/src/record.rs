@@ -3,7 +3,7 @@
 //! **A library is documented for its consumers.** That is the one audience this record knows: which modules and declarations appear is the export view the lowering resolved to a fixed point, so a private declaration is absent rather than hidden and a re-export is an entry of the declaration it names, by the path every mark names it by — or, when the declaration's own module has no page, the facade pattern, the declaration itself, documented where the re-export puts it and reached by every mark that names it; a constructor appears only when the representation is public, a field likewise, and a test never. A program has no consumer, so nothing here documents one.
 
 use {
-    curios_common::{Class, Qualifier},
+    curios_common::{Authored, Class, Qualifier},
     std::ops::Range,
 };
 
@@ -55,7 +55,7 @@ pub enum Entry {
 #[curios_archive::archived]
 pub struct ExposureLine {
     /// The declaration whose members they are, by the path a consumer names it.
-    pub owner: Qualifier,
+    pub owner: Authored,
     /// The members the line exposes, as it lists them; a glob's, in the order their owner declares them.
     pub names: Vec<String>,
     /// The line as a module writes it of each member alone, in `names`' order, `pub use Option/{none}`, the owner and the member marked as a signature's names are: what a page shows of one member where its module exposes it.
@@ -213,7 +213,7 @@ pub enum Marked {
         /// What the declaration is painted as, read off what it states; `None` where the compilation does not say.
         class: Option<Class>,
         /// The path a consumer names the declaration by — a [`Declaration::named`], never a declaration site inside a root this unit keeps to itself.
-        referent: Qualifier,
+        referent: Authored,
         /// Whether the referent lies within the documented unit, and so has a page in the same bundle.
         within: bool,
     },

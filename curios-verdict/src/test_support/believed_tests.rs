@@ -4,7 +4,7 @@ use {
     super::*,
     crate::*,
     curios_cert::{Error, Refusal},
-    curios_common::{Qualifier, RootKind, fill},
+    curios_common::{Authored, Qualifier, RootKind, fill},
     curios_core::{Declarations, Entrypoint, Global, Program, Term, Totality, Universes},
     curios_pipeline::{Earlier, Judging, Read, test_support::*},
     curios_surface::{Anchors, CoreFile, to_core},
@@ -13,7 +13,9 @@ use {
 
 /// The declaration `/<path>`.
 fn named(path: &str) -> Global {
-    Global::Authored(Qualifier::from(path.split('/')))
+    Global::Authored(
+        Authored::read(Qualifier::from(path.split('/'))).expect("a declaration's path"),
+    )
 }
 
 /// What the certifier says of `proof`, Curios/Core closing with a term, put at `/sys/Bool/False` over the prelude and every unit `history` built, through the walk a compilation puts a program to.
@@ -29,7 +31,7 @@ fn put(history: &History, proof: &str) -> Vec<Refusal> {
                 entrypoint: Entrypoint {
                     body: entry.expect("the proof closes with a term").body,
                     type_: Some(Term::instance(
-                        Global::Authored(SYNTAX.proof.false_type.qualifier()),
+                        Global::Authored(SYNTAX.proof.false_type.authored()),
                         Universes::default(),
                     )),
                 },

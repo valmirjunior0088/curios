@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::Global,
 };
 
@@ -12,7 +12,7 @@ const BOTTOMED: &str = "concept /C: pub Type { bot: /sys/Bool/False }";
 
 /// `/C/bot`, the path the method is named by.
 fn method() -> Global {
-    Global::Authored(Qualifier::from(["C", "bot"]))
+    Global::Authored(Authored::from(["C", "bot"]))
 }
 
 /// A method is its concept's field, and no definition: named as a declaration, its path names nothing the certifier holds.
@@ -50,7 +50,7 @@ fn a_definition_under_a_constructors_name_is_a_second_declaration_of_it() {
         PROPOSITIONS,
         CONSTRUCTOR_STATED_AT_FALSE
     ));
-    let constructor = Global::Authored(Qualifier::from(["T", "mk"]));
+    let constructor = Global::Authored(Authored::from(["T", "mk"]));
 
     assert!(
         matches!(
@@ -156,7 +156,7 @@ def /claimed: Type = /Box;
     assert!(
         matches!(
             &verdicts[..],
-            [Refusal { name: Some(name), .. }] if *name == Global::Authored(Qualifier::from(["claimed"]))
+            [Refusal { name: Some(name), .. }] if *name == Global::Authored(Authored::from(["claimed"]))
         ),
         "{verdicts:?}"
     );

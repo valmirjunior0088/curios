@@ -4,7 +4,7 @@ use {
     super::*,
     crate::{test_support::*, tests::test_support::*, *},
     curios_abi::{TEST_REPORT, WireResults, WireReturn, WireType},
-    curios_common::{Qualifier, RootKind, test_support::*},
+    curios_common::{Authored, Qualifier, RootKind, test_support::*},
     curios_core::{
         Build, Definition, Exhaustion, Free, Global, Intrinsic, Item, ItemRun, Places, Term,
     },
@@ -95,12 +95,12 @@ fn no_public_declaration_of_the_library_is_the_procedures_alone() {
         let spellings = reader.names.spellings(&text);
         let (island, owner) = (
             Qualifier::empty(),
-            Global::Authored(Qualifier::from(["probe"])),
+            Global::Authored(Authored::from(["probe"])),
         );
         let alone = SYNTAX
             .entailment
             .targets(SYNTAX.equality, SYNTAX.conjunction, SYNTAX.eql)
-            .map(|name| Global::Authored(name.qualifier()))
+            .map(|name| Global::Authored(name.authored()))
             .filter(|name| spell(&spellings, &island, Some(&owner), name).is_some())
             .filter(|name| !named.contains(name))
             .map(|name| name.faithful().to_string())
@@ -362,10 +362,10 @@ fn a_proof_that_reads_no_subtraction_and_no_magnitude_asks_for_no_lemma_of_eithe
         let [_, std] = prelude else {
             panic!("the prelude has two roots")
         };
-        let name = Global::Authored(Qualifier::from(["std", "Nat", "log2", "bounds"]));
+        let name = Global::Authored(Authored::from(["std", "Nat", "log2", "bounds"]));
         let trace = std.traces().of(&name).expect("the declaration's trace");
         let asked = |lemma: SyntaxName| {
-            let lemma = Global::Authored(lemma.qualifier());
+            let lemma = Global::Authored(lemma.authored());
 
             trace
                 .asked()
@@ -713,7 +713,7 @@ fn defs_in_runs(
     let mut weighed = Vec::new();
     for (_, module, tree) in trees {
         add_beside_each_def(&mut tree.items.clone(), module, &mut |module, member| {
-            let name = Global::Authored(module.with(member.label.as_str()));
+            let name = Global::Authored(module.declaring(member.label.as_str()));
             let weight = definitions.get(&name).map_or(1, |definition| {
                 definition.type_.distinct_nodes() + definition.body.distinct_nodes()
             });
@@ -799,7 +799,8 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             .filter(|(_, module, tree)| {
                 let mut holds = false;
                 add_beside_each_def(&mut tree.items.clone(), module, &mut |module, member| {
-                    holds |= own.contains(&Global::Authored(module.with(member.label.as_str())));
+                    holds |=
+                        own.contains(&Global::Authored(module.declaring(member.label.as_str())));
                     Vec::new()
                 });
                 holds
@@ -862,7 +863,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                     let mut tree = tree.clone();
                     add_beside_each_def(&mut tree.items, module, &mut |module, member| {
                         let label = member.label.as_str();
-                        let name = Global::Authored(module.with(label));
+                        let name = Global::Authored(module.declaring(label));
                         let definition = definitions.get(&name).unwrap_or_else(|| {
                             panic!(
                                 "the library defines {}, a `let` of its source",
@@ -883,7 +884,7 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                         let (printed, same) =
                             (format!("{label}_as_printed"), format!("{label}_reads_back"));
                         for (added, is_proof) in [(&printed, false), (&same, true)] {
-                            let added = Global::Authored(module.with(added.as_str()));
+                            let added = Global::Authored(module.declaring(added.as_str()));
                             assert!(
                                 !definitions.contains_key(&added),
                                 "the library declares {}, the name the sweep writes beside {}",

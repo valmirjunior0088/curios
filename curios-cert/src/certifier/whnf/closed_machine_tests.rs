@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Global, Reducer, Subterm, UniverseContext},
 };
 
@@ -16,7 +16,7 @@ def /twice: (f: (x: #NatType) -> #NatType) -> (x: #NatType) -> #NatType =
 
 /// The name [`TWICE`] declares `g` under.
 fn g() -> Global {
-    Global::Authored(Qualifier::from(["g"]))
+    Global::Authored(Authored::from(["g"]))
 }
 
 /// A global name handed to a closed function stays a name in what the machine hands back, exactly as it does under the strategy: `twice(g)` at a plain demand is `(x) => g(g(x))` with `g` *named*, not `g`'s body substituted twice. A machine that evaluates every beta argument and substitutes its value would inline a function-valued global's definition once per occurrence — and a web of definitions each naming the one before it twice would come back as a graph whose tree is `2^n`. The strategy substitutes the argument as written, so the two reducts would differ here, and this fixture is the one that sees it.
@@ -654,7 +654,7 @@ fn declare_opaque_cases(certifier: &mut Certifier) {
     ] {
         certifier
             .declare(
-                &Global::Authored(Qualifier::from([name])),
+                &Global::Authored(Authored::from([name])),
                 &term(type_),
                 &UniverseContext::default(),
             )

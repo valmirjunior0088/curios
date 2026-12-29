@@ -1,6 +1,11 @@
 //! The bundle's addressing and what it writes: a declaration is found where it is drawn whole, which for a path that is a module too is the path's own page; the rail lists the root's paths and opens the branch a page is on; and a page opens on the declaration at its path and lists what its module exposes, each thing once.
 
-use {super::*, crate::*, curios_common::test_support::*, std::fs};
+use {
+    super::*,
+    crate::*,
+    curios_common::{Authored, test_support::*},
+    std::fs,
+};
 
 fn signature(text: &str) -> Signature {
     Signature {
@@ -108,7 +113,7 @@ fn record() -> Documentation {
                     )),
                     // `pub use Shape/*`, which exposes the constructors at `/shapes/circle` and `/shapes/square`.
                     Entry::Exposure(ExposureLine {
-                        owner: Qualifier::from(["shapes", "Shape", "Shape"]),
+                        owner: Authored::from(["shapes", "Shape", "Shape"]),
                         names: vec!["circle".to_string(), "square".to_string()],
                         alone: vec![
                             signature("pub use Shape/{circle}"),
@@ -542,7 +547,7 @@ fn a_member_a_line_exposes_says_what_it_is() {
     record.modules[0]
         .entries
         .push(Entry::Exposure(ExposureLine {
-            owner: Qualifier::from(["shapes", "Area"]),
+            owner: Authored::from(["shapes", "Area"]),
             names: vec!["area".to_string()],
             alone: vec![signature("pub use Area/{area}")],
         }));

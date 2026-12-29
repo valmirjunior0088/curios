@@ -56,7 +56,7 @@ pub enum Resolution {
 
 /// Whether `slot`, a bound's, is that of the library's door to the procedure, `prove()`: the proof is what its caller asks for, so there is none to write as its argument.
 pub fn asks_for_its_bound(context: &Context, slot: &ArgumentSlot) -> bool {
-    let door = Global::Authored(context.syntax().entailment.prove.qualifier());
+    let door = Global::Authored(context.syntax().entailment.prove.authored());
 
     matches!(&slot.callee, Callee::Function(Mention::Declaration(name)) if *name == door)
 }
@@ -77,7 +77,7 @@ pub fn callee(context: &Context, func: &CalleeId) -> Callee {
             let method = context.syntax().operator_method(*op).method;
             Callee::Operator {
                 op: *op,
-                method: Global::Authored(method.concept.qualifier().with(method.field)),
+                method: Global::Authored(method.concept.authored().member(method.field)),
             }
         }
         // A witness with no table entry is left as the bare identity: coherence has nothing to rename it by, and a report naming the global beats one naming nothing.
@@ -98,10 +98,8 @@ pub fn callee(context: &Context, func: &CalleeId) -> Callee {
         },
         CalleeId::Function(name) => Callee::Function(*name),
         // A method is reported by the path a program calls it at, as a function it calls is.
-        CalleeId::Method { concept, field } => match concept.qualifier() {
-            Some(path) => {
-                Callee::Function(Mention::Declaration(Global::Authored(path.with(field))))
-            }
+        CalleeId::Method { concept, field } => match concept.member(field) {
+            Some(method) => Callee::Function(Mention::Declaration(method)),
             None => Callee::Anonymous,
         },
         CalleeId::Structure(name) => Callee::Structure(*name),
@@ -382,7 +380,7 @@ fn diagnose_need(
 
 /// The global `name` is, as a term a report spells by its reader's imports.
 fn global(name: SyntaxName) -> Term {
-    Term::instance(Global::Authored(name.qualifier()), Universes::default())
+    Term::instance(Global::Authored(name.authored()), Universes::default())
 }
 
 /// When `goal` is the registry's `Add` at `/std/Str`, the two functions that join text, for the report to name: `+` is no operator of text.
@@ -393,14 +391,14 @@ fn diagnose_joining(context: &mut Reporting, goal: &Term) -> Option<Box<Joining>
     let Global::Authored(concept_path) = &concept_name else {
         return None;
     };
-    if *concept_path != syntax.operator.add.concept.qualifier() {
+    if *concept_path != syntax.operator.add.concept.authored() {
         return None;
     }
     let [operand] = params.as_slice() else {
         return None;
     };
     let operand = reduce_with(context, operand).ok()?;
-    let text = HeadKey::Nominal(Global::Authored(syntax.string.string.qualifier()));
+    let text = HeadKey::Nominal(Global::Authored(syntax.string.string.authored()));
 
     (HeadKey::of_whnf(&operand)? == text).then(|| {
         Box::new(Joining::new(
@@ -421,7 +419,7 @@ fn closing_reduct(context: &mut Context, goal: &Term) -> Option<(Term, Term)> {
     let Global::Authored(concept_path) = &concept_name else {
         return None;
     };
-    if *concept_path != context.syntax().program.execute.concept.qualifier() {
+    if *concept_path != context.syntax().program.execute.concept.authored() {
         return None;
     }
     let [closing] = params.as_slice() else {
@@ -449,13 +447,13 @@ fn diagnose_closing(context: &mut Reporting, goal: &Term, reduct: Option<&Term>)
         return None;
     };
     let syntax = context.syntax();
-    if *concept_path != syntax.program.execute.concept.qualifier() {
+    if *concept_path != syntax.program.execute.concept.authored() {
         return None;
     }
     let [closing] = params.as_slice() else {
         return None;
     };
-    let test = HeadKey::Nominal(Global::Authored(syntax.test.test_type.qualifier()));
+    let test = HeadKey::Nominal(Global::Authored(syntax.test.test_type.authored()));
     let tested = reduce_with(context, closing)
         .ok()
         .and_then(|closing| HeadKey::of_whnf(&closing))
@@ -480,7 +478,7 @@ fn diagnose_embedding(
     let Global::Authored(concept_path) = &concept_name else {
         return None;
     };
-    if *concept_path != context.syntax().lift.lift.concept.qualifier() {
+    if *concept_path != context.syntax().lift.lift.concept.authored() {
         return None;
     }
     let [source, target] = params.as_slice() else {
@@ -494,7 +492,7 @@ fn diagnose_embedding(
         .each_ref()
         .map(|head| head.as_ref().and_then(MonadHead::former));
     // Whether the source is a monad at all, as a `!` asks it ([`has_witness_at`]). A variable is one as far as its type says, and its `Monad` comes with the premise that embeds it.
-    let monad_concept = Global::Authored(context.syntax().monad.bind.concept.qualifier());
+    let monad_concept = Global::Authored(context.syntax().monad.bind.concept.authored());
     let source_is_monad = match &heads[0] {
         Some(former @ MonadHead::Former(_)) => {
             let found = has_witness_at(context, &monad_concept, slice::from_ref(former));
@@ -851,7 +849,7 @@ pub fn may_embed(
     let (Some(own), Some(wanted)) = (own, wanted) else {
         return Ok(true);
     };
-    let lift = Global::Authored(context.syntax().lift.lift.concept.qualifier());
+    let lift = Global::Authored(context.syntax().lift.lift.concept.authored());
     let heads = [own.clone(), wanted.clone()];
     if module.is_some_and(|module| may_declare(context, module, &lift, &heads)) {
         return Ok(true);
@@ -1905,7 +1903,7 @@ impl OpenEmbedding {
         let Some((concept, universes, params)) = as_concept_app(context, &goal) else {
             return Ok(None);
         };
-        if concept != Global::Authored(context.syntax().lift.lift.concept.qualifier()) {
+        if concept != Global::Authored(context.syntax().lift.lift.concept.authored()) {
             return Ok(None);
         }
         let monads = params

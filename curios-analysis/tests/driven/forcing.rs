@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     curios_analysis::{Invert, another_case, invert_indices, solve_indices},
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Build, Free, Func, FuncType, Global, GroundSort, Intrinsic, Level, Nat, StructDecl,
         StructType, Subterm, Telescope, Term, UniverseContext, Universes,
@@ -31,7 +31,7 @@ fn a_field_at_a_sort_keeps_only_a_value_its_sort_holds() {
 
     for (declared, held) in [(5, true), (0, false)] {
         let mut certifier = certifier();
-        let record = Global::Authored(Qualifier::from(["Any"]));
+        let record = Global::Authored(Authored::from(["Any"]));
         certifier
             .declare_struct(
                 &record,
@@ -257,7 +257,7 @@ fn a_field_at_a_function_into_a_sort_keeps_only_a_value_its_answer_holds() {
 
     for (declared, held) in [(5, true), (0, false)] {
         let mut certifier = certifier();
-        let record = Global::Authored(Qualifier::from(["Any"]));
+        let record = Global::Authored(Authored::from(["Any"]));
         certifier
             .declare_struct(
                 &record,
@@ -434,7 +434,7 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
 
     // The subject: the family was never declared, so the sort read is blind.
     let mut blind = certifier();
-    let family = Global::Authored(Qualifier::from(["Blind"]));
+    let family = Global::Authored(Authored::from(["Blind"]));
     let outcome = invert_indices(
         &mut blind,
         None,
@@ -802,7 +802,7 @@ fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
     certifier.assume(&v, &nat_type);
     let literal = |path: &str, fields: [Term; 2]| {
         Term::struct_at(
-            Global::Authored(Qualifier::from([path])),
+            Global::Authored(Authored::from([path])),
             Universes::default(),
             Vec::<Term>::new(),
             fields,
@@ -811,7 +811,7 @@ fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
     let written = literal("P", [Term::free_var(&u), Term::free_var(&v)]);
     let structure = |path: &str| {
         Term::from(Subterm::StructType(StructType {
-            name: Global::Authored(Qualifier::from([path])),
+            name: Global::Authored(Authored::from([path])),
             universes: Universes::default(),
             params: Vec::new(),
         }))
@@ -847,7 +847,7 @@ fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
 fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
     let mut certifier = certifier();
     let (w, f) = (Free::local(900, Some("w")), Free::local(901, Some("f")));
-    let record = Global::Authored(Qualifier::from(["W"]));
+    let record = Global::Authored(Authored::from(["W"]));
     let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
     let structure = Term::from(Subterm::StructType(StructType {
         name: record,
@@ -911,7 +911,7 @@ fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
 #[test]
 fn a_variable_met_against_a_constructor_holding_it_beneath_a_proof_is_no_cycle() {
     let mut certifier = certifier();
-    let family = |path: &str| Global::Authored(Qualifier::from([path]));
+    let family = |path: &str| Global::Authored(Authored::from([path]));
     let type_ =
         |path: &str| Term::induct_type(family(path), Vec::<Term>::new(), Vec::<Term>::new());
     for (path, held, sort) in [

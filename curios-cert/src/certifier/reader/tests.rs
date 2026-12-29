@@ -3,7 +3,7 @@
 use {
     crate::{test_support::*, *},
     curios_analysis::Erased,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Cost, Free, Global, InductType, ReduceError, Subterm, Term},
     std::cell::RefCell,
 };
@@ -24,7 +24,7 @@ end
 fn declare_ix(certifier: &mut Certifier) -> Global {
     declared(certifier, IX);
 
-    Global::Authored(Qualifier::from(["Ix"]))
+    Global::Authored(Authored::from(["Ix"]))
 }
 
 /// The family occurrence `occurrence` is, as a reader enters an arm of it.
@@ -239,7 +239,7 @@ fn what_a_reader_looks_up_is_asked_once_for_each_declaration_it_reads() {
     let module = read_module(&format!("{IX}\ndef /three: #NatType = 3;"));
     let mut recheck = Recheck::default();
     assert!(recheck.judge(&module, Making::within(100_000)).is_ok());
-    let [family, name] = ["Ix", "three"].map(|name| Global::Authored(Qualifier::from([name])));
+    let [family, name] = ["Ix", "three"].map(|name| Global::Authored(Authored::from([name])));
 
     let heard = Heard {
         environment: &recheck,

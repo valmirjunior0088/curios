@@ -4,7 +4,7 @@
 
 use {
     crate::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     std::{
         collections::{BTreeMap, HashSet},
         rc::Rc,
@@ -23,7 +23,7 @@ pub fn written_at(start: u32) -> Extent {
 
 /// A declaration's name, from the path a test writes. Fixture-only.
 pub fn nominal(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 /// The number of distinct `Node`s reachable from `term`, counting a shared node once. Inlined here because only these tests ask the question.

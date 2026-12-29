@@ -2,14 +2,14 @@
 
 use {
     crate::{context::test_support::*, *},
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::Global,
     curios_surface::InModule,
     std::rc::Rc,
 };
 
 fn name(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 /// Set a reader of `context` whose driver says that `beside` alone stands in the module of any type.

@@ -378,7 +378,7 @@ def /G : (b2: #BoolType) -> Prop =
 fn the_registrys_reflection_is_not_declared_again() {
     let environment = core_text_module(PROPOSITIONS);
     let verdicts = core_text_refusals_over(HOLDS_RESTATED_TO_GAUGE_A_BYTE, &environment);
-    let holds = Global::Authored(SYNTAX.proof.holds.qualifier());
+    let holds = Global::Authored(SYNTAX.proof.holds.authored());
 
     assert!(redeclares(&verdicts, &holds), "{verdicts:?}");
     assert!(

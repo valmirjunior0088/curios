@@ -1,7 +1,7 @@
 use {
     super::*,
     crate::{Literal, test_support::*},
-    curios_common::{Lineage, Qualifier},
+    curios_common::{Authored, Lineage},
     curios_num::Natural,
 };
 
@@ -460,7 +460,7 @@ fn a_non_tail_self_call_is_guarded_and_its_function_gains_a_twin() {
 fn a_twin_is_of_its_functions_lineage() {
     let (mut module, count) = counting(false);
     let lineage = Lineage {
-        declaration: Qualifier::empty().with("count"),
+        declaration: Authored::from(["count"]),
         function: 0,
     };
     module[count].lineage = Some(lineage);

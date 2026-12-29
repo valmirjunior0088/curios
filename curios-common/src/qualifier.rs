@@ -1,4 +1,4 @@
-//! `Qualifier` is a canonical, resolved identity: a sequence of module segments rooted at the module root. It is what the resolution tables key on, and what the elaborator tracks a binding's declaring and use-site module by, without re-deriving structure from a flattened string. It lives in the shared leaf every pipeline crate depends on because it depends on nothing of the core calculus.
+//! What a name is written by: a [`Qualifier`], the path of a scope, and an [`Authored`], the name of a declaration, which is the scope it stands in and its label there. They are what the resolution tables key on, and what the elaborator tracks a declaration and its use site by, without re-deriving structure from a flattened string. They live in the shared leaf every pipeline crate depends on because they depend on nothing of the core calculus.
 //!
 //! **A qualifier is a copyable identity.** Its segments are interned once per process — one allocation per distinct path, never freed — and a qualifier is a `&'static` reference to that allocation, so copying one is copying a pointer, two equal qualifiers share it, and one can cross a thread. The archive reads a path back through the same table, by its archived segments where they lie ([`Interned`]). Why the segments are shared at all, and why no structural hash is cached on top, is `README.md`'s; the restore half of the interning figure is retaken by the bench's `stored_prelude_measurements`, which is where a figure for it belongs.
 //!
@@ -39,9 +39,9 @@ pub fn is_identifier(word: &str) -> bool {
     word.chars().next().is_some_and(is_identifier_start) && word.chars().all(is_identifier_char)
 }
 
-/// A resolved module path: the segment sequence from the module root (see the module docs above for why it lives in this crate). The empty qualifier *is* the root, not a degenerate case.
+/// The path of a scope, a module or the namespace a family or a concept opens: the segment sequence from the module root (see the module docs above for why it lives in this crate). It is as well a path somebody wrote, which may name a module, a declaration or both until it is resolved. The empty qualifier *is* the root, not a degenerate case.
 ///
-/// **A reference to the one allocation of its path**, interned once per process. A qualifier is copied and compared far more often than it is built: every reference in every Core term names one, and the mentions memoized on every node are keyed by them, so an owned clone would put the cost on the certifier's hottest structure, and a shared `Rc` would keep every term on one thread. Interning makes a copy a pointer copy and equality a pointer comparison — exact rather than a fast path, since two equal paths are one allocation.
+/// **A reference to the one allocation of its path**, interned once per process. A qualifier is copied and compared far more often than it is built: every reference in every Core term names a declaration, held as one ([`Authored`]), and the mentions memoized on every node are keyed by them, so an owned clone would put the cost on the certifier's hottest structure, and a shared `Rc` would keep every term on one thread. Interning makes a copy a pointer copy and equality a pointer comparison — exact rather than a fast path, since two equal paths are one allocation.
 #[derive(Clone, Copy)]
 #[curios_archive::archived(key)]
 pub struct Qualifier {
@@ -265,7 +265,7 @@ impl Qualifier {
         &self.segments_slice()[0]
     }
 
-    /// The final segment — a binding's own name, with [`Qualifier::without_last`] as its declaring module. Panics on the empty qualifier.
+    /// The final segment: the label its parent holds a scope under. Panics on the empty qualifier.
     pub fn last(&self) -> &str {
         self.segments_slice()
             .last()
@@ -282,10 +282,20 @@ impl Qualifier {
         self.segments_slice()
     }
 
-    /// The qualifier prefix — everything but the last segment — the declaring/use-site module a binding belongs to. `[a, b, c]` → `[a, b]`; a single-segment or already-empty qualifier drops to empty.
+    /// The scope this one stands in: everything but the last segment. `[a, b, c]` → `[a, b]`; a single-segment or already-empty qualifier drops to empty.
     pub fn without_last(&self) -> Qualifier {
         let segments = self.segments_slice();
-        Self::of(segments[..segments.len().saturating_sub(1)].to_vec())
+
+        Self {
+            segments: interned(&segments[..segments.len().saturating_sub(1)]),
+        }
+    }
+
+    /// The declaration this scope holds under `label`.
+    pub fn declaring(&self, label: &str) -> Authored {
+        Authored {
+            path: self.with(label),
+        }
     }
 
     /// The two facts a report adds under an unresolved `written` that this qualifier could have meant, what it is and how it is written: by its absolute path, or by its label once that is imported. Every report of a name not found spells the way out with these, so no two of them drift.
@@ -300,7 +310,7 @@ impl Qualifier {
 
     /// Whether this qualifier lies within `ancestor`'s subtree — equal to it, or nested below it at any depth. The comparison is segment-wise, not textual, so `/Foobar` is not within `/Foo`; the empty qualifier is the root, and every qualifier lies within it.
     ///
-    /// This is the visibility rule itself: a declaration written without `pub` in module `M` is visible exactly to the qualifiers within `M`.
+    /// This is the visibility rule itself: a declaration written without `pub` in module `M` is visible exactly to the modules within `M`. Whether a declaration lies within a module is asked of the scope it stands in ([`Authored::scope`]).
     pub fn is_within(&self, ancestor: &Qualifier) -> bool {
         let (here, there) = (self.segments_slice(), ancestor.segments_slice());
         here.len() >= there.len() && here.iter().zip(there).all(|(here, there)| here == there)
@@ -314,6 +324,94 @@ where
 {
     fn from(iter: I) -> Self {
         Self::of(iter.into_iter().map(Into::into).collect())
+    }
+}
+
+/// A declaration's name: the scope it stands in, a module's or the namespace a family or a concept opens, and its own label there, the last segment of its path.
+///
+/// **No scope's path, though it is written as one.** A module and a declaration are two namespaces beside each other, so a program's `struct sys` and the module `/sys` are at one path and are two things. What a declaration lies within is asked of the scope it stands in ([`Authored::scope`]): its own path would answer that `struct sys` lies in `/sys`, so this type offers no such question.
+///
+/// Held over the one interned path, so it is copied, compared, ordered, hashed and archived as a [`Qualifier`] of the same segments is.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[curios_archive::archived(key)]
+pub struct Authored {
+    path: Qualifier,
+}
+
+impl fmt::Debug for Authored {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple("Authored")
+            .field(&self.path.segments)
+            .finish()
+    }
+}
+
+impl Authored {
+    /// `path`, as somebody wrote it, taken for a declaration's: `None` for the root, which is no declaration's.
+    pub fn read(path: Qualifier) -> Option<Self> {
+        (!path.is_root()).then_some(Self { path })
+    }
+
+    /// The scope it stands in: the module that declares it, or the namespace of the family or the concept it is a member of.
+    pub fn scope(&self) -> Qualifier {
+        self.path.without_last()
+    }
+
+    /// Its own name in its scope.
+    pub fn label(&self) -> &str {
+        self.path.last()
+    }
+
+    /// The scope it opens where it is a family or a concept, whose constructors or methods stand in it.
+    pub fn opens(&self) -> Qualifier {
+        self.path
+    }
+
+    /// The family it is a constructor of or the concept it is a method of, where it is either: the declaration that opens the scope it stands in. `None` for one that stands at the root, which no declaration opens.
+    pub fn owner(&self) -> Option<Authored> {
+        Self::read(self.scope())
+    }
+
+    /// Its constructor or its method `label`, where it is a family or a concept: what [`Authored::owner`] answers back.
+    pub fn member(&self, label: &str) -> Authored {
+        self.opens().declaring(label)
+    }
+
+    /// The labels that lead down to it from `module`, its own the last: `None` where it stands neither in `module` nor below it.
+    pub fn below(&self, module: &Qualifier) -> Option<&'static [String]> {
+        let (here, there) = (self.segments(), module.segments());
+
+        (here.len() > there.len() && here.starts_with(there)).then(|| &here[there.len()..])
+    }
+
+    /// The name the labels that lead down to it from `module` spell from `at` instead: what an export of `module` at the path `at` shows it as. `None` where it stands neither in `module` nor below it.
+    pub fn shown_at(&self, module: &Qualifier, at: &Qualifier) -> Option<Authored> {
+        let (label, scopes) = self.below(module)?.split_last()?;
+        let scope = scopes.iter().fold(*at, |scope, label| scope.with(label));
+
+        Some(scope.declaring(label))
+    }
+
+    /// Its path as a report or a printed program spells it ([`Qualifier::join`]).
+    pub fn join(&self) -> String {
+        self.path.join()
+    }
+
+    /// The segments of its path, its label the last.
+    pub fn segments(&self) -> &'static [String] {
+        self.path.segments()
+    }
+}
+
+/// Spelled segment by segment, its label the last. A name of no segments does not compile: the root is no declaration's.
+impl<S: Into<String>, const COUNT: usize> From<[S; COUNT]> for Authored {
+    fn from(segments: [S; COUNT]) -> Self {
+        const { assert!(COUNT > 0, "a declaration's name has a label") };
+
+        Self {
+            path: Qualifier::from(segments),
+        }
     }
 }
 

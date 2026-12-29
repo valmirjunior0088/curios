@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     curios_analysis::{Answered, answers},
     curios_cert::{Certifier, convert},
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Build, Free, Global, Intrinsic, Level, Nat, Reducer, Term},
 };
 
@@ -99,7 +99,7 @@ fn an_equation_is_asked_of_the_terms_its_scrutinee_may_be() {
     let defined = |name: &'static str, level: u32, argument: Term| {
         Term::apply(
             Term::instance(
-                Global::Authored(Qualifier::from([name])),
+                Global::Authored(Authored::from([name])),
                 vec![Level::constant(level)],
             ),
             [argument],

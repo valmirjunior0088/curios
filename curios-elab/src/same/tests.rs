@@ -2,7 +2,7 @@
 
 use {
     crate::{test_support::total, *},
-    curios_common::Qualifier,
+    curios_common::{Authored, Qualifier},
     curios_core::{
         Build, Definition, DefinitionKind, Free, Global, Intrinsic, Item, Level, Nat, RecItem,
         Sharing, Term, UniverseConstraint, UniverseContext, UniverseParam,
@@ -10,7 +10,7 @@ use {
 };
 
 fn name() -> Global {
-    Global::Authored(Qualifier::from(["stated"]))
+    Global::Authored(Authored::from(["stated"]))
 }
 
 /// `stated : Nat = <body>`, marked a proof where `proof`: the parts compared are read off the record, whatever a checker would make of the mark.
@@ -116,7 +116,7 @@ fn a_signature_digests_as_it_is_compared() {
 
 /// The name `path` in the root.
 fn named(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 /// The group of `first : Nat = 0` and `second : Nat = 1`, under the names given.

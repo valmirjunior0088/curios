@@ -7,10 +7,10 @@
 use {
     crate::{
         Answer, Classed, Declaration, DeclaredTest, Described, Diagnosed, Diagnosis, Exported,
-        Fact, Fate, Origin, PartRefusal, Referent, Refusal, Rendering, Row, Severity, Stands,
-        Subject, Unanswered, Unfooted, UnitPartRefusal, UnitRendering, Unput, checked, classed,
-        core_text_unit_stage, declared_tests, described, diagnostics, errors, exposing, falsified,
-        footprint, named_part, named_unit_stage, placed, referent, stage, unit_stage,
+        Fact, Fate, Origin, PartRefusal, Queried, Referent, Refusal, Rendering, Row, Severity,
+        Stands, Subject, Unanswered, Unfooted, UnitPartRefusal, UnitRendering, Unput, checked,
+        classed, core_text_unit_stage, declared_tests, described, diagnostics, errors, exposing,
+        falsified, footprint, named_part, named_unit_stage, placed, referent, stage, unit_stage,
     },
     curios_common::{
         About, Kind, MAX_LINE_WIDTH, Qualifier, Report, STDIN_NAME, Said, Source, Style,
@@ -492,7 +492,7 @@ impl Asked {
         self,
         judging: &Judging,
         overlay: &Overlay,
-        path: &Global,
+        path: &Queried,
         telling: &mut dyn Telling,
     ) -> Result<Result<Referent, Option<Unresolved>>, Vec<Diagnosis>> {
         let (subject, verdicts) = self.taken(telling);
@@ -625,16 +625,16 @@ fn no_lowering(rung: Rung) -> CompileError {
 pub fn wonder_named_stage(
     judging: &Judging,
     scope: Scope,
-    path: &Global,
+    path: &Queried,
     rung: UnitRung,
     telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
-    viewed(path)?;
+    let name = viewed(path)?;
     let reader = telling.reader();
     let staged =
         scope
             .asked()?
-            .named_unit_staged(judging, &Overlay::default(), path, rung, telling);
+            .named_unit_staged(judging, &Overlay::default(), &name, rung, telling);
 
     match staged {
         Ok(Some((described, part))) => {
@@ -657,11 +657,11 @@ pub fn wonder_named_stage(
         Err(UnitPartRefusal::Kept { file }) => {
             let refused = Refused::of("not the subject's own")
                 .stating("`core` is the subject's own lowering, and a unit in scope has none")
-                .about_named(path.faithful().to_string());
+                .about_named(path.to_string());
             Err(match file {
                 Some(file) => Box::new(refused.trying(format!(
                     "curios wonder --name {} --stage core {}",
-                    path.faithful(),
+                    path,
                     file.display()
                 ))),
                 None => refused,
@@ -675,17 +675,17 @@ pub fn wonder_named_stage(
 pub fn wonder_named_part(
     judging: &Judging,
     program: Program,
-    path: &Global,
+    path: &Queried,
     rung: PartRung,
     telling: &mut dyn Answering,
 ) -> Result<(), CompileError> {
-    viewed(path)?;
+    let name = viewed(path)?;
     let reader = telling.reader();
     let refusal = not_a_program(program.entry());
     let staged = Scope::Program(program).asked()?.named_part(
         judging,
         &Overlay::default(),
-        path,
+        &name,
         rung,
         telling,
     );
@@ -973,7 +973,7 @@ pub fn wonder_classes(
 pub fn wonder_name(
     judging: &Judging,
     scope: Scope,
-    path: &Global,
+    path: &Queried,
     subject: Option<&str>,
     telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
@@ -997,7 +997,7 @@ pub fn wonder_name(
             drawn(
                 described,
                 None,
-                listing(&path.faithful().to_string(), subject),
+                listing(&path.to_string(), subject),
                 &reader
             )
         ));
@@ -1005,7 +1005,7 @@ pub fn wonder_name(
             answer(format_args!("\n{}\n", declaration.written()));
         }
     }
-    if let (Some(module), Some(path)) = (&module, path.qualifier()) {
+    if let (Some(module), Some(path)) = (&module, path.path()) {
         // A facade's path names both, and the module stands after the declaration, a blank line between.
         if declaration.is_some() {
             answer(format_args!("\n"));
@@ -1027,12 +1027,12 @@ pub fn wonder_name(
 pub fn wonder_witnesses(
     judging: &Judging,
     scope: Scope,
-    path: &Global,
+    path: &Queried,
     telling: &mut dyn Answering,
 ) -> Result<Vec<Diagnosis>, CompileError> {
-    viewed(path)?;
+    let name = viewed(path)?;
     let reader = telling.reader();
-    let described = declaration(judging, scope, path, telling)?;
+    let described = declaration(judging, scope, (path, &name), telling)?;
 
     let entries = described
         .witnesses
@@ -1058,7 +1058,7 @@ pub fn wonder_witnesses(
 
 /// What a module is answered with, a block: its path, whether its `mod` line is written `pub` — a root, which no line declares, is a module and no more — and how many names and modules it exposes ([`exposing`]), `more` saying a declaration answered before it stands at its path, closed on where its `mod` line names it, or on its path where the line is no place to open.
 fn module_block(path: &Qualifier, exported: &Exported, more: bool) -> Report {
-    let heading = written(&Global::Authored(*path));
+    let heading = Queried::Path(*path).to_string();
     let about = match &exported.place {
         Some(place) => About::Place(place.clone()),
         None => About::Named(heading.clone()),
@@ -1099,12 +1099,12 @@ fn short_of(described: &Described) -> Vec<Diagnosis> {
 fn declaration(
     judging: &Judging,
     scope: Scope,
-    path: &Global,
+    (path, name): (&Queried, &Global),
     telling: &mut dyn Telling,
 ) -> Result<Described, CompileError> {
     let overlay = Overlay::default();
 
-    let described = scope.asked()?.described(judging, &overlay, path, telling);
+    let described = scope.asked()?.described(judging, &overlay, name, telling);
     match described {
         Ok(Some(described)) => Ok(described),
         Ok(None) => Err(unknown_declaration(path, None)),
@@ -1121,8 +1121,10 @@ fn nothing_at(place: &Place) -> CompileError {
 }
 
 /// The refusal of a path that names nothing in scope: the resolver's own, `unnamed`, where the subject's lowering says why, the step that failed and the nearest name there, as a program that wrote the path is told; a bare one where it does not.
-fn unknown_declaration(path: &Global, unnamed: Option<Unresolved>) -> CompileError {
-    let refused = match (unnamed, path.witness_key()) {
+fn unknown_declaration(path: &Queried, unnamed: Option<Unresolved>) -> CompileError {
+    let name = path.declaration();
+    let key = name.as_ref().and_then(Global::witness_key);
+    let refused = match (unnamed, key) {
         (Some(unnamed), _) => {
             let mut said = Said::default();
             unnamed.say(&mut said);
@@ -1138,36 +1140,27 @@ fn unknown_declaration(path: &Global, unnamed: Option<Unresolved>) -> CompileErr
             .stating("nothing in scope is declared or exported at this path"),
     };
 
-    refused.about_named(written(path)).into()
+    refused.about_named(path.to_string()).into()
 }
 
-/// How a report writes the path `path`: the compilation root, which joins to no text, is `/`.
-fn written(path: &Global) -> String {
-    match path.qualifier().is_some_and(Qualifier::is_root) {
-        true => "/".to_string(),
-        false => path.faithful().to_string(),
-    }
-}
-
-/// Refuses a view asked of the subject's root module: a view is of a declaration, and none stands there.
-fn viewed(path: &Global) -> Result<(), CompileError> {
-    match path.qualifier().is_some_and(Qualifier::is_root) {
-        true => Err(Refused::of("not a declaration")
+/// The declaration a view is asked of, by what `path` names; refused of the subject's root module: a view is of a declaration, and none stands there.
+fn viewed(path: &Queried) -> Result<Global, CompileError> {
+    path.declaration().ok_or_else(|| {
+        Refused::of("not a declaration")
             .stating("`/` is the compilation root, and a view is of a declaration")
-            .about_named("/")
-            .into()),
-        false => Ok(()),
-    }
+            .about_named(path.to_string())
+            .into()
+    })
 }
 
 /// The refusal of a view that finds a declaration's part of the program by its path, asked of the witness `path` names, which has none: `what` the view is, and a witness's rungs end at `core-elab`.
-fn no_path(path: &Global, what: &str) -> CompileError {
+fn no_path(path: &Queried, what: &str) -> CompileError {
     Refused::of("no path")
         .stating(format_args!(
             "{what} looks a declaration up by its path, and a witness has none"
         ))
         .stating("a witness's rungs end at `core-elab`")
-        .about_named(path.faithful().to_string())
+        .about_named(path.to_string())
         .into()
 }
 
@@ -1298,15 +1291,15 @@ fn entry_file(entry: &Entry) -> PathBuf {
 pub fn wonder_footprint(
     judging: &Judging,
     program: Program,
-    path: &Global,
+    path: &Queried,
     telling: &mut dyn Answering,
 ) -> Result<(), CompileError> {
-    viewed(path)?;
+    let name = viewed(path)?;
     let reader = telling.reader();
     let refusal = not_a_program(program.entry());
     let asked = Asked::about_program(program)?;
 
-    match asked.footprinted(judging, &Overlay::default(), path, telling) {
+    match asked.footprinted(judging, &Overlay::default(), &name, telling) {
         Ok(Some((described, rows))) => {
             let answer = telling.answering();
             answer(format_args!(

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Candidates, Digest, Facet, Qualifier, fill},
+    curios_common::{Authored, Candidates, Digest, Facet, fill},
     curios_core::{Global, ItemRun},
     curios_elab::{declaration_input, lowered_digest},
     curios_lower::UnitSource,
@@ -43,7 +43,7 @@ fn compiled_from(source: &str, over: Option<(&Unit, &Filings)>) -> Result<Unit, 
 
 /// The name `/lib/<name>`.
 fn named(name: &str) -> Global {
-    Global::Authored(Qualifier::from(["lib", name]))
+    Global::Authored(Authored::from(["lib", name]))
 }
 
 /// The identity of the elaborated item `unit` declares `name` by.

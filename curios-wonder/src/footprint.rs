@@ -14,7 +14,7 @@ use {
         Described, Diagnosis, Origin, Overlaid, Subject, described_core_text, described_entry,
         of_error, open, overlaid,
     },
-    curios_common::{Lineage, Qualifier},
+    curios_common::{Authored, Lineage},
     curios_core::Global,
     curios_cps::{RefusedWrite, held, rebuilds, refused_writes},
     curios_emit::emitted_functions,
@@ -147,7 +147,7 @@ pub fn footprint(
         return Ok(None);
     };
     let loader = loader.built();
-    let mut seen = Seen::of(*described.name.qualifier().ok_or(Unfooted::Witness)?);
+    let mut seen = Seen::of(*described.name.authored().ok_or(Unfooted::Witness)?);
     Fold::new(judging, &units, through)
         .compile(
             &entrypoint,
@@ -185,7 +185,7 @@ fn core_text_footprint(
     let source = origin
         .read(overlay)
         .map_err(|refusal| Unfooted::Diagnostics(vec![*refusal]))?;
-    let mut seen = Seen::of(*described.name.qualifier().ok_or(Unfooted::Witness)?);
+    let mut seen = Seen::of(*described.name.authored().ok_or(Unfooted::Witness)?);
     let compiled = Fold::new(judging, &[], through)
         .compile_core_text(&source, &mut |stage| seen.observe(stage), &mut *progress)
         .map_err(|error| Unfooted::Diagnostics(of_error(error)))?;
@@ -198,7 +198,7 @@ fn core_text_footprint(
 
 /// What each rung of one compilation held of one declaration's functions, by each function's place among the declaration's.
 struct Seen {
-    declaration: Qualifier,
+    declaration: Authored,
     /// At `anf`: the hint of the first function of each lineage.
     erased: BTreeMap<u32, Option<String>>,
     /// At `cps`: the hint of the first function of each lineage, and how many there are.
@@ -227,7 +227,7 @@ struct Emitted {
 }
 
 impl Seen {
-    fn of(declaration: Qualifier) -> Self {
+    fn of(declaration: Authored) -> Self {
         Self {
             declaration,
             erased: BTreeMap::new(),

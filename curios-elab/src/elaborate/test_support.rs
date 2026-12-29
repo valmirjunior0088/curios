@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_core::{
         Atom, Build, Global, GroundSort, InductDecl, Intrinsic, Level, Nat, Subterm, Telescope,
         Term, UniverseContext,
@@ -12,7 +12,7 @@ use {
 
 /// A declaration's name, from the path a test writes. Fixture-only.
 pub fn nominal(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 pub fn context() -> Context<'static> {

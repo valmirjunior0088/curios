@@ -4,14 +4,14 @@
 
 use {
     crate::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Build, Global, Intrinsic, Nat, Term},
     curios_surface::SYNTAX,
 };
 
 /// A declaration's name, from the path a test writes. Fixture-only.
 pub fn nominal(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 pub fn context() -> Context<'static> {

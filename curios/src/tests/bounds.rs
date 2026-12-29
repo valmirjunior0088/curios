@@ -6,7 +6,7 @@
 
 use {
     crate::test_support::*,
-    curios_common::{DEFECT_LINE, Qualifier, Source, fill},
+    curios_common::{Authored, DEFECT_LINE, Source, fill},
     curios_core::{Build, DEFAULT_BUDGET, Global, Intrinsic, Item, Term},
     curios_pipeline::{Judging, read_core_text, test_support::*},
     curios_surface::{Entrypoint, SYNTAX, embed},
@@ -2445,7 +2445,7 @@ fn elaborated(source: &str, text: &str) -> Result<(), String> {
     let contract = Term::intrinsic(Intrinsic::io_type(Term::tuple_type_unit()));
     let read = read_core_text(&Source::inline(text), &prelude_form_scope(), &contract)
         .expect("the text reads");
-    let byte = Global::Authored(Qualifier::from(["byte"]));
+    let byte = Global::Authored(Authored::from(["byte"]));
     let body = read
         .declarations
         .items

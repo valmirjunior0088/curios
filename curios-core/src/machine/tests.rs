@@ -187,7 +187,7 @@ fn a_dead_erroring_argument_defers_and_a_demanded_one_surfaces() {
     let parameter = UniverseParam(0);
     let mut highest = Level::param(parameter);
     highest.atoms.insert(LevelHead::Param(parameter), u32::MAX);
-    let overflowing = Global::Authored(curios_common::Qualifier::from(["overflowing"]));
+    let overflowing = Global::Authored(curios_common::Authored::from(["overflowing"]));
     host.declared.insert(overflowing, Term::type_at(highest));
     let erroring = || {
         Term::instance(
@@ -355,7 +355,7 @@ fn an_operation_that_does_not_fold_keeps_its_proof_as_written() {
 
 /// The family the matches below take apart, which no host here declares.
 fn boxed() -> Global {
-    Global::Authored(curios_common::Qualifier::from(["Box"]))
+    Global::Authored(curios_common::Authored::from(["Box"]))
 }
 
 /// An argument no budget this file's hosts hold could reduce: a tower of powers, which a position that evaluates it is refused on.
@@ -431,7 +431,7 @@ fn a_body_that_reads_a_proof_binder_demands_it() {
 fn a_let_and_an_arm_bind_a_proof_as_written() {
     let x = binder(0, "x");
     let block = Term::let_(&x, nat_type(), unaffordable(), nat(5));
-    let name = crate::Global::Authored(curios_common::Qualifier::from(["Box"]));
+    let name = crate::Global::Authored(curios_common::Authored::from(["Box"]));
     let matched = Term::induct_match(
         name,
         Term::variant(name, Vec::<Term>::new(), "box", [unaffordable()]),

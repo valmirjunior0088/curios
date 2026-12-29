@@ -1,4 +1,4 @@
-//! Foundational utilities shared across every Curios pipeline stage: source spans, the fresh-name `Entropy`/`Mint` supply, the `name!` and `id!` newtype macros, the typed identity-addressed [`Arena`], the [`Persistent`], [`Ordered`] and [`Sorted`] maps a state extended a step at a time is kept in, the [`OnceMap`] a reader that answers by reference keeps what it makes in, the SHA-256 content [`digest()`] and the [`Fingerprint`] every cabinet key, record and tree hash is spelled with, the resolved-module-path `Qualifier` identity, the language's words ([`Keyword`]) and the classes code is painted in ([`Class`]), the value types the surface (`curios-surface`) and core (`curios-core`) representations share verbatim (`Plicity`, `InfixOp`), and the [`strongly_connected()`] components of a graph, which every stage that asks which nodes reach each other searches.
+//! Foundational utilities shared across every Curios pipeline stage: source spans, the fresh-name `Entropy`/`Mint` supply, the `name!` and `id!` newtype macros, the typed identity-addressed [`Arena`], the [`Persistent`], [`Ordered`] and [`Sorted`] maps a state extended a step at a time is kept in, the [`OnceMap`] a reader that answers by reference keeps what it makes in, the SHA-256 content [`digest()`] and the [`Fingerprint`] every cabinet key, record and tree hash is spelled with, the `Qualifier` a scope's path is and the `Authored` a declaration's name is, the language's words ([`Keyword`]) and the classes code is painted in ([`Class`]), the value types the surface (`curios-surface`) and core (`curios-core`) representations share verbatim (`Plicity`, `InfixOp`), and the [`strongly_connected()`] components of a graph, which every stage that asks which nodes reach each other searches.
 //!
 //! Why names are never ordered, why every identity space has one source, why qualifiers and symbols are interned once per process, why a segment's legality is decided here, why a mount is a prefix, and why depth is bought with stack are `README.md`'s decisions.
 //!
@@ -39,7 +39,8 @@ pub use interner::{Table, intern};
 
 mod qualifier;
 pub use qualifier::{
-    ArchivedQualifier, Interning, Qualifier, is_identifier, is_identifier_char, is_identifier_start,
+    ArchivedAuthored, ArchivedQualifier, Authored, Interning, Qualifier, is_identifier,
+    is_identifier_char, is_identifier_start,
 };
 
 mod lineage;

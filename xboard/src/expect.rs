@@ -30,8 +30,8 @@ impl Within {
     fn holds(&self, name: Option<&Global>) -> bool {
         match (self, name) {
             (Within::Entry, None) => true,
-            (Within::Declaration(path), Some(Global::Authored(qualifier))) => {
-                *qualifier == Qualifier::from(path.trim_start_matches('/').split('/'))
+            (Within::Declaration(path), Some(Global::Authored(name))) => {
+                name.opens() == Qualifier::from(path.trim_start_matches('/').split('/'))
             }
             _ => false,
         }

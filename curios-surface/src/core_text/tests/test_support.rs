@@ -5,7 +5,7 @@ use {
         CoreText, FormScope, ReadError, Refusal, SYNTAX, Spellable, Spelling, core_text::*,
         parse_whole_term,
     },
-    curios_common::{Qualifier, Source},
+    curios_common::{Authored, Qualifier, Source},
     curios_core::{
         Atom, Build, Constructors, Declarations, Definition, Free, Global, GroundSort, InductDecl,
         InductParam, Intrinsic, Item, Level, Nominal, Nominals, Telescope, Term, UniverseContext,
@@ -33,7 +33,7 @@ pub fn read_back(term: &Term) -> Term {
 }
 
 pub fn global(path: &[&str]) -> Global {
-    Global::Authored(Qualifier::from(path.to_vec()))
+    Global::Authored(Authored::read(Qualifier::from(path.to_vec())).expect("a declaration's path"))
 }
 
 pub fn nat_type() -> Term {

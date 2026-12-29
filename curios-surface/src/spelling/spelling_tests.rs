@@ -4,7 +4,7 @@ use {super::test_support::*, super::*, crate::SYNTAX, curios_core::UniverseMetaI
 
 #[test]
 fn a_binder_hinted_like_a_shortened_global_is_suffixed() {
-    let global = Global::Authored(Qualifier::from(["main", "helper"]));
+    let global = Global::Authored(Authored::from(["main", "helper"]));
     let shorten = build_shorten(&[], std::slice::from_ref(&global));
     assert_eq!(shorten.get(&global).as_deref(), Some("helper"));
 
@@ -54,8 +54,8 @@ fn a_tuple_label_keeps_its_spelling_and_a_binder_it_would_capture_is_suffixed() 
 /// One suffix table over both tiers tied `Holds` between the two, so *neither* shortened: the name the reader had just written reported as `/Holds` while `/std/Bool/Holds` — which no bare `Holds` reaches — reported as `Bool/Holds`.
 #[test]
 fn a_readers_own_declaration_claims_the_bare_name_before_its_environment() {
-    let own = Global::Authored(Qualifier::from(["Holds"]));
-    let nested = Global::Authored(Qualifier::from(["std", "Bool", "Holds"]));
+    let own = Global::Authored(Authored::from(["Holds"]));
+    let nested = Global::Authored(Authored::from(["std", "Bool", "Holds"]));
 
     let shorten = build_shorten(std::slice::from_ref(&own), std::slice::from_ref(&nested));
 
@@ -66,9 +66,9 @@ fn a_readers_own_declaration_claims_the_bare_name_before_its_environment() {
 /// A suffix is counted over every unit of the scope, each unit having counted its own: two units that each declare a `T` under one module name leave neither `T` nor `Vec/T` naming one of them, and a name only one unit carries a suffix of still shortens to it.
 #[test]
 fn a_suffix_is_counted_across_the_units_of_a_scope() {
-    let one = Global::Authored(Qualifier::from(["one", "Vec", "T"]));
-    let two = Global::Authored(Qualifier::from(["two", "Vec", "T"]));
-    let lone = Global::Authored(Qualifier::from(["two", "Map", "empty"]));
+    let one = Global::Authored(Authored::from(["one", "Vec", "T"]));
+    let two = Global::Authored(Authored::from(["two", "Vec", "T"]));
+    let lone = Global::Authored(Authored::from(["two", "Map", "empty"]));
 
     let shorten = Shorten::over(
         Rc::default(),
@@ -95,9 +95,9 @@ fn a_suffix_is_counted_across_the_units_of_a_scope() {
 /// Handing it the label instead spelled a goal candidate the reader could not paste: `? ≈ none()` for a constructor only `Option/none()` reaches.
 #[test]
 fn a_nested_own_declaration_does_not_claim_its_bare_label() {
-    let own_type = Global::Authored(Qualifier::from(["Option"]));
-    let own_ctor = Global::Authored(Qualifier::from(["Option", "none"]));
-    let outer = Global::Authored(Qualifier::from(["std", "Option", "none"]));
+    let own_type = Global::Authored(Authored::from(["Option"]));
+    let own_ctor = Global::Authored(Authored::from(["Option", "none"]));
+    let outer = Global::Authored(Authored::from(["std", "Option", "none"]));
 
     let own = [own_type, own_ctor];
     let shorten = build_shorten(&own, std::slice::from_ref(&outer));
@@ -129,7 +129,7 @@ fn a_render_spells_the_binders_its_dry_run_met() {
 /// Binders no source names are spelled as the printer's. One a render minted, bound inside the shown term, is numbered from `x0`, however many there are, each taking the least number no global and no binder before it holds, so the term pastes; one that stands free in it is `?⁰`, `?¹`, … in order, which no name a reader could bind is.
 #[test]
 fn unnamed_binders_take_the_printers_spellings() {
-    let taken = Global::Authored(Qualifier::from(["main", "x3"]));
+    let taken = Global::Authored(Authored::from(["main", "x3"]));
     let bound = (0..10_000)
         .map(|index| Free::local(PRINTED + index, None))
         .collect::<Vec<_>>();

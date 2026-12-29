@@ -3,7 +3,7 @@
 use {
     crate::context::test_support::*,
     crate::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity, Qualifier},
     curios_core::{
         Build, CalleeId, ConceptDecl, DefinitionKind, Free, Global, GroundSort, HeadKey, Intrinsic,
         Level, MetavarId, Nat, One, Quality, Scope, Sort, StructDecl, Subterm, Telescope, Term,
@@ -523,7 +523,7 @@ fn a_closed_reduct_does_not_outlive_its_declaration() {
 #[test]
 fn what_a_declaration_spends_does_not_depend_on_what_was_reduced_before_it() {
     let literal = |n: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(n)));
-    let chain = Global::Authored(Qualifier::from(["chain"]));
+    let chain = Global::Authored(Authored::from(["chain"]));
     let body = (0..64).fold(literal(0), |sum, _| {
         Term::intrinsic(Intrinsic::nat_add(sum, literal(1)))
     });
@@ -557,7 +557,7 @@ fn what_a_declaration_spends_does_not_depend_on_what_was_reduced_before_it() {
 #[test]
 fn a_proof_credits_the_written_binder_a_local_was_opened_from_and_a_rollback_withdraws_it() {
     let mut context = context();
-    let declaration = Global::Authored(Qualifier::from(["f"]));
+    let declaration = Global::Authored(Authored::from(["f"]));
     context.enter_item(Some(declaration));
     // A scope over a binder the lowering wrote third among the declaration's, whose label carries that place.
     let written = Free::local(0, Some("p"));

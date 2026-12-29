@@ -61,7 +61,7 @@ impl Reported {
     /// The declaration `name` fills, as a report names one the reader may call.
     pub fn declaration(name: SyntaxName) -> Self {
         Term::from(Subterm::Instance(Instance {
-            name: Global::Authored(name.qualifier()),
+            name: Global::Authored(name.authored()),
             universes: Universes::levels(Vec::new()),
         }))
         .into()

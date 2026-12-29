@@ -4,7 +4,7 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Global, UniverseContext},
 };
 
@@ -68,7 +68,7 @@ pub fn eliminating(family: &str, goal: &str, arms: &[&str]) -> String {
 pub fn opaque(certifier: &mut Certifier, path: &str, type_: &str) {
     certifier
         .declare(
-            &Global::Authored(Qualifier::from([path])),
+            &Global::Authored(Authored::from([path])),
             &term(type_),
             &UniverseContext::default(),
         )
@@ -89,5 +89,5 @@ pub fn scrutinee_family(certifier: &mut Certifier, family: &str) {
 
 /// The name a declaration under `path` has.
 pub fn named(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }

@@ -4440,7 +4440,7 @@ pub fn refuted_arm(context: &mut Context, frames: &HeldFrames) -> Result<Option<
 
 /// The empty proposition a contradiction proves, as it is referenced and as it reduces.
 fn empty(context: &mut Context) -> Result<(Term, Term), Error> {
-    let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
+    let empty = Global::Authored(context.syntax().proof.false_type.authored());
     let (stated, _) =
         reference(context, empty, None)?.ok_or_else(|| context.unbound_name(empty))?;
     let reduced = reduce_with(context, &stated)?;
@@ -4450,7 +4450,7 @@ fn empty(context: &mut Context) -> Result<(Term, Term), Error> {
 
 /// `proof`, a proof of `bound`, as a program asks for one: the call of the library's door to the procedure, `prove(@False)`, which a report writes without the proof wherever the procedure proves it again. The bare proof where no proof may name the door: in `/sys`, and in the prover's vocabulary with what it reads, elaborated before the unit's lemmas are on offer.
 fn asked_for(context: &mut Context, bound: &Term, proof: Term) -> Result<Term, Error> {
-    let door = Global::Authored(context.syntax().entailment.prove.qualifier());
+    let door = Global::Authored(context.syntax().entailment.prove.authored());
     if !context.proof_may_apply(&door) {
         return Ok(proof);
     }

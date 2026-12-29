@@ -1,7 +1,7 @@
 //! Texts elaborated with nothing before them, the library included: the levels and the instances their declarations come to, and what a declaration, a constructor and a method are made as.
 
 use {
-    curios_common::Qualifier,
+    curios_common::{Authored, Qualifier},
     curios_core::{Declarations, Global, Program},
     curios_elab::{
         Context, ElaboratedUnit, Established, Tail, elaborate_and_zonk_program,
@@ -85,7 +85,10 @@ fn elaboration_paths(src: &str) -> (Program, Program) {
 
 /// A top-level declaration's name, from the path a test writes.
 fn global_name(path: &str) -> Global {
-    Global::Authored(Qualifier::from(path.trim_start_matches('/').split('/')))
+    Global::Authored(
+        Authored::read(Qualifier::from(path.trim_start_matches('/').split('/')))
+            .expect("a declaration's path"),
+    )
 }
 
 /// How many levels the declaration `name` leaves to its caller.
@@ -205,7 +208,7 @@ fn inductive_constructor_ownership_is_explicit() {
             (
                 global_name("/Result/success"),
                 curios_core::MadeKind::Constructor {
-                    owner: Qualifier::from(["Result"]),
+                    owner: Authored::from(["Result"]),
                     tag: curios_core::Atom::from("success"),
                 },
                 2,
@@ -213,7 +216,7 @@ fn inductive_constructor_ownership_is_explicit() {
             (
                 global_name("/Result/failure"),
                 curios_core::MadeKind::Constructor {
-                    owner: Qualifier::from(["Result"]),
+                    owner: Authored::from(["Result"]),
                     tag: curios_core::Atom::from("failure"),
                 },
                 2,

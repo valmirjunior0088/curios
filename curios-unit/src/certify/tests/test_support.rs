@@ -3,7 +3,7 @@
 use {
     crate::{test_support::*, *},
     curios_cert::{Error, Refusal, test_support::*},
-    curios_common::{Blob, Candidates, Digest, Facet, Member, Qualifier, candidate_prefix, fill},
+    curios_common::{Authored, Blob, Candidates, Digest, Facet, Member, candidate_prefix, fill},
     curios_core::{Declarations, Global, Item, Places, Program, Term},
     std::{collections::BTreeSet, rc::Rc},
 };
@@ -11,7 +11,7 @@ use {
 pub const BUDGET: u64 = 1_000_000;
 
 pub fn global(symbol: &str) -> Global {
-    Global::Authored(Qualifier::from([symbol]))
+    Global::Authored(Authored::from([symbol]))
 }
 
 /// Whether `verdicts` refuse the declaration named `name` at the root, or the closing term where it is `None`, by an error `refusal` admits.

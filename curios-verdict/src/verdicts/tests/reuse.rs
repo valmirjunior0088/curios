@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::verdicts::*,
-    curios_common::{Qualifier, identity, test_support::*},
+    curios_common::{Authored, identity, test_support::*},
     curios_core::Global,
     curios_package::{Governing, Unidentified, order},
     curios_pipeline::{Fold, Judging, Progress},
@@ -193,7 +193,7 @@ fn a_reused_unit_brings_its_certification_back() {
 
     let (filed, taken) = (filing.filed.into_inner(), taking.taken.into_inner());
     assert_eq!(taken, filed);
-    let message = Global::Authored(Qualifier::from(["shape", "message"]));
+    let message = Global::Authored(Authored::from(["shape", "message"]));
     let [record] = &taken[..] else {
         panic!("one unit taken back, not {}", taken.len());
     };
@@ -221,7 +221,7 @@ fn a_reused_unit_lies_in_its_packages_files() {
 
     let unit = taking.taken.into_inner().expect("the unit was taken back");
     let anchors = unit.text().expect("a program's unit").anchors();
-    let message = Global::Authored(Qualifier::from(["shape", "message"]));
+    let message = Global::Authored(Authored::from(["shape", "message"]));
     let label = Anchors::label(&[anchors], &message).expect("`message` is written");
 
     assert_eq!(

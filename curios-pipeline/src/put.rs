@@ -139,9 +139,7 @@ impl fmt::Display for Refusal {
 pub fn standing_at(name: Option<&Global>) -> String {
     match name {
         None => "at the closing term".to_string(),
-        Some(Global::Authored(path)) => {
-            format!("in `/{}`", path.iter().collect::<Vec<_>>().join("/"))
-        }
+        Some(Global::Authored(name)) => format!("in `{}`", name.join()),
         Some(Global::Witness(_)) => "in a witness".to_string(),
     }
 }
@@ -254,7 +252,7 @@ impl fmt::Display for Put {
 
 /// The name `False` is declared at, by the registry `syntax`.
 fn empty(syntax: &SyntaxRegistry) -> Global {
-    Global::Authored(syntax.proof.false_type.qualifier())
+    Global::Authored(syntax.proof.false_type.authored())
 }
 
 /// Put the closing term of the program `entrypoint`, its modules read through `loader`, at `False` over `predecessors`: the elaborator, then the certifier over the module it built ([`examine_entrypoint`]). `Err` is a program that does not lower, put to no checker.

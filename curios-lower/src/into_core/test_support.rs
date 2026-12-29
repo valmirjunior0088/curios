@@ -3,7 +3,7 @@
 use {
     super::lower_unit,
     crate::{test_support::*, *},
-    curios_common::{Mount, Qualifier, Source, test_support::*},
+    curios_common::{Authored, Mount, Qualifier, Source, test_support::*},
     curios_surface::{
         Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, RootSource, SYNTAX,
         SortKey, SortPlace, SyntaxRegistry, Transient, binder_lints,
@@ -23,9 +23,12 @@ pub fn syntax() -> &'static SyntaxRegistry {
     &SYNTAX
 }
 
-/// A top-level definition's identity, from the path a test writes. Fixture-only — production code carries the `Qualifier` from resolution instead of recovering it from a spelling.
+/// A top-level definition's identity, from the path a test writes. Fixture-only — production code carries the `Authored` from resolution instead of recovering it from a spelling.
 pub fn global_name(path: &str) -> curios_core::Global {
-    curios_core::Global::Authored(Qualifier::from(path.trim_start_matches('/').split('/')))
+    curios_core::Global::Authored(
+        Authored::read(Qualifier::from(path.trim_start_matches('/').split('/')))
+            .expect("a declaration's path"),
+    )
 }
 
 /// What a fixture's entry resolves through: no filesystem, and the entry tested, so its tests are lowered as a question lowers a subject's. What a build passes over is held by a test of its own.

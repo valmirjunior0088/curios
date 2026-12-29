@@ -1,7 +1,10 @@
 //! A type a goal reports reads back in the module it stands in: spelled by what that module imports, by a root declaration's absolute path, and for every public standard declaration.
 
 use {
-    super::test_support::*, crate::*, curios_common::Qualifier, curios_core::Global,
+    super::test_support::*,
+    crate::*,
+    curios_common::{Authored, Qualifier},
+    curios_core::Global,
     std::fmt::Write,
 };
 
@@ -85,7 +88,7 @@ fn a_goal_under_a_local_that_hides_an_import_is_spelled_past_it() {
 }
 
 /// Every public declaration of `/std` the entry root can reach, each by the shortest absolute path reaching it — one per declaration, whichever re-export that is.
-fn standard_declarations() -> Vec<Qualifier> {
+fn standard_declarations() -> Vec<Authored> {
     let standard = Qualifier::from(["std"]);
     Fold::new(&Judging::default(), &[], None)
         .units(&mut |_| {}, |prelude, _| {
@@ -107,7 +110,7 @@ fn standard_declarations() -> Vec<Qualifier> {
                     paths
                         .iter()
                         .filter(|written| {
-                            written.path.is_within(&standard)
+                            written.path.scope().is_within(&standard)
                                 && written.audience.iter().any(Qualifier::is_root)
                         })
                         .map(|written| written.path)
@@ -119,7 +122,7 @@ fn standard_declarations() -> Vec<Qualifier> {
 }
 
 /// A program declaring one goal per `/std` declaration, each written by `spell`, after `header` and before `tail`.
-fn sweep(header: &str, spell: impl Fn(&Qualifier) -> String, tail: &str) -> String {
+fn sweep(header: &str, spell: impl Fn(&Authored) -> String, tail: &str) -> String {
     let mut source = format!("{header}\n");
     for (index, path) in standard_declarations().iter().enumerate() {
         writeln!(source, "pub def t{index}: ? = {};", spell(path)).unwrap();
@@ -130,7 +133,7 @@ fn sweep(header: &str, spell: impl Fn(&Qualifier) -> String, tail: &str) -> Stri
 
 #[test]
 fn every_public_standard_declaration_reads_back_by_its_absolute_path() {
-    let source = sweep("", Qualifier::join, "/std/print(\"\")");
+    let source = sweep("", Authored::join, "/std/print(\"\")");
 
     compile(&pasted(&source).unwrap()).unwrap();
 }

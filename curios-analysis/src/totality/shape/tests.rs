@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Atom, Free, Global, Size},
 };
 
@@ -13,7 +13,7 @@ fn a_datum_is_told_by_what_it_holds_and_a_proof_by_its_constructor() {
     let datum = Shape::node(Tag::Datum, [part.clone()]);
     let wider = Shape::node(Tag::Datum, [part.clone(), datum.clone()]);
     let proof = |family: &str| {
-        let family = Global::Authored(Qualifier::from([family]));
+        let family = Global::Authored(Authored::from([family]));
         Shape::node(Tag::Proof(family, Atom::from("c")), [part.clone()])
     };
 

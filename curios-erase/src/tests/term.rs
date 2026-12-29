@@ -6,7 +6,7 @@ use {
     crate::{Error, Noting},
     curios_abi::{WireLeaf, WireResults, WireReturn, WireSignature, WireType},
     curios_cert::Certifier,
-    curios_common::{Lineage, Plicity, Qualifier},
+    curios_common::{Authored, Lineage, Plicity},
     curios_core::{Build, DEFAULT_BUDGET},
 };
 
@@ -608,7 +608,7 @@ fn each_function_a_declaration_writes_carries_its_lineage_in_order() {
         curios_core::Term::func_type([(z, nat())], nat()),
     );
 
-    let make = Qualifier::from(["make"]);
+    let make = Authored::from(["make"]);
     let lineages = erased
         .function_ids()
         .map(|id| erased.function(id).expect("live").lineage)
@@ -643,7 +643,7 @@ fn a_mixed_recursive_group_erases_to_a_rec_group() {
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
     );
     let member = |name: &str, body| curios_core::Definition {
-        name: curios_core::Global::Authored(Qualifier::from([name])),
+        name: curios_core::Global::Authored(Authored::from([name])),
         kind: curios_core::DefinitionKind::Authored,
         universe_context: curios_core::UniverseContext::empty(),
         proof: false,
@@ -694,7 +694,7 @@ fn top_level_recursive_items_erase_through_the_item_chain() {
     let recursion = curios_core::RecItem::new(vec![(
         go,
         curios_core::Definition {
-            name: curios_core::Global::Authored(Qualifier::from(["go"])),
+            name: curios_core::Global::Authored(Authored::from(["go"])),
             kind: curios_core::DefinitionKind::Authored,
             universe_context: curios_core::UniverseContext::empty(),
             proof: false,
@@ -751,7 +751,7 @@ fn each_member_of_a_recursive_item_carries_its_own_lineage() {
     let (f, g, h) = (fresh(Some("f")), fresh(Some("g")), fresh(Some("h")));
     let func_type = || curios_core::Term::func_type([(x, nat())], nat());
     let member = |name: &str, body| curios_core::Definition {
-        name: curios_core::Global::Authored(Qualifier::from([name])),
+        name: curios_core::Global::Authored(Authored::from([name])),
         kind: curios_core::DefinitionKind::Authored,
         universe_context: curios_core::UniverseContext::empty(),
         proof: false,
@@ -793,7 +793,7 @@ fn each_member_of_a_recursive_item_carries_its_own_lineage() {
 
     let of = |declaration: &str, function| {
         Some(Lineage {
-            declaration: Qualifier::from([declaration]),
+            declaration: Authored::from([declaration]),
             function,
         })
     };

@@ -7,7 +7,7 @@ use {super::*, curios_core::Consumption, curios_surface::SyntaxRegistry};
 #[cfg(test)]
 use {
     crate::Refusal,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity, Qualifier},
     curios_core::{
         ArgumentSite, Build, CalleeId, Declarations, Definition, DefinitionKind, Global, HeadKey,
         Intrinsic, Item, Places, Term, UniverseContext, WitnessKey,
@@ -38,7 +38,7 @@ pub fn context() -> Context<'static> {
 
 #[cfg(test)]
 pub fn named(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 /// The declarations of a unit that writes `names` in order, each a definition of its own.

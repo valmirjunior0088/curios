@@ -169,7 +169,7 @@ impl Minted {
 /// The island of a name no lowering recorded, in a module built by hand or read from Curios/Core, which states none: where the name itself stands, a witness in the module its identity names and any other name in its parent.
 pub fn island_as_named(name: &Global) -> Qualifier {
     match name {
-        Global::Authored(path) => path.without_last(),
+        Global::Authored(name) => name.scope(),
         Global::Witness(id) => *id.module(),
     }
 }

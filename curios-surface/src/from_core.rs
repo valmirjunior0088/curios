@@ -441,9 +441,7 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
             payload,
             ..
         }) => {
-            let constructor = name
-                .qualifier()
-                .map(|path| curios_core::Global::Authored(path.with(&tag.as_string())))?;
+            let constructor = name.member(&tag.as_string())?;
             // The marks a constructor is called by lead with the family's parameters, every one hidden, and end with its payload's.
             let called = frame.spelling.payload_marks(&name, &tag);
             let leading = called.map_or(0, |marks| marks.len().saturating_sub(payload.len()));
@@ -534,10 +532,7 @@ fn written_transient(transient: Transient, frame: Frame) -> Option<Term> {
         },
         Transient::Name(name) => global(&name, frame)?,
         // A method named by its path is that path: its concept's, extended by the field's label.
-        Transient::Method(Method { concept, field }) => global(
-            &curios_core::Global::Authored(concept.qualifier()?.with(&field)),
-            frame,
-        )?,
+        Transient::Method(Method { concept, field }) => global(&concept.member(&field)?, frame)?,
         Transient::Tuple(WrittenTuple { fields, names }) => labelled_tuple(fields, names, frame)?,
         Transient::Proj(WrittenProj { head, field }) => Subterm::Proj(Proj {
             head: unchecked(head, frame)?,

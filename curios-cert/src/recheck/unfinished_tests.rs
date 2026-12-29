@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Global, Program},
     curios_surface::SYNTAX,
 };
@@ -109,7 +109,7 @@ fn placed(text: &str, residue: &str) -> String {
 
 /// The declaration a place names, as a refusal stands at it.
 fn standing(name: Option<&str>) -> Option<Global> {
-    name.map(|name| Global::Authored(Qualifier::from([name])))
+    name.map(|name| Global::Authored(Authored::from([name])))
 }
 
 /// Every one of `places` where `residue` is not refused at its declaration by an error `refuses` admits, each with what the walk said.

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Cost, Global, ReduceError, Variance},
 };
 
@@ -54,11 +54,11 @@ def /bad: #{node = InductType} /Absurd() =
 "#;
 
 fn good() -> Global {
-    Global::Authored(Qualifier::from(["Good"]))
+    Global::Authored(Authored::from(["Good"]))
 }
 
 fn spent() -> Global {
-    Global::Authored(Qualifier::from(["spent"]))
+    Global::Authored(Authored::from(["spent"]))
 }
 
 /// Strict positivity is judged on a budget of its own, not on what the item judged before it left.
@@ -82,7 +82,7 @@ fn positivity_is_judged_on_its_own_budget() {
 }
 
 fn held() -> Global {
-    Global::Authored(Qualifier::from(["Held"]))
+    Global::Authored(Authored::from(["Held"]))
 }
 
 /// How long each of a costly `Count`'s two lists is, whose square is the steps it takes to unfold, and a budget that types the module and stops short of them: four frames, which buy the levels its types are classified at.

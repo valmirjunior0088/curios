@@ -67,9 +67,12 @@ fn a_library_lowered_whole_holds_every_declaration_to_its_record_and_its_answers
 fn a_record_missing_a_binding_its_doors_read_answers_otherwise() {
     let (_root, unit) = library("unrecorded");
     let (first, mut record) = record_of(&unit, "/lib/n/through_use");
-    record
-        .consulted
-        .retain(|consulted| !matches!(consulted, Consulted::Scope { .. }));
+    record.consulted.retain(|consulted| {
+        !matches!(
+            consulted,
+            Consulted::ScopedModule(_) | Consulted::ScopedBinding(_)
+        )
+    });
 
     let departures = unit.with_census(&[], syntax(), |census| census.departures(first, &record));
 

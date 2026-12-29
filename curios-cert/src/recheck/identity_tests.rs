@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Free, Global, Item},
 };
 
@@ -11,7 +11,7 @@ use {
 const COLLIDING: std::ops::Range<u64> = 0..4;
 
 fn held() -> Global {
-    Global::Authored(Qualifier::from(["held"]))
+    Global::Authored(Authored::from(["held"]))
 }
 
 /// The stray local at `index`, as the texts below write it.

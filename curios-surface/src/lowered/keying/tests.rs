@@ -2,13 +2,13 @@
 
 use {
     super::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Build, Free, Intrinsic, Universes},
     std::collections::BTreeMap,
 };
 
 fn named(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 fn mention(path: &str) -> Lowered {

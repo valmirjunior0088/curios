@@ -5,7 +5,7 @@
 use {
     crate::{convert::convert_under, *},
     curios_analysis::By,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Atom, Build, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Intrinsic,
         Level, Nat, ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
@@ -17,7 +17,7 @@ use {
 
 /// A declaration's name, from the path a test writes. Fixture-only.
 pub fn nominal(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 pub fn context() -> Context<'static> {

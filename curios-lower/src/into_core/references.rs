@@ -118,8 +118,8 @@ impl LoweredItem {
 /// Whether the source wrote this definition under its own name, in the module that declares it: every one but a witness, which has no authored path.
 fn written_under_its_name(def: &FlatDef) -> bool {
     def.name
-        .qualifier()
-        .is_some_and(|path| path.without_last() == def.island)
+        .authored()
+        .is_some_and(|name| name.scope() == def.island)
 }
 
 /// The declarations among `names`. A binder is nobody's dependency: it is introduced and discharged inside the very signature being read.
@@ -154,12 +154,12 @@ pub fn node_reference_names(
 fn derived_vocabulary(item: &FlatItem, syntax: &SyntaxRegistry) -> Vec<curios_core::Global> {
     let mut vocabulary = Vec::new();
     for def in item.defs().iter().filter(|def| def.body.has_derive()) {
-        let Some(concept) = witness_concept(def).and_then(|name| name.qualifier().cloned()) else {
+        let Some(concept) = witness_concept(def).and_then(|name| name.authored().cloned()) else {
             continue;
         };
         let Some(derivation) = syntax
             .derivation_rows()
-            .find(|derivation| derivation.concept_field().concept.qualifier() == concept)
+            .find(|derivation| derivation.concept_field().concept.authored() == concept)
         else {
             continue;
         };

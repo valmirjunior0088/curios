@@ -70,7 +70,7 @@ impl Eraser<'_> {
     ) -> Result<(), Error> {
         let name = foreign.name;
         let path = name
-            .qualifier()
+            .authored()
             .expect("a `foreign` is declared at a path, which a witness has none of");
         let function = Arc::new(ForeignFunction {
             name: path.join(),

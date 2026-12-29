@@ -46,7 +46,7 @@ pub(super) fn lower_declaration(
         }
         // Which declarations need one another is what elaboration finds. A `def` that names itself lowers to a `rec` item of one — read off the lowered terms, so a definition's own name is in scope of its type and body without anything said in the source — and any other to a plain `Def`. The certifier needs the distinction and the programmer does not: a `Rec` binds its member's name, a `Def` does not, so a self-reference lowered as a `Def` would reach the trusted base as a definition that has not been declared.
         TopItem::Def(def_item) => {
-            let name = curios_core::Global::Authored(context.prefixed(&def_item.label));
+            let name = curios_core::Global::Authored(context.declared(&def_item.label));
             context.record_import_scope(Some(&name));
             let lower = Lowerer::new(context, Some(name));
             let signature = lower.signature(&def_item.signature);
@@ -56,7 +56,7 @@ pub(super) fn lower_declaration(
             let def = FlatDef {
                 kind: curios_core::DefinitionKind::Authored,
                 span: def_item.label.span().cloned(),
-                name: curios_core::Global::Authored(context.prefixed(&def_item.label)),
+                name: curios_core::Global::Authored(context.declared(&def_item.label)),
                 island: context.island(),
                 type_,
                 body: lower.signature_value(&signature, |body| lower.value(body))?,
@@ -69,12 +69,12 @@ pub(super) fn lower_declaration(
         }
         // A test takes no parameters, so it is not function sugar — but it lowers to a `() -> Test({})` thunk, because the runner a test program's tail is holds the whole schedule and must force only the one it selected. The output is emitted as core directly off the registry slot, since a synthesized `Var` carries the resolved identity and nothing here depends on the declaration being importable.
         TopItem::Test(test) => {
-            let name = curios_core::Global::Authored(context.prefixed(&test.label));
+            let name = curios_core::Global::Authored(context.declared(&test.label));
             context.record_import_scope(Some(&name));
             let lower = Lowerer::new(context, Some(name));
             let output = Lowered::apply(
                 Lowered::written(curios_core::Global::Authored(
-                    context.syntax().test.test_type.qualifier(),
+                    context.syntax().test.test_type.authored(),
                 )),
                 [Lowered::tuple_type_unit()],
             );
@@ -89,7 +89,7 @@ pub(super) fn lower_declaration(
                 Some(span) => context.placed(span, body),
                 None => body,
             };
-            let name = curios_core::Global::Authored(context.prefixed(&test.label));
+            let name = curios_core::Global::Authored(context.declared(&test.label));
             lowered.items.push(FlatItem::Def(FlatDef {
                 kind: curios_core::DefinitionKind::Test,
                 span: test.label.span().cloned(),
@@ -101,7 +101,7 @@ pub(super) fn lower_declaration(
         }
         TopItem::Foreign(f) => {
             // What a call takes and answers, each word its type, and nothing a body would say: whatever answers it is asked for by the path it is declared at.
-            let name = curios_core::Global::Authored(context.prefixed(&f.label));
+            let name = curios_core::Global::Authored(context.declared(&f.label));
             context.record_import_scope(Some(&name));
             let lower = Lowerer::new(context, Some(name));
             lowered.items.push(FlatItem::Foreign(Box::new(FlatForeign {
@@ -117,7 +117,7 @@ pub(super) fn lower_declaration(
             // An inductive's lowering is its signature throughout: parameters, indices and constructor telescopes.
             context.sorts_stand_in(SortSite::Signature);
             // The family's entry, recorded in the inductive registry; its former is made of it ([`curios_core::Made::former`]), wrapping the family's `InductType` normal form in a `Func` over its type parameters and indices, so `Result(Bytes, Nat)` beta-reduces to `InductType { Result, [Bytes, Nat] }` and `Vec(Bytes, 3)` to `InductType { Vec, [Bytes], [3] }`.
-            let name = curios_core::Global::Authored(context.prefixed(&u.label));
+            let name = curios_core::Global::Authored(context.declared(&u.label));
             context.record_import_scope(Some(&name));
             let lower = Lowerer::new(context, Some(name));
 
@@ -236,13 +236,13 @@ pub(super) fn lower_declaration(
             );
 
             // Its constructors are names its former declares beside itself, each written at its tag, which the family's entry makes and no definition holds.
-            let owner = context.prefixed(&u.label);
+            let owner = context.declared(&u.label);
             let members = u
                 .cases
                 .iter()
                 .map(|case| {
                     (
-                        curios_core::Global::Authored(owner.with(case.label.as_str())),
+                        curios_core::Global::Authored(owner.member(case.label.as_str())),
                         case.label.span().cloned(),
                     )
                 })
@@ -259,7 +259,7 @@ pub(super) fn lower_declaration(
         TopItem::Struct(s) => {
             // A structure's lowering is its signature throughout: parameters and fields.
             context.sorts_stand_in(SortSite::Signature);
-            let name = curios_core::Global::Authored(context.prefixed(&s.label));
+            let name = curios_core::Global::Authored(context.declared(&s.label));
             context.record_import_scope(Some(&name));
             let lower = Lowerer::new(context, Some(name));
 
@@ -364,7 +364,7 @@ pub(super) fn lower_declaration(
         // A concept's methods are its fields, which no item declares.
         TopItem::Concept(concept) => {
             context.sorts_stand_in(SortSite::Concept);
-            let name = curios_core::Global::Authored(context.prefixed(&concept.label));
+            let name = curios_core::Global::Authored(context.declared(&concept.label));
 
             context.record_import_scope(Some(&name));
             let lower = Lowerer::new(context, Some(name));
@@ -451,7 +451,9 @@ pub(super) fn lower_declaration(
                 .filter_map(|field| field.label())
                 .map(|label| {
                     (
-                        curios_core::Global::Authored(context.prefixed(&concept.label).with(label)),
+                        curios_core::Global::Authored(
+                            context.declared(&concept.label).member(label),
+                        ),
                         label.span().cloned(),
                     )
                 })

@@ -1,12 +1,12 @@
 use {
     super::*,
     crate::{test_support::*, *},
-    curios_common::Qualifier,
+    curios_common::{Authored, Qualifier},
     std::collections::BTreeMap,
 };
 
 fn definition(name: &str) -> Definition {
-    let global = Global::Authored(Qualifier::from([name]));
+    let global = Global::Authored(Authored::from([name]));
 
     Definition {
         name: global,
@@ -37,7 +37,7 @@ fn a_name_is_placed_at_the_item_and_the_member_that_declare_it() {
         Item::Rec(RecItem::new(vec![(fresh(None), definition("loop"))])),
     ]);
     let places = Places::of(&declarations);
-    let place = |name: &str| places.place(&Global::Authored(Qualifier::from([name])));
+    let place = |name: &str| places.place(&Global::Authored(Authored::from([name])));
 
     assert_eq!(place("first"), Some(Place::Let(LetAt(0))));
     assert_eq!(
@@ -60,7 +60,7 @@ fn a_name_is_placed_at_the_item_and_the_member_that_declare_it() {
 /// A place states the kind of item it names, so the item table answers a definition at a definition's place and a group at a member's.
 #[test]
 fn a_place_reads_the_definition_or_the_group_its_item_is() {
-    let name = |name: &str| Global::Authored(Qualifier::from([name]));
+    let name = |name: &str| Global::Authored(Authored::from([name]));
     let declarations = declarations(vec![
         Item::Def(Box::new(definition("first"))),
         Item::Rec(RecItem::new(vec![
@@ -98,7 +98,7 @@ fn an_item_alone_holds_its_names_where_a_module_of_it_alone_does() {
             assert_eq!(item.placed_alone(&name), places.place(&name));
         }
         assert_eq!(
-            item.placed_alone(&Global::Authored(Qualifier::from(["absent"]))),
+            item.placed_alone(&Global::Authored(Authored::from(["absent"]))),
             None
         );
     }
@@ -120,7 +120,7 @@ fn a_unit_declaring_a_name_twice_has_no_places() {
 /// A version of a module holds every item it did not change at the place it had, and an item new to it at a place between two others; a version of a version keeps every place, and its places follow from its module's with the names of what changed placed again.
 #[test]
 fn a_version_keeps_the_places_of_what_it_did_not_change() {
-    let name = |name: &str| Global::Authored(Qualifier::from([name]));
+    let name = |name: &str| Global::Authored(Authored::from([name]));
     let declarations = declarations(vec![
         Item::Def(Box::new(definition("first"))),
         Item::Def(Box::new(definition("second"))),
@@ -195,7 +195,7 @@ fn an_item_put_in_place_of_another_stands_where_it_did() {
         Item::Def(Box::new(definition("first"))),
         Item::Def(Box::new(definition("second"))),
     ]);
-    let global = |name: &str| Global::Authored(Qualifier::from([name]));
+    let global = |name: &str| Global::Authored(Authored::from([name]));
     for mut items in [made.items.clone(), made.items.version()] {
         let places = items.places().collect::<Vec<_>>();
 
@@ -236,7 +236,7 @@ fn a_version_says_what_it_changed_of_its_items() {
 fn witness(concept: &str, key: HeadKey, module: &str, place: u32) -> Definition {
     Definition {
         name: Global::Witness(WitnessId::Spelled {
-            concept: Qualifier::from([concept]),
+            concept: Authored::from([concept]),
             key: WitnessKey::from([key]),
             module: Qualifier::from([module]),
             place,
@@ -260,10 +260,7 @@ fn a_witness_is_found_at_its_key_until_the_module_forgets_it() {
     ]));
     let at = |places: &Places| {
         places
-            .witnesses_at(
-                &Qualifier::from(["Show"]),
-                &WitnessKey::from([HeadKey::Nat]),
-            )
+            .witnesses_at(&Authored::from(["Show"]), &WitnessKey::from([HeadKey::Nat]))
             .copied()
             .collect::<Vec<_>>()
     };
@@ -276,7 +273,9 @@ fn a_witness_is_found_at_its_key_until_the_module_forgets_it() {
 }
 
 fn name(path: &[&str]) -> Global {
-    Global::Authored(Qualifier::from(path.iter().copied()))
+    Global::Authored(
+        Authored::read(Qualifier::from(path.iter().copied())).expect("a declaration's path"),
+    )
 }
 
 fn written(name: &str) -> Item {

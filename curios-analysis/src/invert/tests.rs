@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Global, Var},
 };
 
@@ -107,7 +107,7 @@ fn a_binder_no_index_pins_builds_no_instance() {
 #[test]
 fn a_binder_under_a_constructor_is_not_pinned() {
     let a = binder(1, "a");
-    let tag = Global::Authored(Qualifier::from(["Tag"]));
+    let tag = Global::Authored(Authored::from(["Tag"]));
 
     let pinned = pinned_by_targets(&[Term::variant(
         tag,

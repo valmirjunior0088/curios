@@ -3,7 +3,7 @@
 use {
     crate::certifier::infer::test_support::*,
     crate::{test_support::*, *},
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::Global,
 };
 
@@ -145,7 +145,7 @@ fn a_slot_of_one_thing_read_off_a_value_of_another_is_refused() {
         "v: #{node = StructType} /Boxed(#NatType), p: {a: #NatType}",
         "v.0, #{field = Struct(/Boxed, 0)} p.0, #{field = Struct(/Other, 0)} v.0, p.0",
     );
-    let named = |path: &str| Global::Authored(Qualifier::from([path]));
+    let named = |path: &str| Global::Authored(Authored::from([path]));
 
     assert!(matches!(
         infer(&mut certifier, &tuple_slot),

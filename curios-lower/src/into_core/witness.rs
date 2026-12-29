@@ -11,7 +11,7 @@
 use {
     super::{FlatDef, FlatItem},
     crate::PreparedText,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity, Qualifier},
     curios_surface::{Imports, KeyedAs, Keying, Lowered, Minted},
     std::collections::BTreeMap,
 };
@@ -93,7 +93,7 @@ pub fn witness_names<'l>(
         marks: &marks,
     };
 
-    let mut alike = BTreeMap::<(Qualifier, Qualifier, curios_core::WitnessKey), u32>::new();
+    let mut alike = BTreeMap::<(Qualifier, Authored, curios_core::WitnessKey), u32>::new();
     let mut declared = BTreeMap::<Qualifier, u32>::new();
     let mut names = BTreeMap::new();
     for witness in defs {
@@ -110,7 +110,7 @@ pub fn witness_names<'l>(
         let key = spelled
             .key(&witness.type_)
             // A concept is an authored declaration; a signature that applied anything else spelled none.
-            .and_then(|(concept, key)| Some((concept.qualifier().copied()?, key)));
+            .and_then(|(concept, key)| Some((concept.authored().copied()?, key)));
         let id = match key {
             Some((concept, key)) => curios_core::WitnessId::Spelled {
                 concept,

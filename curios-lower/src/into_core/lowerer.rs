@@ -5,7 +5,7 @@ use {
     super::{Context, Found, SortSite},
     crate::{AppliedToNames, Error},
     curios_abi::WireSignature,
-    curios_common::{InfixOp, Plicity, Qualifier, Span, recurse},
+    curios_common::{Authored, InfixOp, Plicity, Span, recurse},
     curios_core::{Build, Shaped},
     curios_num::Binary,
     curios_surface::{
@@ -213,7 +213,7 @@ pub struct Lowerer<'a, 'b> {
     /// Every written binder, with where it was written, `_` among them, which no reference reaches and a proof the elaborator writes may still read — the candidates for an unread site, read by [`Self::flush`] once the whole declaration is lowered, since a goal anywhere in it or a mention in its declared type is decided after the binder's scope closes.
     candidates: RefCell<Candidates>,
     /// What the module's scope binds under each name a written binder of the declaration hides, asked once a name ([`Self::note_hiding`]): none where it binds nothing there.
-    hidden: RefCell<HashMap<String, Option<Qualifier>>>,
+    hidden: RefCell<HashMap<String, Option<Authored>>>,
     /// Every `let` whose value runs no action, by the places of the binders its pattern writes: an unread `let` where nothing reads any of them ([`Self::flush`]).
     lets: RefCell<Vec<LetCandidate>>,
     /// Where the pattern of each of [`Self::lets`] was written, by which one lowered again is known.
@@ -846,7 +846,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Some(found) => Ok(Ok(found)),
             // Unresolved, and `curios-elab` is what reports it — so this must lower to something no definition can ever be. A binder identity is unbound by construction (nothing closes over it) and carries the written name as its hint, so the diagnostic still names it; what this stage adds beside it is what the name could have meant, which only this stage can say.
             //
-            // A root-level global would *not* do: `Qualifier::from([head])` is exactly what an entry-module `def helper` lowers to, so an unresolvable reference in a nested module would silently capture it.
+            // A root-level global would *not* do: `Authored::from([head])` is exactly what an entry-module `def helper` lowers to, so an unresolvable reference in a nested module would silently capture it.
             None => Ok(Err(self.unbound_here(
                 name.head(),
                 name.head(),
@@ -922,7 +922,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     fn term_reference(&self, name: &Name) -> Result<Lowered, Error> {
         Ok(match self.resolve_name(name)? {
             Ok(Found::Method { concept, method }) => {
-                Lowered::method(curios_core::Global::Authored(concept), method.last())
+                Lowered::method(curios_core::Global::Authored(concept), method.label())
             }
             Ok(Found::Declaration(target)) => reference(curios_core::Mention::Declaration(
                 curios_core::Global::Authored(target),

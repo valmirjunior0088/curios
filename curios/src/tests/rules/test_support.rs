@@ -3,7 +3,7 @@
 use {
     crate::test_support::*,
     curios_cert::Refusal,
-    curios_common::{Qualifier, Variants},
+    curios_common::{Authored, Qualifier, Variants},
     curios_core::{DEFAULT_BUDGET, Global, Polarity, Totality, WitnessKey},
     curios_elab::{CycleMember, Reported, Stopped},
     curios_pipeline::{EntryTail, Judging, Refused, test_support::*},
@@ -204,9 +204,12 @@ pub fn family_polarities(source: &str) -> BTreeMap<String, Vec<Polarity>> {
 }
 
 pub fn global(path: &str) -> Global {
-    Global::Authored(Qualifier::from(
-        path.strip_prefix('/').expect("an absolute path").split('/'),
-    ))
+    Global::Authored(
+        Authored::read(Qualifier::from(
+            path.strip_prefix('/').expect("an absolute path").split('/'),
+        ))
+        .expect("a declaration's path"),
+    )
 }
 
 /// `term`, a term an elaborator's error shows, as a rule's test pins it: as its report writes it, every global by its absolute path, an intrinsic by its surface name, no universe instance and no metavariable's number, so the pin reads the term and not the order elaboration met its levels in, and on one line, each run of whitespace a space.

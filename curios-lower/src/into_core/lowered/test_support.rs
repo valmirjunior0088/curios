@@ -5,12 +5,12 @@ use {
     crate::{
         PreparedText,
         into_core::{
-            ChildInfo, Context, Declares, Entry, FlatItem, Head, Headed, Held, Lowering,
-            ModuleInfo, PublicInterface, Reach, Scoped, Shared, Table, anchored, lower_declaration,
+            ChildInfo, Context, FlatItem, Head, Headed, Held, Lowering, ModuleInfo,
+            PublicInterface, Reach, Scoped, Shared, Table, Target, anchored, lower_declaration,
             rename_witnesses,
         },
     },
-    curios_common::{Mount, Qualifier},
+    curios_common::{Authored, Mount, Qualifier},
     curios_surface::{Anchors, Compiled, Import, Name, SyntaxRegistry, TopItem, TopMod, tree_of},
     std::{
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -141,39 +141,47 @@ impl Census<'_> {
     ) -> Vec<String> {
         let mut table = BTreeMap::<Qualifier, ModuleInfo>::new();
         let mut public = BTreeMap::<Qualifier, PublicInterface>::new();
-        let mut scope = Vec::new();
+        let mut modules = Vec::new();
+        let mut bindings = Vec::new();
         for consulted in &record.consulted {
-            match *consulted {
-                Consulted::Member { at, binding } => {
+            match consulted {
+                Consulted::Child(at) => {
                     let (parent, label) = (at.without_last(), at.last());
-                    let held = Held::of(
-                        self.table.get(&parent),
-                        self.public.get(&parent),
-                        label,
-                        binding,
-                    );
-                    if let Some(declares) = held.declared {
+                    let held = self.held::<Qualifier>(&parent, label);
+                    if let Some(info) = held.declared {
                         table
                             .entry(parent)
                             .or_insert_with(ModuleInfo::new)
-                            .holding(label, declares);
+                            .holding_child(label, info);
                     }
-                    if let Some(entry) = held.exported {
+                    if let Some(target) = held.exported {
                         let interface = public.entry(parent).or_insert_with(nothing_exported);
-                        match binding {
-                            true => interface.bindings.insert(label.to_string(), entry.clone()),
-                            false => interface.children.insert(label.to_string(), entry.clone()),
-                        };
+                        interface.children.insert(label.to_string(), target);
+                    }
+                }
+                Consulted::Binding(at) => {
+                    let (parent, label) = (at.scope(), at.label());
+                    let held = self.held::<Authored>(&parent, label);
+                    if let Some(vis_pub) = held.declared {
+                        table
+                            .entry(parent)
+                            .or_insert_with(ModuleInfo::new)
+                            .holding_binding(label, vis_pub);
+                    }
+                    if let Some(target) = held.exported {
+                        let interface = public.entry(parent).or_insert_with(nothing_exported);
+                        interface.bindings.insert(label.to_string(), target);
                     }
                 }
                 Consulted::Members(module) => {
-                    if let Some(interface) = self.public.get(&module) {
-                        let held = public.entry(module).or_insert_with(nothing_exported);
+                    if let Some(interface) = self.public.get(module) {
+                        let held = public.entry(*module).or_insert_with(nothing_exported);
                         held.children.extend(interface.children.clone());
                         held.bindings.extend(interface.bindings.clone());
                     }
                 }
-                Consulted::Scope { at, binding } => scope.push((at.last().to_string(), binding)),
+                Consulted::ScopedModule(at) => modules.push(at.last()),
+                Consulted::ScopedBinding(at) => bindings.push(at.label()),
                 Consulted::Mount(_) => {}
             }
         }
@@ -187,10 +195,17 @@ impl Census<'_> {
             Context::new(&table, &public, self.reach, &shared, self.syntax),
             &site.body,
         );
-        for (label, binding) in &scope {
-            if let Some(&(target, imported)) = body.get(&(label.clone(), *binding)) {
+        for label in modules {
+            if let Some(&(target, imported)) = body.modules.get(label) {
                 context
-                    .bound_as(label, *binding, target, imported)
+                    .bound_as(label, target, imported)
+                    .expect("a body binds a label once");
+            }
+        }
+        for label in &bindings {
+            if let Some(&(target, imported)) = body.bindings.get(*label) {
+                context
+                    .bound_as(label, target, imported)
                     .expect("a body binds a label once");
             }
         }
@@ -214,13 +229,13 @@ impl Census<'_> {
             .hidden
             .asked()
             .iter()
-            .map(|(lookup, _)| (lookup.path.head().to_string(), true))
-            .filter(|label| !scope.contains(label))
+            .map(|(lookup, _)| lookup.path.head())
+            .filter(|label| !bindings.contains(label))
             .collect::<BTreeSet<_>>();
         for label in hidden {
-            if let Some(&(target, imported)) = body.get(&label) {
+            if let Some(&(target, imported)) = body.bindings.get(label) {
                 context
-                    .bound_as(&label.0, true, target, imported)
+                    .bound_as(label, target, imported)
                     .expect("a body binds a label once");
             }
         }
@@ -239,22 +254,25 @@ impl Census<'_> {
             .collect()
     }
 
+    /// What `parent` holds under `label` in the namespace `T` says.
+    fn held<T: Target>(&self, parent: &Qualifier, label: &str) -> Held<T> {
+        Held::of(self.table.get(parent), self.public.get(parent), label)
+    }
+
     /// The scope of the module body `body` where the declaration whose first name is `first` is written: what the body declares, a unit mounted at the root being no declaration of it, and the imports its `use` declarations brought in before the declaration; each label, a binding or a module, with its target and whether a `use` brought it in.
-    fn body_scope(
-        &self,
-        body: &Qualifier,
-        first: Option<&curios_core::Global>,
-    ) -> HashMap<(String, bool), (Qualifier, bool)> {
-        let mut scope = HashMap::new();
+    fn body_scope(&self, body: &Qualifier, first: Option<&curios_core::Global>) -> BodyScope {
+        let mut scope = BodyScope::default();
         if let Some(info) = self.unit.table.get(body) {
             for (label, _) in info.children() {
                 let child = body.with(label);
                 if !self.mounts.iter().any(|mount| mount.prefix == child) {
-                    scope.insert((label.to_string(), false), (child, false));
+                    scope.modules.insert(label.to_string(), (child, false));
                 }
             }
             for (label, _) in info.bindings() {
-                scope.insert((label.to_string(), true), (body.with(label), false));
+                scope
+                    .bindings
+                    .insert(label.to_string(), (body.declaring(label), false));
             }
         }
         let imports = self.unit.imports();
@@ -266,12 +284,12 @@ impl Census<'_> {
         for import in imports.body(body).iter().take(count) {
             match import {
                 Import::Binding { global, spelling } => {
-                    if let Some(target) = global.qualifier() {
-                        scope.insert((spelling.clone(), true), (*target, true));
+                    if let Some(target) = global.authored() {
+                        scope.bindings.insert(spelling.clone(), (*target, true));
                     }
                 }
                 Import::Module { module, label } => {
-                    scope.insert((label.clone(), false), (*module, true));
+                    scope.modules.insert(label.clone(), (*module, true));
                 }
             }
         }
@@ -297,7 +315,8 @@ impl Census<'_> {
             .iter()
             .map(|(lookup, reached)| {
                 let module = match reached {
-                    Reached::Module(module) | Reached::Namespace(module) => *module,
+                    Reached::Module(module) => *module,
+                    Reached::Namespace(declaration) => declaration.opens(),
                 };
                 ((lookup.absolute, lookup.path), module)
             })
@@ -305,20 +324,20 @@ impl Census<'_> {
         // What each walk reached is declared as what it was: a declaration's namespace, or a module a `mod` line declares, which the root is not.
         for (_, reached) in record.walked.asked() {
             let (child, declares) = match reached {
-                Reached::Namespace(namespace) => (
-                    namespace,
+                Reached::Namespace(declaration) => (
+                    declaration.opens(),
                     ChildInfo::InductConstructors {
                         vis_pub: true,
                         rep_pub: true,
                     },
                 ),
-                Reached::Module(module) => (module, ChildInfo::Ordinary { vis_pub: true }),
+                Reached::Module(module) => (*module, ChildInfo::Ordinary { vis_pub: true }),
             };
             if !child.is_root() {
                 table
                     .entry(child.without_last())
                     .or_insert_with(ModuleInfo::new)
-                    .holding(child.last(), Declares::Child(declares));
+                    .holding_child(child.last(), declares);
             }
         }
         // What a binder hides is bound beside what the names it resolved are: an answer of the scope's as theirs is.
@@ -359,23 +378,20 @@ impl Census<'_> {
                         .entry(current)
                         .or_insert_with(nothing_exported)
                         .children
-                        .insert(step.clone(), exported(next));
+                        .insert(step.clone(), next);
                     current = next;
                 }
                 public
                     .entry(current)
                     .or_insert_with(nothing_exported)
                     .bindings
-                    .insert(last.clone(), exported(target));
+                    .insert(last.clone(), target);
             }
             if let Found::Method { concept, .. } = found {
                 table
-                    .entry(concept.without_last())
+                    .entry(concept.scope())
                     .or_insert_with(ModuleInfo::new)
-                    .holding(
-                        concept.last(),
-                        Declares::Child(ChildInfo::ConceptMethods { vis_pub: true }),
-                    );
+                    .holding_child(concept.label(), ChildInfo::ConceptMethods { vis_pub: true });
             }
         }
         let (table, public) = (
@@ -389,12 +405,12 @@ impl Census<'_> {
         );
         for (label, target) in qualifiers {
             context
-                .bound_as(&label, false, target, false)
+                .bound_as(&label, target, false)
                 .expect("a label bound once");
         }
         for (label, target) in bindings {
             context
-                .bound_as(&label, true, target, false)
+                .bound_as(&label, target, false)
                 .expect("a label bound once");
         }
 
@@ -520,9 +536,11 @@ fn nothing_exported() -> PublicInterface {
     }
 }
 
-/// An export of `target`.
-fn exported(target: Qualifier) -> Entry {
-    Entry { target }
+/// What a module body's scope binds where a declaration of it is written, each label with what it leads to and whether a `use` brought it in.
+#[derive(Default)]
+struct BodyScope {
+    modules: HashMap<String, (Qualifier, bool)>,
+    bindings: HashMap<String, (Authored, bool)>,
 }
 
 /// `entries` as a table a scope layers.

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Global, Totality},
 };
 
@@ -195,11 +195,9 @@ fn a_familys_former_and_constructors_are_recorded_total() {
     let walked = text_certified(VOUCHED);
     assert_eq!(walked.refusals(), Vec::new(), "the family is accepted");
 
-    for qualifier in [
-        Qualifier::from(["Vouched"]),
-        Qualifier::from(["Vouched", "qed"]),
-    ] {
-        let name = Global::Authored(qualifier);
+    let family = Authored::from(["Vouched"]);
+    for name in [family, family.member("qed")] {
+        let name = Global::Authored(name);
         assert_eq!(walked.totality(&name), Some(Totality::Total), "{name:?}",);
     }
 }

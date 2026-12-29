@@ -19,10 +19,12 @@ use {
         Answered, Diagnosed, Diagnosis, Ended, Origin, Overlaid, Severity, Subject, checked,
         of_error, open, overlaid,
     },
-    curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
+    curios_common::{
+        Authored, Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity,
+    },
     curios_core::{
         Binds, Build, Declarations, Declared, Entrypoint, Free, Global, HeadKey, Item, Lexicon,
-        Places, StructDecl, Term, Totality, Unresolved, WitnessKey, WrittenBinder,
+        Places, StructDecl, Term, Totality, Unresolved, WitnessId, WitnessKey, WrittenBinder,
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Concluded, Resolved, Traces},
@@ -42,6 +44,7 @@ use {
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap},
         convert::Infallible,
+        fmt,
         path::{Path, PathBuf},
         ptr,
         rc::Rc,
@@ -229,7 +232,10 @@ impl Answer {
             && described.stated.is_none()
             && described.declaration.is_none()
         {
-            described.stated = adopted(&described.asked);
+            let asked = described.asked.strip_prefix('/');
+            described.stated = asked
+                .and_then(|path| Authored::read(Qualifier::from(path.split('/'))))
+                .and_then(|name| adopted(&name));
         }
 
         self
@@ -1095,6 +1101,41 @@ struct Outline {
     unread: Arc<[Report]>,
 }
 
+/// What a question about a name asks: a path as somebody wrote it, which names a declaration, a module or both, the root `/` a module alone, or a witness by its name, which is its identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Queried {
+    Path(Qualifier),
+    Witness(WitnessId),
+}
+
+impl Queried {
+    /// The declaration it names where it names one: none for the root, where none stands.
+    pub fn declaration(&self) -> Option<Global> {
+        match self {
+            Queried::Path(path) => Authored::read(*path).map(Global::Authored),
+            Queried::Witness(witness) => Some(Global::Witness(*witness)),
+        }
+    }
+
+    /// The path it was asked by: none for a witness, whose name no resolver walks.
+    pub fn path(&self) -> Option<&Qualifier> {
+        match self {
+            Queried::Path(path) => Some(path),
+            Queried::Witness(_) => None,
+        }
+    }
+}
+
+impl fmt::Display for Queried {
+    /// As a report writes it: the root, which joins to no text, is `/`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.declaration() {
+            Some(name) => write!(formatter, "{}", name.faithful()),
+            None => formatter.write_str("/"),
+        }
+    }
+}
+
 /// What `asked` names, declared, where, at what type, and with which members and witnesses, by the unit of the subject's scope that declares it — the subject itself among them. A path names a declaration at it, or one some module exports there for a reader outside every module ([`PreparedText::named_by`]). The subject is lowered, which finds the unit, and elaborated only where it declares the name itself: a subject that does not elaborate then stops the question as it stops a build, and a name a unit in scope declares is answered off that unit whatever the subject is. `None` where the path names nothing in scope. `overlay` and `cache` behave as they do for `diagnostics`.
 pub fn described(
     judging: &Judging,
@@ -1315,7 +1356,7 @@ fn said_by(
     own: &PreparedText,
 ) -> Result<Option<Spoken>, CompileError> {
     let Some((said, unit)) = said_of(&Saying::over(scope, own), resolved(scope, own, asked)) else {
-        return read_whole(scope, own, asked).map(|()| None);
+        return read_whole(scope, own, &standing_in(asked)).map(|()| None);
     };
 
     Ok(Some(match unit {
@@ -1346,7 +1387,7 @@ fn said_by(
 pub fn referent(
     judging: &Judging,
     subject: Subject,
-    asked: &Global,
+    asked: &Queried,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
     progress: &mut dyn FnMut(Progress<'_>),
@@ -1358,16 +1399,25 @@ pub fn referent(
 
     let facade =
         |declaration: &Option<Described>| declaration.as_ref().map(|described| described.name);
-    // A witness's name is its identity: it names no module, and no resolver walks it.
-    let path = asked.qualifier();
+    let path = asked.path();
+    let name = asked.declaration();
     let (declaration, module, unnamed) = match subject {
         Subject::Unit { scoped } => {
             let scoped = scoped.with_overlay(overlay).tested();
-            let declaration =
-                match undeclared_among(judging, &scoped.scope, path, through, &mut *progress)? {
-                    true => None,
-                    false => described_unit(judging, &scoped, asked, through, &mut *progress)?,
-                };
+            let declaration = match &name {
+                Some(name)
+                    if !undeclared_among(
+                        judging,
+                        &scoped.scope,
+                        name,
+                        through,
+                        &mut *progress,
+                    )? =>
+                {
+                    described_unit(judging, &scoped, name, through, &mut *progress)?
+                }
+                _ => None,
+            };
             let module = match path {
                 Some(path) => exported_among(
                     judging,
@@ -1402,19 +1452,22 @@ pub fn referent(
         } => {
             let (entrypoint, loader) = open(origin, declares, package.as_ref(), overlay)?;
             let (units, loader) = (overlaid(units, overlay), loader.tested());
-            let declaration =
-                match undeclared_among(judging, &units, path, through, &mut *progress)? {
-                    true => None,
-                    false => described_entry(
+            let declaration = match &name {
+                Some(name)
+                    if !undeclared_among(judging, &units, name, through, &mut *progress)? =>
+                {
+                    described_entry(
                         judging,
                         &units,
                         &entrypoint,
                         &loader,
-                        asked,
+                        name,
                         through,
                         &mut *progress,
-                    )?,
-                };
+                    )?
+                }
+                _ => None,
+            };
             let module = match path {
                 Some(path) => exported_among(
                     judging,
@@ -1445,14 +1498,17 @@ pub fn referent(
             (declaration, module, unnamed)
         }
         Subject::CoreText { origin } => {
-            let declaration = described_core_text(
-                judging,
-                &origin,
-                asked,
-                overlay,
-                (cache, through),
-                &mut *progress,
-            )?;
+            let declaration = match &name {
+                Some(name) => described_core_text(
+                    judging,
+                    &origin,
+                    name,
+                    overlay,
+                    (cache, through),
+                    &mut *progress,
+                )?,
+                None => None,
+            };
             let module = match path {
                 Some(path) => exported_among(
                     judging,
@@ -1549,23 +1605,22 @@ fn mounting<'u>(
 fn undeclared_among(
     judging: &Judging,
     units: &[RootSource],
-    asked: Option<&Qualifier>,
+    asked: &Global,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<bool, Vec<Diagnosis>> {
-    let Some((asked, (scope, unit))) =
-        asked.and_then(|asked| Some((asked, mounting(units, None, &rooted(asked)?)?)))
+    let Some((scope, unit)) = asked
+        .authored()
+        .and_then(|name| mounting(units, None, &rooted(&name.opens())?))
     else {
         return Ok(false);
     };
 
     Fold::new(judging, scope, through)
         .lowered_unit(unit, progress, |scope, own| {
-            let asked = Global::Authored(*asked);
-
-            match found(scope, own, &resolved(scope, own, &asked)) {
+            match found(scope, own, &resolved(scope, own, asked)) {
                 Some(_) => Ok(false),
-                None => read_whole(scope, own, &asked).map(|()| true),
+                None => read_whole(scope, own, &standing_in(asked)).map(|()| true),
             }
         })
         .flatten()
@@ -1611,7 +1666,7 @@ fn exported_among(
                 holding,
                 &mut *progress,
                 |scope, own| {
-                    read_whole(scope, own, &Global::Authored(*asked))
+                    read_whole(scope, own, asked)
                         .map(|()| listed(scope, own, false, asked, None, facade))
                 },
             )??
@@ -1650,7 +1705,7 @@ fn exported_among(
         None => match atop {
             Atop::Program(entrypoint, loader) => Fold::new(judging, scope, through)
                 .lowered(entrypoint, loader, progress, |scope, own, _| {
-                    read_whole(scope, own, &Global::Authored(*asked)).map(|()| {
+                    read_whole(scope, own, asked).map(|()| {
                         listed(scope, own, true, asked, None, facade).map(|(_, listed)| listed)
                     })
                 })
@@ -1765,7 +1820,7 @@ fn listed(
     ))
 }
 
-/// The names `exposure` exposes of a module, each with where it is declared, and their labels in the order a block lists them: as `page` lists them where a documentation page shows the module — a name it documents where its declaration stands, and a member the module exposes beside its owner where the line that does it stands — and as the module's body writes them where none does. `facade`, the declaration answered at the module's own path, is in the first and not in the second. A name an item the parser could not read declared is in neither where no page lists it.
+/// The names `exposure` exposes of a module, each with where it is declared, and their labels in the order a block lists them: as `page` lists them where a documentation page shows the module — a name it documents where its declaration stands, and a member the module exposes beside its owner where the line that does it stands — and as the module's body writes them where none does. The name declared at `facade`, the declaration answered at the module's own path, is in the first and not in the second. A name an item the parser could not read declared is in neither where no page lists it.
 fn names_of<'e, 's>(
     scope: &[&'s Unit],
     own: &'s PreparedText,
@@ -1872,10 +1927,9 @@ fn entry_of(
 
 /// How the line that exposes `member` beside its owner names the owner: by the name the module exposes the owner under, and where it exposes it under none, by the path a reader outside every module writes it at ([`absolute`]).
 fn owner_of(saying: &Saying<'_>, exposure: &Exposure, member: &Global) -> String {
-    let owner = match member {
-        Global::Authored(path) => Global::Authored(path.without_last()),
-        Global::Witness(_) => *member,
-    };
+    let owner = member
+        .owner()
+        .expect("a constructor or a method stands in its owner's scope");
 
     exposure
         .names
@@ -1902,19 +1956,23 @@ fn module_placed(lowered: &PreparedText, owned: bool, module: &Qualifier) -> Opt
 /// The declaration `asked` names, a path read as a reader outside every module writes one: a declaration at it, or one some module exports there ([`PreparedText::named_by`]), by `own` and the units in `scope`.
 fn resolved(scope: &[&Unit], own: &PreparedText, asked: &Global) -> Global {
     match asked {
-        Global::Authored(path) => {
-            Global::Authored(own.named_by(&texts(scope), path).unwrap_or(*path))
+        Global::Authored(name) => {
+            Global::Authored(own.named_by(&texts(scope), name).unwrap_or(*name))
         }
         Global::Witness(_) => *asked,
     }
 }
 
-/// That what the lowering `own` holds at `asked` is all its unit declares there: the unit's refusal where an item of it was not read, since what that item holds would be told as missing, by a path answered as naming nothing and by a module listed short of it. A path under the mount of a unit in `scope` is that unit's to answer, whatever `own` could not read.
-fn read_whole(scope: &[&Unit], own: &PreparedText, asked: &Global) -> Result<(), CompileError> {
-    let at = match asked {
-        Global::Authored(path) => path,
-        Global::Witness(witness) => witness.module(),
-    };
+/// The scope the declaration `name` stands in, or would.
+fn standing_in(name: &Global) -> Qualifier {
+    match name {
+        Global::Authored(name) => name.opens(),
+        Global::Witness(witness) => *witness.module(),
+    }
+}
+
+/// That what the lowering `own` holds of the scope `at` is all its unit declares there: the unit's refusal where an item of it was not read, since what that item holds would be told as missing, by a path answered as naming nothing and by a module listed short of it. A scope under the mount of a unit in `scope` is that unit's to answer, whatever `own` could not read.
+fn read_whole(scope: &[&Unit], own: &PreparedText, at: &Qualifier) -> Result<(), CompileError> {
     let elsewhere = scope
         .iter()
         .flat_map(|unit| unit.mounts())
@@ -1960,7 +2018,7 @@ fn said_of<'s>(saying: &Saying<'s>, name: Global) -> Option<(Outline, Option<&'s
             name,
             declared: found.declared,
             public: name
-                .qualifier()
+                .authored()
                 .and_then(|path| found.lowered.is_public(path)),
             stated: found
                 .declaration
@@ -2098,10 +2156,7 @@ fn witnesses(saying: &Saying<'_>, found: &Found<'_>, name: &Global) -> Option<Ve
 
 /// The member `label` of `owner`, a concept's method by the concept: declared in the namespace its owner's name opens. `None` for an owner that is no authored declaration.
 fn member(owner: Global, label: &str) -> Option<Global> {
-    match owner {
-        Global::Authored(path) => Some(Global::Authored(path.with(label))),
-        Global::Witness(_) => None,
-    }
+    owner.member(label)
 }
 
 /// How a reader outside every module, with nothing imported, writes `global` over `spellings`: the shortest of its own path and the paths a module exports it at that every module may write (`curios_surface::spell`), and its own path where none is.
@@ -2139,9 +2194,7 @@ fn spelled(
         declared: said.declared,
         public: said.public,
         declaration: said.declaration,
-        stated: said
-            .stated
-            .or_else(|| asked.qualifier().and_then(|path| adopted(&path.join()))),
+        stated: said.stated.or_else(|| asked.authored().and_then(adopted)),
         type_: type_.map(|type_| type_.spelled(&spelling).to_string()),
         totality: certification.and_then(|certification| match kept {
             Some((_, places)) => told(declarations, places, certification, &name),
@@ -2158,17 +2211,16 @@ fn spelled(
 }
 
 /// What the documentation of the library the compiler was built with says of the declaration exposed at `asked`, where a root no reader names declares it and so no text is held of it ([`Stated::adopted`]): the declaration a page of that library adopts at the path, or a member of the one adopted at the path above it, stated within it. `None` for a path the library adopts nothing at.
-fn adopted(asked: &str) -> Option<Stated> {
-    let asked = Qualifier::from(asked.strip_prefix('/')?.split('/'));
-    let root = Qualifier::from([asked.head()]);
+fn adopted(asked: &Authored) -> Option<Stated> {
+    let root = rooted(&asked.scope())?;
     let record = prelude_documentation()
         .into_iter()
         .find(|record| record.prefix == root)?;
-    let shown = |path: Qualifier| {
-        let page = paged(&record, &path.without_last())?;
+    let shown = |name: &Authored| {
+        let page = paged(&record, &name.scope())?;
 
         page.declarations().find(|declaration| {
-            declaration.name == path.last() && declaration.kind != Kind::Witness
+            declaration.name == name.label() && declaration.kind != Kind::Witness
         })
     };
 
@@ -2196,11 +2248,11 @@ fn adopted(asked: &str) -> Option<Stated> {
             },
         ),
         None => {
-            let owner = shown(asked.without_last())?;
+            let owner = shown(&asked.owner()?)?;
             let place = owner
                 .members
                 .iter()
-                .position(|member| member.name == asked.last())?;
+                .position(|member| member.name == asked.label())?;
             let member = &owner.members[place];
 
             (

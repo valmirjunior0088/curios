@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, Quality, ReduceError, Sort,
         Term, Universes,
@@ -154,7 +154,7 @@ fn an_application_of_a_declaration_into_prop_is_a_proposition_unreduced() {
     context.assume(&proposition, &Term::prop());
 
     let mut declare = |path: &str, sort: Term| {
-        let declared = Global::Authored(Qualifier::from([path]));
+        let declared = Global::Authored(Authored::from([path]));
         context.declare(
             &declared,
             &Term::func_type([(Free::local(80, Some("n")), nat_type.clone())], sort),

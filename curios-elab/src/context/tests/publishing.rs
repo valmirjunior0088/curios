@@ -6,7 +6,7 @@ use {
         test_support::{filed, total},
         *,
     },
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Atom, Build, Constructors, Declarations, Definition, DefinitionKind, Free, Global,
         GroundSort, InductDecl, InductParam, Intrinsic, Item, Level, Nominal, Nominals, RecItem,
@@ -15,7 +15,7 @@ use {
 };
 
 fn name(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 fn member(path: &str, type_: Term, body: Term) -> Definition {
@@ -123,7 +123,7 @@ fn a_unit_in_scope_is_read_as_the_tables_nodes() {
 
         Term::func_type([(Free::local(0, Some("n")), nat())], nat())
     };
-    let constructor = Global::Authored(Qualifier::from(["Family", "case"]));
+    let constructor = Global::Authored(Authored::from(["Family", "case"]));
     let definition = |path, type_| Item::Def(Box::new(member(path, type_, Term::type_ground())));
     let scope = Declarations {
         items: vec![definition("plain", plain()), family(), group()].into(),

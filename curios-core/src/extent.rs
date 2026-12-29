@@ -14,7 +14,7 @@
 mod tests;
 
 use {
-    curios_common::{Qualifier, Table, intern},
+    curios_common::{Authored, Qualifier, Table, intern},
     std::{
         cell::RefCell,
         cmp::Ordering,
@@ -31,7 +31,7 @@ use {
 #[curios_archive::archived(key)]
 pub enum Anchored {
     /// A source declaration, by the path of the first name it declares: a `def`, a group, a type with the constructors and methods it lowers to, a test.
-    Declaration(Qualifier),
+    Declaration(Authored),
     /// The declarations a module writes under no name, its `satisfy` items, each a text of this one anchor.
     Unnamed(Qualifier),
     /// The lines a module writes that shape its namespace and declare no item — its `use` declarations, and the names its `mod` lines give — each a text of this one anchor, sited where a report stands on one.

@@ -78,7 +78,7 @@ impl Stated {
     /// **Which side is replaced is a matter of the two sides alone** ([`turned`]), so an equation and the same one written the other way round are one. Where it is the right one, the proof is turned here by the symmetry of equality, once, and no reader after this asks which way round it is.
     pub fn equation(&self, context: &mut Context) -> Result<Option<Equation>, Error> {
         let reduced = reduce_with(context, &self.statement)?;
-        let family = Global::Authored(context.syntax().equality.family.qualifier());
+        let family = Global::Authored(context.syntax().equality.family.authored());
         let Some([carrier, left, right]) = equation_of(family, &reduced) else {
             return Ok(None);
         };
@@ -159,7 +159,7 @@ impl Stated {
     /// The type of the two values the fact equates and the two, each as it reduces, or `None` where it is no equation.
     fn sides(&self, context: &mut Context) -> Result<Option<[Term; 3]>, Error> {
         let reduced = reduce_with(context, &self.statement)?;
-        let family = Global::Authored(context.syntax().equality.family.qualifier());
+        let family = Global::Authored(context.syntax().equality.family.authored());
         let Some([carrier, side, case]) = equation_of(family, &reduced) else {
             return Ok(None);
         };
@@ -198,7 +198,7 @@ impl Stated {
     /// The match on the fact's proof with no arm written, at `goal`.
     fn absurd(&self, context: &Context, goal: &Term) -> Lowered {
         Lowered::induct_match_marked(
-            Global::Authored(context.syntax().equality.family.qualifier()),
+            Global::Authored(context.syntax().equality.family.authored()),
             embed(&self.proof),
             embed(goal),
             Vec::<(Atom, Vec<(Plicity, Free)>, Lowered)>::new(),
@@ -585,7 +585,7 @@ fn carry(
     };
     let result = Lowered::hole(context.mint_metavar());
     let matched = Lowered::induct_match_marked(
-        Global::Authored(context.syntax().equality.family.qualifier()),
+        Global::Authored(context.syntax().equality.family.authored()),
         Lowered::free_var(&equal),
         result,
         [(

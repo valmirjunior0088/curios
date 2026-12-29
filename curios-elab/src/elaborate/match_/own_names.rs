@@ -48,7 +48,7 @@ impl OwnNames {
         };
         let [stated, proof] = [stated, proof].map(|term| zonk_solved_term_metas(context, &term));
 
-        let family = Global::Authored(context.syntax().equality.family.qualifier());
+        let family = Global::Authored(context.syntax().equality.family.authored());
         let equality = context
             .induct_decl(&family)
             .expect("the family an equation was just stated at is declared");

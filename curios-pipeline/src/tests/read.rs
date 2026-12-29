@@ -6,7 +6,7 @@ use {
         test_support::*,
     },
     curios_cert::Error,
-    curios_common::{About, Mount, Qualifier, RootKind, Source, Style},
+    curios_common::{About, Authored, Mount, Qualifier, RootKind, Source, Style},
     curios_core::{Build, Declared, Entrypoint, Global, Intrinsic, Program, Term, Universes},
     curios_prelude::with_prelude,
     curios_surface::{Anchors, CoreFile, FormScope, Refusal, SYNTAX, to_core},
@@ -54,7 +54,10 @@ fn compiled(text: &str, baseline: Option<&Earlier>) -> Result<Unit, Unmade> {
 
 /// The line `name` is written on, as the anchors a text was read with place it, counted from one.
 fn line_of(anchors: &Anchors, name: &str) -> Option<usize> {
-    let name = Global::Authored(Qualifier::from(name.split('/').collect::<Vec<_>>()));
+    let name = Global::Authored(
+        Authored::read(Qualifier::from(name.split('/').collect::<Vec<_>>()))
+            .expect("a declaration's path"),
+    );
     let span = Anchors::label(&[anchors], &name)?;
 
     Some(span.source.text()[..span.start].matches('\n').count() + 1)
@@ -111,7 +114,7 @@ fn a_texts_foreign_is_called_as_what_its_type_is() {
     assert_eq!(
         declared,
         [(
-            Global::Authored(Qualifier::from(["lib", "host_echo"])),
+            Global::Authored(Authored::from(["lib", "host_echo"])),
             Declared::Foreign
         )]
     );
@@ -222,7 +225,7 @@ fn closing_over(units: &[&Unit], text: &str) -> Vec<curios_cert::Refusal> {
             entrypoint: Entrypoint {
                 body: entry.expect("the text closes with its term").body,
                 type_: Some(Term::instance(
-                    Global::Authored(SYNTAX.proof.false_type.qualifier()),
+                    Global::Authored(SYNTAX.proof.false_type.authored()),
                     Universes::default(),
                 )),
             },

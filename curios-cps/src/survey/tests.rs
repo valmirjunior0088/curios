@@ -1,9 +1,9 @@
-use {super::*, crate::*, curios_common::Qualifier, curios_num::Natural};
+use {super::*, crate::*, curios_common::Authored, curios_num::Natural};
 
 /// The lineage of the `function`th function erasure minted for the declaration at `/<declaration>`.
 fn of(declaration: &str, function: u32) -> Lineage {
     Lineage {
-        declaration: Qualifier::empty().with(declaration),
+        declaration: Authored::from([declaration]),
         function,
     }
 }

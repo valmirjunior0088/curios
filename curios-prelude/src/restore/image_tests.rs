@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_common::{Qualifier, SourceName, Style, digest},
+    curios_common::{Authored, Qualifier, SourceName, Style, digest},
     curios_core::{Global, Item, Size},
     curios_document::{Declaration, Kind, Marked},
     curios_prelude_build::std_directory,
@@ -81,7 +81,7 @@ fn a_place_in_the_image_is_spelled_by_its_sources_name() {
     with_prelude(|prelude| {
         let std = prelude.last().expect("the prelude ends in /std");
         let anchors = std.text().expect("/std is written as a program").anchors();
-        let reverse = Global::Authored(Qualifier::from(["std", "List", "reverse"]));
+        let reverse = Global::Authored(Authored::from(["std", "List", "reverse"]));
         let label = Anchors::label(&[anchors], &reverse).expect("`reverse` is written");
 
         assert_eq!(label.source.file(), None);
@@ -136,7 +136,7 @@ fn the_std_record_names_every_authored_source_and_no_other() {
 }
 
 /// The type former a definition answers, as its head writes it: the declaration the first name after the head's last `->` outside brackets names. `None` where that is a word of the language, a sort.
-fn answered(declaration: &Declaration) -> Option<&Qualifier> {
+fn answered(declaration: &Declaration) -> Option<&Authored> {
     let text = &declaration.signature.text;
     let mut depth = 0_usize;
     let mut arrow = None;
@@ -185,8 +185,8 @@ fn a_conversion_answers_an_option_or_a_result_exactly_where_its_name_says_try() 
                 continue;
             };
             let decides = answered(declaration).is_some_and(|former| {
-                ["Option", "Result"].contains(&former.last())
-                    && !former.last().eq_ignore_ascii_case(target)
+                ["Option", "Result"].contains(&former.label())
+                    && !former.label().eq_ignore_ascii_case(target)
             });
             if decides != tried {
                 misnamed.insert(format!("{}/{name}", module.path.join()));

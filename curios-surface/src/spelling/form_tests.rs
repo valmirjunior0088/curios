@@ -140,7 +140,7 @@ fn numeral(value: usize) -> Term {
 /// A family with parameters and indices prints the way its type-constructor function is applied — the parameters, then the indices, one call each — with the parameters marked as declared.
 #[test]
 fn an_indexed_family_prints_its_parameters_and_its_indices_in_two_calls() {
-    let eq = Global::Authored(Qualifier::from(["std", "Eq"]));
+    let eq = Global::Authored(Authored::from(["std", "Eq"]));
     let spelling = spelling_of(&[(
         eq,
         vec![Plicity::Implicit, Plicity::Explicit, Plicity::Explicit],
@@ -157,8 +157,8 @@ fn an_indexed_family_prints_its_parameters_and_its_indices_in_two_calls() {
 /// A family with only parameters, or only indices, takes them in its one call.
 #[test]
 fn a_family_with_one_kind_of_argument_prints_in_one_call() {
-    let option = Global::Authored(Qualifier::from(["std", "Option"]));
-    let sign = Global::Authored(Qualifier::from(["std", "Sign"]));
+    let option = Global::Authored(Authored::from(["std", "Option"]));
+    let sign = Global::Authored(Authored::from(["std", "Sign"]));
     let spelling = spelling_of(&[
         (option, vec![Plicity::Explicit]),
         (sign, vec![Plicity::Explicit]),
@@ -178,7 +178,7 @@ fn a_family_with_one_kind_of_argument_prints_in_one_call() {
 /// A lambda over exactly an indexed family's indices is the family at its parameters, which is writable because the family takes its indices in a call of their own.
 #[test]
 fn a_lambda_over_a_familys_indices_prints_as_the_family_at_its_parameters() {
-    let accessible = Global::Authored(Qualifier::from(["std", "WellFounded", "Accessible"]));
+    let accessible = Global::Authored(Authored::from(["std", "WellFounded", "Accessible"]));
     let spelling = spelling_of(&[(
         accessible,
         vec![Plicity::Implicit, Plicity::Explicit, Plicity::Explicit],
@@ -201,7 +201,7 @@ fn a_lambda_over_a_familys_indices_prints_as_the_family_at_its_parameters() {
 /// A family with no parameters contracts to its bare name.
 #[test]
 fn a_lambda_over_a_parameterless_familys_indices_prints_as_its_name() {
-    let sign = Global::Authored(Qualifier::from(["std", "Sign"]));
+    let sign = Global::Authored(Authored::from(["std", "Sign"]));
     let spelling = spelling_of(&[(sign, vec![Plicity::Explicit])]);
     let i = Free::local(0, Some("i"));
 
@@ -215,7 +215,7 @@ fn a_lambda_over_a_parameterless_familys_indices_prints_as_its_name() {
 /// A lambda over only some of the indices is no family at its parameters, and prints as the lambda it is.
 #[test]
 fn a_lambda_over_some_of_a_familys_indices_stays_a_lambda() {
-    let eq = Global::Authored(Qualifier::from(["std", "Eq"]));
+    let eq = Global::Authored(Authored::from(["std", "Eq"]));
     let spelling = spelling_of(&[(
         eq,
         vec![Plicity::Implicit, Plicity::Explicit, Plicity::Explicit],
@@ -430,7 +430,7 @@ fn a_match_with_a_default_prints_its_catch_all_last() {
     let a = Free::local(1, Some("a"));
     let b = Free::local(2, Some("b"));
     let term = Term::induct_match_default(
-        Global::Authored(Qualifier::from(["Option"])),
+        Global::Authored(Authored::from(["Option"])),
         Term::free_var(&r),
         Term::type_ground(),
         [("none", Vec::<Free>::new(), Term::free_var(&a))],
@@ -447,7 +447,7 @@ fn a_match_with_a_default_prints_its_catch_all_last() {
 /// A metavariable prints as its id, and a constructor's value and its family's type as calls of their names.
 #[test]
 fn a_metavariable_prints_as_its_id_and_a_variant_as_a_call() {
-    let result = Global::Authored(Qualifier::from(["Result"]));
+    let result = Global::Authored(Authored::from(["Result"]));
     assert_eq!(Term::hole(7).faithful(&SYNTAX).to_string(), "?7");
 
     let value = Term::variant(result, [Term::hole(1)], "success", [Term::hole(2)]);

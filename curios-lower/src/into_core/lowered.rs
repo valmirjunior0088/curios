@@ -16,7 +16,7 @@ use {
         Resolution, Scan, Step, Table,
     },
     crate::PreparedText,
-    curios_common::{Blob, Digest, Filed, Ordered, Persistent, Qualifier, SourceName},
+    curios_common::{Authored, Blob, Digest, Filed, Ordered, Persistent, Qualifier, SourceName},
     curios_surface::{Lint, Lowered},
     curios_tracing::profile,
     std::{
@@ -152,28 +152,25 @@ pub struct Lookup {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Found {
-    Declaration(Qualifier),
-    Method {
-        concept: Qualifier,
-        method: Qualifier,
-    },
+    Declaration(Authored),
+    Method { concept: Authored, method: Authored },
 }
 
 impl Found {
     /// The path the name resolved to, a method's included.
-    pub fn target(&self) -> Qualifier {
+    pub fn target(&self) -> Authored {
         match *self {
             Found::Declaration(target) | Found::Method { method: target, .. } => target,
         }
     }
 }
 
-/// What the walk of a path reached at a segment before the name's last ([`curios_surface::Mints::modules`], [`curios_surface::Mints::named`]): a module a `mod` line declares, or the namespace a declaration declares — a family's, which holds its constructors, or a concept's, which holds its methods.
+/// What the walk of a path reached at a segment before the name's last ([`curios_surface::Mints::modules`], [`curios_surface::Mints::named`]): a module a `mod` line declares, or the declaration whose namespace it is — a family, whose constructors it holds, or a concept, whose methods it holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Reached {
     Module(Qualifier),
-    Namespace(Qualifier),
+    Namespace(Authored),
 }
 
 /// A binding the lowering read to resolve a name, found or not: what an answer to a lookup can move with. Each is a label of one table, named by the path the label extends.
@@ -182,10 +179,14 @@ pub enum Reached {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[curios_archive::archived]
 pub enum Consulted {
-    /// The label `at` names of the lexical scope of the module body its parent names: a binding, where `binding`, and a module otherwise.
-    Scope { at: Qualifier, binding: bool },
-    /// The label `at` names of the table and interface of the module its parent names: a binding, where `binding`, and a child module otherwise.
-    Member { at: Qualifier, binding: bool },
+    /// The label this extends a module body by, of the modules that body's lexical scope binds.
+    ScopedModule(Qualifier),
+    /// The label this extends a module body by, of the bindings that body's lexical scope binds.
+    ScopedBinding(Authored),
+    /// The label this extends a module by, of the child modules its table and its interface hold.
+    Child(Qualifier),
+    /// The label this extends a module by, of the bindings its table and its interface hold.
+    Binding(Authored),
     /// Every label the interface of the module offers, as a glob reads them.
     Members(Qualifier),
     /// The mount a name was written under, which the name reached.
@@ -520,16 +521,13 @@ impl<'a> Baseline<'a> {
         let readers = self.unit.lookup_readers();
         let used = context
             .imported()
-            .filter(|(label, binding)| {
+            .filter(|(read, _)| {
                 readers
-                    .of_binding(&Consulted::Scope {
-                        at: context.prefix().with(label),
-                        binding: *binding,
-                    })
+                    .of_binding(read)
                     .iter()
                     .any(|key| unasked.contains(key))
             })
-            .filter_map(|(label, binding)| context.site_of(label, binding))
+            .map(|(_, site)| site)
             .collect::<Vec<_>>();
         for site in used {
             context.use_site(site);

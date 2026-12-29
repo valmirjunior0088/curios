@@ -1,7 +1,7 @@
 use {
     super::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_pipeline::Judging,
     curios_surface::{Overlay, WrittenIn},
 };
@@ -16,7 +16,7 @@ fn rows_of(text: &str, path: &str) -> Option<Vec<Row>> {
     footprint(
         &Judging::default(),
         loose(text),
-        &Global::Authored(Qualifier::from([path])),
+        &Global::Authored(Authored::from([path])),
         &Overlay::default(),
         None,
         &mut |_| {},
@@ -30,7 +30,7 @@ fn a_module_has_no_footprint() {
     let refused = footprint(
         &Judging::default(),
         loose("def helper(x : /std/Nat) -> /std/Nat => x + 1;\n"),
-        &Global::Authored(Qualifier::from(["helper"])),
+        &Global::Authored(Authored::from(["helper"])),
         &Overlay::default(),
         None,
         &mut |_| {},

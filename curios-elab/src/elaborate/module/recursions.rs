@@ -11,7 +11,7 @@
 use {
     super::Over,
     crate::Context,
-    curios_common::{Qualifier, strongly_connected},
+    curios_common::{Authored, strongly_connected},
     curios_core::{Build, Declarations, Global, Item, Nominals, Places, RecItem, Shaped},
     curios_surface::Lowered,
     std::{
@@ -289,7 +289,7 @@ impl<'a> Recursions<'a> {
         for item in items {
             match item {
                 Item::Def(definition) => {
-                    let local = context.fresh(definition.name.qualifier().map(Qualifier::last));
+                    let local = context.fresh(definition.name.authored().map(Authored::label));
                     members.push((local, *definition));
                 }
                 // One that names itself is closed over itself, and closed again over them all.
@@ -297,7 +297,7 @@ impl<'a> Recursions<'a> {
                     let locals = rec
                         .exports()
                         .iter()
-                        .map(|member| context.fresh(member.name.qualifier().map(Qualifier::last)))
+                        .map(|member| context.fresh(member.name.authored().map(Authored::label)))
                         .collect::<Vec<_>>();
                     let opened =
                         rec.opened(&locals.iter().map(Lowered::free_var).collect::<Vec<_>>());

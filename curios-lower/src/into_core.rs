@@ -33,7 +33,7 @@ use declaration::*;
 
 mod interface;
 use interface::*;
-pub use interface::{ArchivedEntry, ArchivedPublicInterface, Audiences, Entry, PublicInterface};
+pub use interface::{ArchivedPublicInterface, Audiences, PublicInterface};
 
 mod lint;
 use lint::*;
@@ -72,8 +72,8 @@ use {
     crate::{Error, Unlowered},
     curios_archive::Bytes,
     curios_common::{
-        Blob, Digest, Filed, Mount, Persistent, Qualifier, Recorded, Records as _, Report,
-        RootKind, Said, Source, SourceName, Span, grown, recurse,
+        Authored, Blob, Digest, Filed, Mount, Persistent, Qualifier, Recorded, Records as _,
+        Report, RootKind, Said, Source, SourceName, Span, grown, recurse,
     },
     curios_surface::{
         Anchors, Apply, Argument, Compiled, Entrypoint, GroupItem, Import, Imports, Islands,
@@ -208,7 +208,7 @@ fn writable_paths(
 ) -> Paths {
     profile!("writable_paths");
     let mut paths: BTreeMap<curios_core::Global, Vec<WritablePath>> = BTreeMap::new();
-    let mut record = |target: &Qualifier, path: Qualifier, audience: Vec<Qualifier>| {
+    let mut record = |target: &Authored, path: Authored, audience: Vec<Qualifier>| {
         paths
             .entry(curios_core::Global::Authored(*target))
             .or_default()
@@ -217,15 +217,15 @@ fn writable_paths(
 
     for (module, info) in table.iter() {
         for (label, _) in info.bindings() {
-            let path = module.with(label);
+            let path = module.declaring(label);
             record(&path, path, audiences.binding(&path));
         }
     }
     for (module, interface) in public.iter() {
-        for (label, entry) in &interface.bindings {
-            let path = module.with(label);
-            if path != entry.target {
-                record(&entry.target, path, audiences.module(module));
+        for (label, target) in &interface.bindings {
+            let path = module.declaring(label);
+            if path != *target {
+                record(target, path, audiences.module(module));
             }
         }
     }
@@ -242,7 +242,7 @@ fn writable_paths(
 /// `earlier`, the paths of a unit whose audiences were revised into `audiences`, with the paths of each of `names` read again of `table` and `audiences`: what a unit lowered over that one holds, where its revision read again the audience and the exports of `names` alone ([`Audiences::revised`]). A path is a binding of a module or an export of one, so a module whose table and export view stand gives every name the paths it gave.
 fn revised_paths(
     earlier: &Paths,
-    names: &BTreeSet<Qualifier>,
+    names: &BTreeSet<Authored>,
     table: &Table<ModuleInfo>,
     audiences: &Audiences,
 ) -> Paths {
@@ -250,22 +250,20 @@ fn revised_paths(
     for name in names {
         let global = curios_core::Global::Authored(*name);
         let mut written = Vec::new();
-        let module = name.without_last();
         if table
-            .get(&module)
-            .is_some_and(|info| info.get_binding(name.last()).is_some())
+            .get(&name.scope())
+            .is_some_and(|info| info.get_binding(name.label()).is_some())
         {
             written.push(WritablePath {
                 path: *name,
                 audience: audiences.binding(name),
             });
         }
-        for (exporter, label) in audiences.exported_at(name) {
-            let path = exporter.with(&label);
+        for path in audiences.exported_at(name) {
             if path != *name {
                 written.push(WritablePath {
                     path,
-                    audience: audiences.module(&exporter),
+                    audience: audiences.module(&path.scope()),
                 });
             }
         }
@@ -298,7 +296,7 @@ struct PathsCell {
 /// What a unit's paths revise: the cell of the unit it was lowered over, and the names whose paths are read again.
 struct Revising {
     cell: Rc<PathsCell>,
-    names: Rc<BTreeSet<Qualifier>>,
+    names: Rc<BTreeSet<Authored>>,
 }
 
 impl PathsCell {
@@ -320,7 +318,7 @@ impl PathsCell {
     /// The paths of a unit of `table`, `public` and `audiences`, lowered over the unit whose cell `earlier` is, made as its paths revised at `names`.
     fn over(
         earlier: &Rc<PathsCell>,
-        names: &BTreeSet<Qualifier>,
+        names: &BTreeSet<Authored>,
         table: Table<ModuleInfo>,
         public: Table<PublicInterface>,
         audiences: Audiences,
@@ -446,7 +444,7 @@ impl LexiconCell {
 /// `written`, the paths of `global`, put in the order a reader takes them: its own path, then each path it is exported at, by path. A module's bindings are walked in a hash's order, which differs from one compilation to the next, and a reader takes the first of two spellings equally short.
 fn in_reading_order(global: &curios_core::Global, written: &mut [WritablePath]) {
     written.sort_by(|left, right| {
-        let exported = |path: &Qualifier| curios_core::Global::Authored(*path) != *global;
+        let exported = |path: &Authored| curios_core::Global::Authored(*path) != *global;
 
         (exported(&left.path), &left.path).cmp(&(exported(&right.path), &right.path))
     });
@@ -921,19 +919,21 @@ impl PreparedText {
             false => match self
                 .table
                 .get(&module.without_last())?
-                .declares(module.last(), false)?
+                .child(module.last())?
             {
-                Declares::Child(ChildInfo::Ordinary { vis_pub }) => Some(vis_pub),
-                Declares::Child(_) | Declares::Binding(_) => return None,
+                ChildInfo::Ordinary { vis_pub } => Some(vis_pub),
+                ChildInfo::InductConstructors { .. }
+                | ChildInfo::ConceptMethods { .. }
+                | ChildInfo::Broken => return None,
             },
         };
         let anchors = [self.anchors()];
         let lines = self.imports().lines(module);
         // Where the body writes the name it exposes `target` under: its own declaration's name, or the first name of a line that names the declaration. None for what a glob exposed, which no line names.
-        let written = |target: &Qualifier| {
+        let written = |target: &Authored| {
             let name = curios_core::Global::Authored(*target);
 
-            match target.without_last() == *module {
+            match target.scope() == *module {
                 true => self.anchors().written(&name).map(|(_, label)| label.start),
                 false => lines
                     .iter()
@@ -949,7 +949,7 @@ impl PreparedText {
             .get(module)
             .into_iter()
             .flat_map(|interface| interface.bindings.iter())
-            .map(|(label, entry)| (written(&entry.target), label.clone(), entry.target))
+            .map(|(label, target)| (written(target), label.clone(), *target))
             .collect::<Vec<_>>();
         names.sort_by(|(one, label, _), (other, against, _)| {
             (one.is_none(), one, label).cmp(&(other.is_none(), other, against))
@@ -999,8 +999,12 @@ impl PreparedText {
     }
 
     /// The declaration the absolute `path` names for a reader at the root, outside every module, over `predecessors` — the units this one was lowered over — and this unit: the walk a written path takes (`visible_path`), so a path some module exports a declaration at names that declaration. `None` where the path names nothing such a reader sees.
-    pub fn named_by(&self, predecessors: &[&PreparedText], path: &Qualifier) -> Option<Qualifier> {
-        let segments = path.iter().collect::<Vec<_>>();
+    pub fn named_by(&self, predecessors: &[&PreparedText], path: &Authored) -> Option<Authored> {
+        let segments = path
+            .segments()
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
         let root = Qualifier::empty();
 
         Vantage::of(self, predecessors).named(&root, root, &segments)
@@ -1021,10 +1025,8 @@ impl PreparedText {
     }
 
     /// Whether `name` is written `pub` where this unit declares it, as a binding of its module. `None` for a name no module of the unit binds.
-    pub fn is_public(&self, name: &Qualifier) -> Option<bool> {
-        self.table
-            .get(&name.without_last())?
-            .get_binding(name.last())
+    pub fn is_public(&self, name: &Authored) -> Option<bool> {
+        self.table.get(&name.scope())?.get_binding(name.label())
     }
 
     /// The name by which somebody who stands neither in `module` nor beneath it sees `name`, a declaration of this unit: its own, or an alias's that stands for it. `None` where nobody else sees it. A witness has no path to be named by, and is seen as itself where somebody there may ask for it: whoever sees its concept and every declaration of one of `askable`, the ways of writing what it is at.
@@ -1044,7 +1046,7 @@ impl PreparedText {
         iter::once(*name)
             .chain(self.aliases().reaching(name))
             .find(|by| {
-                by.qualifier().is_some_and(|by| {
+                by.authored().is_some_and(|by| {
                     !Audiences::covers(&self.audiences().binding(by), slice::from_ref(module))
                 })
             })
@@ -1061,7 +1063,7 @@ impl PreparedText {
             .map(|name| {
                 iter::once(*name)
                     .chain(self.aliases().reaching(name))
-                    .filter_map(|by| Some(self.audiences().binding(by.qualifier()?)))
+                    .filter_map(|by| Some(self.audiences().binding(by.authored()?)))
                     .flatten()
                     .collect::<Vec<_>>()
             })
@@ -1587,7 +1589,7 @@ fn witness_concept_application(
 
 /// What `top_item`'s text is anchored as: the declaration of the name it declares, or one of its module's unnamed declarations where it declares none. `None` for an item no term is lowered from.
 fn anchored(head: &Head, context: &Context) -> Option<curios_core::Anchored> {
-    let named = |label: &Label| curios_core::Anchored::Declaration(context.prefixed(label));
+    let named = |label: &Label| curios_core::Anchored::Declaration(context.declared(label));
 
     match head {
         Head::Def(def) => Some(named(&def.label)),
@@ -1683,72 +1685,30 @@ fn process_items(
     let mut read_by_uses = Vec::new();
     for headed in heads {
         match &headed.head {
-            Head::Mod { label, .. } => {
-                context.insert_scope(label.to_string(), label.span(), context.prefixed(label))?
-            }
+            Head::Mod { label, .. } => context.declare_module(label)?,
             Head::Broken { declares, lost, .. } => {
                 if let Some(label) = declares {
                     if lost.members {
-                        context.insert_scope(
-                            label.to_string(),
-                            label.span(),
-                            context.prefixed(label),
-                        )?;
+                        context.declare_module(label)?;
                     }
-                    context.insert_binding(
-                        label.to_string(),
-                        label.span(),
-                        context.prefixed(label),
-                    )?;
+                    context.declare_binding(label)?;
                 }
             }
-            Head::Def(def) => {
-                context.insert_binding(
-                    def.label.to_string(),
-                    def.label.span(),
-                    context.prefixed(&def.label),
-                )?;
-            }
+            Head::Def(def) => context.declare_binding(&def.label)?,
             Head::Induct(induct) => {
-                context.insert_scope(
-                    induct.label.to_string(),
-                    induct.label.span(),
-                    context.prefixed(&induct.label),
-                )?;
-                context.insert_binding(
-                    induct.label.to_string(),
-                    induct.label.span(),
-                    context.prefixed(&induct.label),
-                )?;
+                context.declare_module(&induct.label)?;
+                context.declare_binding(&induct.label)?;
             }
             // The type-former binding only — like a `def` (no constructor namespace).
-            Head::Struct(struct_) => {
-                context.insert_binding(
-                    struct_.label.to_string(),
-                    struct_.label.span(),
-                    context.prefixed(&struct_.label),
-                )?;
-            }
+            Head::Struct(struct_) => context.declare_binding(&struct_.label)?,
             // A concept declares its type-former binding and a nested namespace its methods bind in, like an inductive's constructors.
             Head::Concept(concept) => {
-                context.insert_scope(
-                    concept.label.to_string(),
-                    concept.label.span(),
-                    context.prefixed(&concept.label),
-                )?;
-                context.insert_binding(
-                    concept.label.to_string(),
-                    concept.label.span(),
-                    context.prefixed(&concept.label),
-                )?;
+                context.declare_module(&concept.label)?;
+                context.declare_binding(&concept.label)?;
             }
             // A witness is anonymous and nothing names a test — no binding, no scope entry.
             Head::Witness | Head::Test(_) | Head::Use(_) => {}
-            Head::Foreign(foreign) => context.insert_binding(
-                foreign.label.to_string(),
-                foreign.label.span(),
-                context.prefixed(&foreign.label),
-            )?,
+            Head::Foreign(foreign) => context.declare_binding(&foreign.label)?,
         }
     }
 
@@ -1787,7 +1747,7 @@ fn process_items(
                     module: context.prefix(),
                     declares: declares
                         .as_ref()
-                        .map(|label| curios_core::Global::Authored(context.prefixed(label))),
+                        .map(|label| curios_core::Global::Authored(context.declared(label))),
                     lost: *lost,
                     report: report.clone(),
                 });
@@ -1795,7 +1755,7 @@ fn process_items(
             }
             Head::Mod { label, inline, .. } => {
                 context.note_mod_line(label);
-                let path = context.prefixed(label);
+                let path = context.prefix().with(label);
                 if lowered.passes(&path) {
                     continue;
                 }
@@ -1914,7 +1874,7 @@ fn process_items(
     Ok(())
 }
 
-/// The public bindings of each module some entry of `entries` imports: each label with what it resolves to, by label. A module's interface answers a public binding's target whoever asks (`visible_binding`), so the list is the module's and nothing of the scope that imported it.
+/// The public bindings of each module some entry of `entries` imports: each label with what it resolves to, by label. A module's interface answers a public binding's target whoever asks (`visible`), so the list is the module's and nothing of the scope that imported it.
 fn module_members<'e>(
     entries: impl Iterator<Item = &'e Import>,
     public: &Scoped<'_, PublicInterface>,
@@ -1933,7 +1893,7 @@ fn module_members<'e>(
         let mut bindings = interface
             .bindings
             .iter()
-            .map(|(label, entry)| (label.clone(), curios_core::Global::Authored(entry.target)))
+            .map(|(label, target)| (label.clone(), curios_core::Global::Authored(*target)))
             .collect::<Vec<_>>();
         bindings.sort();
         members.insert(*module, bindings);
@@ -2164,7 +2124,7 @@ struct Shared {
     // The module bodies whose `use` declarations this lowering has recorded what they brought into scope of.
     closed: RefCell<HashSet<Qualifier>>,
     // Every name a reference resolved to that nothing read declares, which an item the parser could not read may have — see `Broken`.
-    supposed: RefCell<BTreeSet<Qualifier>>,
+    supposed: RefCell<BTreeSet<Authored>>,
 }
 
 /// The span every lowering of a unit opens, [`into_core_unit`]'s and [`into_core_entry`]'s alike.
@@ -2399,10 +2359,10 @@ fn into_core_unit_within(
                 let then = baseline.public.get(module);
                 now.into_iter()
                     .flat_map(|interface| &interface.bindings)
-                    .filter(move |(label, entry)| {
-                        then.and_then(|interface| interface.bindings.get(*label)) != Some(*entry)
+                    .filter(move |(label, target)| {
+                        then.and_then(|interface| interface.bindings.get(*label)) != Some(*target)
                     })
-                    .map(move |(label, _)| (*module, label.clone()))
+                    .map(move |(label, _)| module.declaring(label))
             })
             .collect::<BTreeSet<_>>(),
         _ => BTreeSet::new(),
@@ -2725,7 +2685,7 @@ fn into_core_unit_within(
         "an export of another unit's name shows it to nobody its own unit does not"
     );
     // The audit's refusal of one of the unit's items. It spells the item and what it exposes as a reader standing at the item writes each, as every report of the unit does once it is lowered ([`PreparedText::spellings`]), and a module by its path, as a name that does not resolve is told of one. Made where the audit refuses, from the tables as they stand, and by no audit that passes.
-    let refused = |item: &Qualifier, unseen: &Unseen| {
+    let refused = |item: &Authored, unseen: &Unseen| {
         let paths = writable_paths(table.own(), public.own(), &audiences);
         let spellings = spellings_over(
             &shared.imports.borrow(),
@@ -2736,17 +2696,18 @@ fn into_core_unit_within(
         );
         let owner = curios_core::Global::Authored(*item);
         let spelled = |name: &curios_core::Global| {
-            spell(&spellings, &item.without_last(), Some(&owner), name)
+            spell(&spellings, &item.scope(), Some(&owner), name)
                 .unwrap_or_else(|| name.faithful().to_string())
         };
         let behind = unseen.behind(&|module, label| table.get(module)?.get_child(label));
         let (item, referent) = (spelled(&owner), spelled(unseen.referent()));
 
         match behind {
-            Some(family)
-                if table
-                    .get(&family.without_last())
-                    .is_some_and(|info| info.is_opaque_constructor_child(family.last())) =>
+            Some(module)
+                if let Some(family) = Authored::read(module)
+                    && table
+                        .get(&family.scope())
+                        .is_some_and(|info| info.is_opaque_constructor_child(family.label())) =>
             {
                 Error::ConstructorInPublicInterface {
                     item,
@@ -2814,11 +2775,11 @@ fn into_core_unit_within(
                             })
                             .copied(),
                     )
-                    .filter_map(|name| name.qualifier().copied())
+                    .filter_map(|name| name.authored().copied())
                     .collect::<Vec<_>>();
                 reexported
                     .iter()
-                    .cloned()
+                    .copied()
                     .chain(
                         formers
                             .iter()

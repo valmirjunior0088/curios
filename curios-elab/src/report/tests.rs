@@ -1,7 +1,7 @@
 use {
     crate::*,
     curios_analysis::By,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Nat, Subterm, Term, Universes,
         test_support::BuildMatch,
@@ -115,7 +115,7 @@ fn nat_type() -> Term {
 
 /// A declaration's name, from the path a test writes.
 fn named(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 /// A local of `Nat` named `name`, assumed in `context`.

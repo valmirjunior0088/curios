@@ -11,7 +11,7 @@ use {
     crate::{bindings_of, engine, engine_refused, linked_of, optimize, to_cwasm},
     curios_abi::{ForeignStore, HostOps, RunAs},
     curios_browser::page,
-    curios_common::{Location, Qualifier, Report, SourceName},
+    curios_common::{Authored, Location, Qualifier, Report, SourceName},
     curios_native::{Compiled, Stop, TestEnd},
     curios_package::{Cabinet, Entry, LIBRARY, Named, Runs, Selection, Target, tests_filed_as},
     curios_pipeline::{
@@ -366,7 +366,7 @@ impl<P> Tested<P> {
     }
 
     /// The path of each scheduled test, in schedule order: a test's index among them is the one it is run at.
-    pub fn scheduled(&self) -> impl Iterator<Item = &Qualifier> {
+    pub fn scheduled(&self) -> impl Iterator<Item = &Authored> {
         self.modules
             .iter()
             .flat_map(|module| module.scheduled.iter().map(|test| &test.path))
@@ -378,7 +378,7 @@ impl<P> Tested<P> {
     }
 
     /// Every test the subject declares, scheduled or not, by its path: the paths a selection meeting none of them is answered with the nearest of.
-    pub fn declared(&self) -> impl Iterator<Item = &Qualifier> {
+    pub fn declared(&self) -> impl Iterator<Item = &Authored> {
         self.modules.iter().flat_map(|module| {
             module
                 .scheduled
@@ -540,19 +540,27 @@ fn decode<P: TargetPayload>(
     let modules = payload
         .modules
         .into_iter()
-        .map(|module| TestModule {
-            path: Qualifier::from(module.path),
-            scheduled: module
-                .scheduled
-                .into_iter()
-                .map(|test| ScheduledTest {
-                    path: Qualifier::from(test.path),
-                    location: located(test.location),
-                })
-                .collect(),
-            skipped: module.skipped.into_iter().map(Qualifier::from).collect(),
+        .map(|module| {
+            Some(TestModule {
+                path: Qualifier::from(module.path),
+                scheduled: module
+                    .scheduled
+                    .into_iter()
+                    .map(|test| {
+                        Some(ScheduledTest {
+                            path: Authored::read(Qualifier::from(test.path))?,
+                            location: located(test.location),
+                        })
+                    })
+                    .collect::<Option<_>>()?,
+                skipped: module
+                    .skipped
+                    .into_iter()
+                    .map(|test| Authored::read(Qualifier::from(test)))
+                    .collect::<Option<_>>()?,
+            })
         })
-        .collect();
+        .collect::<Option<_>>()?;
 
     Some(Tested {
         modules,

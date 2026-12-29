@@ -143,7 +143,7 @@ fn test_read(test: &TopTest<CoreText>, reader: &mut Reader<'_>) -> Result<Defini
     let span = test.label.span();
     Fields::of(&test.core.fields, span)?.finish()?;
     let scope = reader.scope();
-    let tested = Global::Authored(scope.syntax.test.test_type.qualifier());
+    let tested = Global::Authored(scope.syntax.test.test_type.authored());
     let declaration = scope
         .entries
         .get(&tested)

@@ -7,7 +7,7 @@ use {
         invert_indices, positivity_vectors, variance_vectors,
     },
     curios_cert::{Certifier, Error, test_support::hold},
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_core::{
         Apply, Argument, Build, Carrier, Cases, Exhaustion, Field, Free, Global, GroundSort,
         InductArm, InductType, Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar,
@@ -187,7 +187,7 @@ fn forms(term: &Term) -> Vec<&'static str> {
 /// A member's declared type is no child of a term and is left out too: every signature is typed before the certifier's recorder opens (`Certifier::open_group`), so a call in one is recorded nowhere either.
 #[test]
 fn the_walk_reaches_every_child_position_but_a_metavariables_spine() {
-    let name = || Global::Authored(Qualifier::from(["N"]));
+    let name = || Global::Authored(Authored::from(["N"]));
     let binder = |index: u32| Free::local(500 + u64::from(index), None);
     let call = || Term::free_var(&planted());
     let matching = |markers: &mut Markers, cases: Cases| -> Term {
@@ -318,7 +318,7 @@ fn the_walk_reaches_every_child_position_but_a_metavariables_spine() {
         Specimen::of(&mut markers, |markers| {
             let arm = Scope::close(Many(1), &[&binder(2)], markers.visited());
             let cases = Cases::Induct {
-                family: Global::Authored(Qualifier::from(["F"])),
+                family: Global::Authored(Authored::from(["F"])),
                 cases: vec![("mk".into(), InductArm::new(arm, vec![Plicity::Explicit]))],
                 default: Some(markers.visited()),
                 stated: Some(markers.visited()),
@@ -476,7 +476,7 @@ fn a_type_a_self_calling_recursion_computes_leaves_the_walk_terminating() {
     );
     hold(&mut certifier, &recursion);
 
-    let name = Global::Authored(Qualifier::from(["Boxed"]));
+    let name = Global::Authored(Authored::from(["Boxed"]));
     let payload = Term::apply(count, [Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)))]);
     let mut inducts = BTreeMap::new();
     inducts.insert(
@@ -503,7 +503,7 @@ fn what_a_payload_answers_descends_from_an_arm_of_either_sort() {
     ] {
         let mut certifier = certifier();
 
-        let name = Global::Authored(Qualifier::from(["T"]));
+        let name = Global::Authored(Authored::from(["T"]));
         let self_type = Term::induct_type(name, Vec::<Term>::new(), Vec::<Term>::new());
         let nat = || Term::intrinsic(Intrinsic::NatType);
         let zero = || Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
@@ -557,7 +557,7 @@ fn what_a_payload_answers_descends_from_an_arm_of_either_sort() {
 fn a_lambda_applied_to_the_arm_payload_descends() {
     let mut certifier = certifier();
 
-    let name = Global::Authored(Qualifier::from(["T"]));
+    let name = Global::Authored(Authored::from(["T"]));
     let self_type = Term::induct_type(name, Vec::<Term>::new(), Vec::<Term>::new());
     let nat = || Term::intrinsic(Intrinsic::NatType);
     certifier
@@ -606,7 +606,7 @@ fn a_lambda_applied_to_the_arm_payload_descends() {
 fn a_let_alias_of_the_arm_payload_descends() {
     let mut certifier = certifier();
 
-    let name = Global::Authored(Qualifier::from(["T"]));
+    let name = Global::Authored(Authored::from(["T"]));
     let self_type = Term::induct_type(name, Vec::<Term>::new(), Vec::<Term>::new());
     let nat = || Term::intrinsic(Intrinsic::NatType);
     certifier
@@ -653,7 +653,7 @@ fn a_let_alias_of_the_arm_payload_descends() {
 #[test]
 fn a_binder_forced_to_a_top_level_name_is_solved_to_it() {
     let mut certifier = certifier();
-    let n = Global::Authored(Qualifier::from(["n"]));
+    let n = Global::Authored(Authored::from(["n"]));
     let k = Free::local(901, Some("k"));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
     certifier
@@ -702,7 +702,7 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
     };
 
     // A family whose one payload is a tuple type of sixty levels, each holding the one below twice: what a field type read by value through a tower of `let`s is.
-    let wide = Global::Authored(Qualifier::from(["Wide"]));
+    let wide = Global::Authored(Authored::from(["Wide"]));
     let payload = (0..60).fold(Term::intrinsic(Intrinsic::NatType), |below, _| {
         Term::tuple_type([
             (Free::local(912, Some("a")), below.clone()),
@@ -824,10 +824,10 @@ fn define_guard(certifier: &mut Certifier, guard: &Global, defined: bool) {
 /// A payload type reduction cannot fire is read as the arms it reduces to at every instance: `Bad`'s constructor takes `match g | false => Nat | true => … end`, and with `g` a `Bool` the certifier holds no value for, the match is stuck on a neutral and `Driver::force` hands it back as it stands. Each arm is read where the match stands, so an arm holding `Bad` strictly admits the set and one holding it left of an arrow refuses it by the rule — not for the budget, a stuck reduction being no refusal. Defined as `true`, `g` fires the match to that arm, read the same way.
 #[test]
 fn a_payload_stuck_on_a_neutral_is_read_through_its_arms() {
-    let bad_name = Global::Authored(Qualifier::from(["Bad"]));
+    let bad_name = Global::Authored(Authored::from(["Bad"]));
     let bad_type = Term::induct_type(bad_name, Vec::<Term>::new(), Vec::<Term>::new());
     let nat_type = Term::intrinsic(Intrinsic::NatType);
-    let guard = Global::Authored(Qualifier::from(["g"]));
+    let guard = Global::Authored(Authored::from(["g"]));
     let negative = Term::func_type(
         [(Free::local(1, Some("x")), bad_type.clone())],
         nat_type.clone(),
@@ -876,13 +876,13 @@ fn a_payload_stuck_on_a_neutral_is_read_through_its_arms() {
 /// A call's argument reduction cannot fire is read as no size: `rec f : (a : T) -> Nat = (a) => match a | c(t) => f(match g | false => t | true => t end) end`, both arms of the inner match the payload `t`, and with `g` a `Bool` the certifier holds no value for, the inner match is stuck on a neutral. A reader that took either arm of a stuck match would grade the call below `a`; `Driver::force` hands it back as it stands, the reader answers unread, and the group is `Unfounded`. The control defines `g` as `true`: the match fires to `t`, the payload, and the group is `Total`.
 #[test]
 fn a_call_argument_stuck_on_a_neutral_grades_unread() {
-    let name = Global::Authored(Qualifier::from(["T"]));
+    let name = Global::Authored(Authored::from(["T"]));
     let self_type = Term::induct_type(name, Vec::<Term>::new(), Vec::<Term>::new());
     let nat = || Term::intrinsic(Intrinsic::NatType);
     let f = Free::local(2, Some("f"));
     let a = Free::local(3, Some("a"));
     let t = Free::local(5, Some("t"));
-    let guard = Global::Authored(Qualifier::from(["g"]));
+    let guard = Global::Authored(Authored::from(["g"]));
     let argument = Term::bool_match(
         Term::instance(guard, Universes::default()),
         self_type.clone(),

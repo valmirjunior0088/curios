@@ -120,11 +120,9 @@ pub fn variant_written<T: Printable, D: Rendered>(
 
 /// A constructor's definition named under its family: the family's path and the tag, as the spelling spells that path.
 fn constructor_name<D: Rendered>(name: &Global, tag: &Atom, frame: Frame<'_, D>) -> crate::Term<D> {
-    match name {
-        Global::Authored(family) => {
-            frame.global(&Global::Authored(family.with(tag.as_string().as_str())))
-        }
-        Global::Witness(_) => word(format!(
+    match name.member(&tag.as_string()) {
+        Some(constructor) => frame.global(&constructor),
+        None => word(format!(
             "{}/{}",
             frame.spelling.symbol(name),
             tag.as_string()
@@ -291,9 +289,7 @@ pub fn variant_read(
     let Some(Global::Authored(constructor)) = term_global(head) else {
         return Err(refused());
     };
-    if constructor.is_root() {
-        return Err(refused());
-    }
+    let family = constructor.owner().ok_or_else(refused)?;
     let hidden = arguments
         .iter()
         .take_while(|argument| argument.plicity == Plicity::Implicit)
@@ -308,13 +304,13 @@ pub fn variant_read(
     let universes = nominal_universes(fields)?;
 
     Ok(Term::from(curios_core::Subterm::Variant(Variant {
-        name: Global::Authored(constructor.without_last()),
+        name: Global::Authored(family),
         universes,
         params: params
             .iter()
             .map(|argument| core_read(&argument.term, reader))
             .collect::<Result<_, _>>()?,
-        tag: Atom::from(constructor.last()),
+        tag: Atom::from(constructor.label()),
         payload: payload
             .iter()
             .map(|argument| core_read(&argument.term, reader))
@@ -353,13 +349,13 @@ pub fn literal_read(
     reader: &mut Reader<'_>,
 ) -> Result<Term, ReadError> {
     let refused = |what: &'static str| ReadError::at(Refusal::Malformed(what), head.span());
-    if !head.is_abs() {
-        return Err(refused("a literal's absolute name"));
-    }
     if let Some(never) = spread {
         match *never {}
     }
-    let name = Global::Authored(*head.qualifier());
+    let name = head
+        .absolute()
+        .map(Global::Authored)
+        .ok_or_else(|| refused("a literal's absolute name"))?;
     let params = match params {
         Some(arguments) => arguments
             .iter()

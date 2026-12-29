@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Global, Term},
 };
 
@@ -245,7 +245,7 @@ fn a_match_naming_a_family_its_scrutinee_is_no_value_of_is_refused() {
     assert_eq!(
         over("B"),
         Err(Error::ForeignFamily {
-            named: Global::Authored(Qualifier::from(["B"])),
+            named: Global::Authored(Authored::from(["B"])),
             scrutinee: term(&family_at("A", "")),
         })
     );

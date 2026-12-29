@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_common::{Qualifier, Source},
+    curios_common::{Authored, Qualifier, Source},
     curios_core::{Global, HeadKey, WitnessId},
     curios_parse::ParserError,
 };
@@ -155,7 +155,7 @@ fn a_witness_is_named_by_its_identity() {
     assert_eq!(
         spelled("/std/Nat/witness~/std/ops/Add(Nat)"),
         WitnessId::Spelled {
-            concept: path(&["std", "ops", "Add"]),
+            concept: Authored::from(["std", "ops", "Add"]),
             key: [HeadKey::Nat].into(),
             module: path(&["std", "Nat"]),
             place: 0,
@@ -164,9 +164,9 @@ fn a_witness_is_named_by_its_identity() {
     assert_eq!(
         spelled("/witness~/Pair(/m/T, {x: _, _})#1(y)"),
         WitnessId::Spelled {
-            concept: path(&["Pair"]),
+            concept: Authored::from(["Pair"]),
             key: [
-                HeadKey::Nominal(Global::Authored(path(&["m", "T"]))),
+                HeadKey::Nominal(Global::Authored(Authored::from(["m", "T"]))),
                 HeadKey::TupleType(vec!["x".to_string(), String::new()]),
             ]
             .into(),

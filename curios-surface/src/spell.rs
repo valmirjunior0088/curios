@@ -52,17 +52,19 @@ pub fn in_module_of(spellings: &Spellings, type_: &curios_core::Global) -> InMod
         .filter(|written| {
             let closed = &spellings.closed;
 
-            !closed.iter().any(|closed| written.path.is_within(closed))
+            !closed
+                .iter()
+                .any(|closed| written.path.opens().is_within(closed))
         })
         .flat_map(|written| {
             let declared = curios_core::Global::Authored(written.path) == *type_;
-            let segments = written.path.segments();
-            let module = segments
-                .split_last()
-                .filter(|(label, module)| declared || module.last() == Some(*label))
-                .map(|(_, module)| module);
+            let module = written.path.scope();
+            let named_alike = !module.is_root() && module.last() == written.path.label();
+            let beside = (declared || named_alike).then_some(module);
 
-            module.into_iter().chain(declared.then_some(segments))
+            beside
+                .into_iter()
+                .chain(declared.then(|| written.path.opens()))
         })
         .collect::<BTreeSet<_>>();
 
@@ -71,13 +73,9 @@ pub fn in_module_of(spellings: &Spellings, type_: &curios_core::Global) -> InMod
         .iter()
         .flat_map(|unit| unit.paths.iter())
         .filter(|(global, paths)| {
-            let mut stands = paths.iter().filter_map(|written| {
-                let (_, module) = written.path.segments().split_last()?;
+            let stands = |written: &WritablePath| modules.contains(&written.path.scope());
 
-                Some(modules.contains(module))
-            });
-
-            *global != type_ && stands.any(|stands| stands)
+            *global != type_ && paths.iter().any(stands)
         })
         .map(|(global, _)| *global)
         .collect::<BTreeSet<_>>();
@@ -126,25 +124,12 @@ pub fn spellings_reaching(
         .iter()
         .flat_map(|unit| unit.modules.iter().map(move |export| (export, unit.own)))
         .flat_map(|(export, own)| {
-            declared
-                .iter()
-                .filter(move |(written, _)| {
-                    written.path.is_within(&export.module) && written.path != export.module
-                })
-                .map(move |(written, _)| {
-                    let below = &written.path.segments()[export.module.segments().len()..];
-                    let path = below
-                        .iter()
-                        .fold(export.at.path, |path, label| path.with(label));
+            declared.iter().filter_map(move |(written, _)| {
+                let path = written.path.shown_at(&export.module, &export.path)?;
+                let audience = export.audience.clone();
 
-                    (
-                        WritablePath {
-                            path,
-                            audience: export.at.audience.clone(),
-                        },
-                        own,
-                    )
-                })
+                Some((WritablePath { path, audience }, own))
+            })
         })
         .filter(|(written, _)| sees(written))
         .collect::<Vec<_>>();
@@ -154,15 +139,11 @@ pub fn spellings_reaching(
         .imports
         .modules_at(owner)
         .flat_map(|(module, label)| {
-            seen.iter()
-                .filter(move |(written, _)| {
-                    written.path.is_within(module) && written.path != *module
-                })
-                .map(move |(written, _)| {
-                    let below = &written.path.segments()[module.segments().len()..];
+            seen.iter().filter_map(move |(written, _)| {
+                let below = written.path.below(module)?;
 
-                    format!("{label}/{}", below.join("/"))
-                })
+                Some(format!("{label}/{}", below.join("/")))
+            })
         })
         .collect::<Vec<_>>();
     let mut reachable = seen
@@ -171,7 +152,7 @@ pub fn spellings_reaching(
             !spellings
                 .closed
                 .iter()
-                .any(|prefix| written.path.is_within(prefix))
+                .any(|prefix| written.path.opens().is_within(prefix))
         })
         .collect::<Vec<_>>();
     // A declaration's own path, then each path it is exported at, by path, whichever unit gives it: a reader takes the first of two spellings equally short.
@@ -186,10 +167,13 @@ pub fn spellings_reaching(
     for (written, own) in reachable {
         // A path the reader's own module re-exports a declaration at is bound from the `use` that makes it, as every `use` is: for a reader standing at a declaration, the imports in scope there give that name below the `use`, and nothing gives it above. The entrypoint's final term stands below every `use`.
         let exported_here = owner.is_some()
-            && written.path.without_last() == *island
+            && written.path.scope() == *island
             && curios_core::Global::Authored(written.path) != *global;
-        if own && !exported_here && written.path.is_within(island) && written.path != *island {
-            candidates.push(written.path.segments()[island.segments().len()..].join("/"));
+        if own
+            && !exported_here
+            && let Some(below) = written.path.below(island)
+        {
+            candidates.push(below.join("/"));
         }
         candidates.push(written.path.join());
     }

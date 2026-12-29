@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Cost, Free, Global, Hearing, Intrinsic, Keyed, Keys, Member, Nat, ReduceError, Reducer,
         Term, Universes,
@@ -85,7 +85,7 @@ fn a_scrutinee_stands_for_no_value_always_read_through_it() {
 
 #[test]
 fn a_top_level_name_carries_none() {
-    let flag = Global::Authored(Qualifier::from(["flag"]));
+    let flag = Global::Authored(Authored::from(["flag"]));
 
     assert!(!records_case_equation(
         &Term::instance(flag, Universes::default()),
@@ -100,7 +100,7 @@ fn a_top_level_name_carries_none() {
 /// A spelling that names a loop carries an equation though it mentions no local, and a value former carries none whatever it names.
 #[test]
 fn a_spelling_that_names_a_loop_carries_an_equation() {
-    let flag = Global::Authored(Qualifier::from(["flag"]));
+    let flag = Global::Authored(Authored::from(["flag"]));
     let named = Term::instance(flag, Universes::default());
     let names_flag = |term: &Term| term.mentions().declarations().any(|name| *name == flag);
 
@@ -217,7 +217,7 @@ fn a_binder_the_equation_of_a_loop_brings_in_reaches_every_guard() {
         |name: &Free, by: usize| Term::intrinsic(Intrinsic::nat_add(Term::free_var(name), nat(by)));
     let [found, other] = ["found", "other"].map(|name| {
         Term::instance(
-            Global::Authored(Qualifier::from([name])),
+            Global::Authored(Authored::from([name])),
             Universes::default(),
         )
     });
@@ -292,7 +292,7 @@ fn an_equation_no_arm_could_record_is_told_by_its_value_and_by_what_was_named_be
         var(&k),
     ));
     let (key, beside) = (Term::proj(var(&n), 0), Term::proj(var(&n), 1));
-    let family = Global::Authored(Qualifier::from(["Held"]));
+    let family = Global::Authored(Authored::from(["Held"]));
     let held = |field: &Free| Term::variant(family, [var(&n)], "held", [var(field)]);
     let opened_over = Term::intrinsic(Intrinsic::list_concat(
         var(&n),

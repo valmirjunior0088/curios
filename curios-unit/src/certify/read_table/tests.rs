@@ -1,13 +1,13 @@
 use {
     super::*,
     crate::*,
-    curios_common::{Blob, Facet, Member, Qualifier, candidate_prefix},
+    curios_common::{Authored, Blob, Facet, Member, candidate_prefix},
     curios_core::ItemRun,
 };
 
 /// The name `name`.
 fn named(name: &str) -> Global {
-    Global::Authored(Qualifier::from([name]))
+    Global::Authored(Authored::from([name]))
 }
 
 /// What judging a definition reads when it reads the signatures of `signatures` and the bodies of `bodies`.

@@ -16,7 +16,7 @@ use {
 /// A registered function or constructor, written and applied — the absolute core identity a registry slot denotes, so privacy is no obstacle: these are already-resolved core references, not surface names, whose instance elaboration chooses.
 pub fn syn_call(name: SyntaxName, args: impl IntoIterator<Item = Lowered>) -> Lowered {
     Lowered::apply(
-        Lowered::written(Global::Authored(name.qualifier())),
+        Lowered::written(Global::Authored(name.authored())),
         args.into_iter().collect::<Vec<_>>(),
     )
 }
@@ -29,7 +29,7 @@ pub fn str_literal(string: &StringSyntax, proof: &ProofSyntax, bytes: &[u8]) -> 
     let valid = syn_call(proof.true_qed, []);
 
     Lowered::struct_(
-        Global::Authored(string.string.qualifier()),
+        Global::Authored(string.string.authored()),
         Vec::<Lowered>::new(),
         [packed, valid],
     )

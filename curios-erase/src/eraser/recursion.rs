@@ -60,7 +60,7 @@ impl Eraser<'_> {
             .iter()
             .zip(members)
             .map(|(name, (_, body))| {
-                let declaring = Some(curios_anf::Declaring::of(name.qualifier().copied()));
+                let declaring = Some(curios_anf::Declaring::of(name.authored().copied()));
                 let (member, declaring) = match &**body {
                     curios_core::Subterm::Func(_) => {
                         let (function, declaring) =

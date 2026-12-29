@@ -68,7 +68,7 @@ fn eq_decl() -> TopItem {
 
 /// `Eq()(b, true)`: that the decision `b` holds.
 fn holding(syntax: &SyntaxRegistry, b: Term) -> Term {
-    let equality = applied(absolute(&syntax.equality.family.qualifier()), Vec::new());
+    let equality = applied(absolute(&syntax.equality.family.authored()), Vec::new());
 
     applied(equality, vec![b, intrinsic(Intrinsic::Bool(true))])
 }
@@ -78,8 +78,8 @@ fn propositions(syntax: &SyntaxRegistry) -> Vec<TopItem> {
     let qed = pub_fn(
         "qed",
         vec![],
-        absolute(&syntax.proof.true_type.qualifier()),
-        applied(absolute(&syntax.equality.refl.qualifier()), Vec::new()),
+        absolute(&syntax.proof.true_type.authored()),
+        applied(absolute(&syntax.equality.refl.authored()), Vec::new()),
     );
 
     vec![

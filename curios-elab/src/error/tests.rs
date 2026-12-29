@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_common::{Source, Span},
+    curios_common::{Authored, Source, Span},
     curios_core::{Anchor, Anchored},
     curios_surface::SYNTAX,
 };
@@ -17,7 +17,7 @@ fn goals() -> Error {
 
 /// The name a declaration of the entry module is declared under.
 fn declared(label: &str) -> Global {
-    Global::Authored(Qualifier::from([label]))
+    Global::Authored(Authored::from([label]))
 }
 
 /// Where the entry's text `a b` lies, and the extent of each of its two letters and of the whole.

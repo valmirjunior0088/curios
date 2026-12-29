@@ -107,7 +107,7 @@ fn head_of<D: Rendered>(name: &Global) -> CoreHead<D> {
 /// The label a declaration of `name` declares: its path's last segment, or a witness's identity.
 fn label_of(name: &Global) -> crate::Label {
     crate::Label::from(match name {
-        Global::Authored(path) => path.last().to_string(),
+        Global::Authored(name) => name.label().to_string(),
         Global::Witness(id) => id.to_string(),
     })
 }

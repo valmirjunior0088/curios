@@ -4,14 +4,14 @@
 
 use {
     super::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Build, Cost, Free, Global, Intrinsic, Level, ReduceError, Term, WitnessRole},
     curios_surface::SYNTAX,
 };
 
 fn family(name: &str, universes: Vec<Level>) -> Term {
     Term::induct_type_at(
-        Global::Authored(Qualifier::from([name])),
+        Global::Authored(Authored::from([name])),
         universes,
         Vec::<Term>::new(),
         Vec::<Term>::new(),
@@ -151,7 +151,7 @@ fn a_binder_out_of_a_metavariables_scope_is_reported_as_one() {
 #[test]
 fn a_watched_slot_with_no_name_is_described_rather_than_quoted() {
     let callee = || {
-        Callee::Function(Mention::Declaration(Global::Authored(Qualifier::from([
+        Callee::Function(Mention::Declaration(Global::Authored(Authored::from([
             "f",
         ]))))
     };

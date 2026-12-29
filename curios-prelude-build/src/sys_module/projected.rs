@@ -8,7 +8,7 @@
 
 use {
     super::{applied, fn_over, intrinsic, name, sort, type_, unit},
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_core::{Build, Operand, Produced},
     curios_surface::{Intrinsic, Name, Subterm, SyntaxRegistry, Term},
 };
@@ -31,8 +31,8 @@ fn parameter(params: &[&str], operand: &Term) -> Option<usize> {
     }
 }
 
-pub fn absolute(qualifier: &Qualifier) -> Term {
-    Subterm::Name(Name::new(true, *qualifier)).into()
+pub fn absolute(name: &Authored) -> Term {
+    Subterm::Name(Name::naming(name)).into()
 }
 
 /// A type or a decision the table states, as the surface term a declaration would write: an intrinsic node over its operands read the same way, and a parameter by its name.
@@ -104,7 +104,7 @@ pub fn projection(
     };
     let holds = |decision: &Term| {
         applied(
-            absolute(&syntax.proof.holds.qualifier()),
+            absolute(&syntax.proof.holds.authored()),
             vec![decision.clone()],
         )
     };

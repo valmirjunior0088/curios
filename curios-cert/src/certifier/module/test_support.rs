@@ -4,7 +4,7 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Global, InductDecl, StructDecl, Term},
 };
 
@@ -14,7 +14,7 @@ pub fn certifier() -> Certifier<'static> {
 
 /// The name [`family`] registers its declaration under.
 pub fn fam() -> Global {
-    Global::Authored(Qualifier::from(["Fam"]))
+    Global::Authored(Authored::from(["Fam"]))
 }
 
 /// `Fam : ${sort} | mk(x : ${payload}) end`: one family of one case and no parameter.
@@ -92,14 +92,14 @@ pub fn struct_with_field(
     );
 
     certifier
-        .struct_decl(&Global::Authored(Qualifier::from(["Bad"])))
+        .struct_decl(&Global::Authored(Authored::from(["Bad"])))
         .expect("the structure is declared")
         .clone()
 }
 
 /// The name the definitions below are checked under.
 pub fn lemma() -> Global {
-    Global::Authored(Qualifier::from(["lemma"]))
+    Global::Authored(Authored::from(["lemma"]))
 }
 
 /// The family-type term [`family`] declares.

@@ -3,7 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Build, CalleeId, DefinitionKind, Global, Intrinsic, Level, Mention, MetavarId,
         MetavarOrigin, Subterm, Term, Universes, WitnessOrigin, WitnessRole,
@@ -85,7 +85,7 @@ fn scope_check_rejects_out_of_context_variable() {
 #[test]
 fn a_candidate_names_a_lets_local_by_its_value() {
     let mut context = context();
-    let f = Global::Authored(Qualifier::from(["f"]));
+    let f = Global::Authored(Authored::from(["f"]));
     let x = context.fresh(Some("x"));
     let n = context.fresh(Some("n"));
     let nat_type = Term::intrinsic(Intrinsic::NatType);

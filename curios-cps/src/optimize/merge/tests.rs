@@ -1,4 +1,4 @@
-use {super::*, crate::*, curios_common::Qualifier};
+use {super::*, crate::*, curios_common::Authored};
 
 fn literal(value: u32) -> Atom {
     Atom::Literal(Literal::Nat(curios_num::Natural::from(value)))
@@ -118,7 +118,7 @@ fn two_arms(reads: impl Fn(ValueId, ValueId) -> (ValueId, ValueId), lineages: bo
         let second_body = adds_one(module, second_read, main_return);
         let lineage = |function| {
             Some(Lineage {
-                declaration: Qualifier::empty().with("arms"),
+                declaration: Authored::from(["arms"]),
                 function,
             })
         };

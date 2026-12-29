@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Atom, Global},
 };
 
@@ -1236,7 +1236,7 @@ fn a_value_of_a_case_its_family_does_not_declare_is_refused_by_the_tag() {
             [Refusal {
                 name: None,
                 error: Error::UndeclaredCase { family, tag },
-            }] if *family == Global::Authored(Qualifier::from(["sys", "Bool", "False"]))
+            }] if *family == Global::Authored(Authored::from(["sys", "Bool", "False"]))
                 && tag.to_string() == "mk"
         ),
         "{verdicts:?}"

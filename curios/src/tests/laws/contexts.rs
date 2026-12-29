@@ -6,7 +6,7 @@
 
 use {
     super::*,
-    curios_common::{Qualifier, recurse},
+    curios_common::{Authored, recurse},
     curios_core::{Carrier, Cases, Global, Item, Match, Subterm, Term, Traverse, Universes, Visit},
     curios_pipeline::Judging,
     curios_surface::{Entrypoint, RootSource},
@@ -615,7 +615,7 @@ fn every_context_places_its_hole_under_the_former_it_names() {
             panic!("a context does not elaborate around its marker:\n{refused}")
         })
         .program;
-    let named = |name: String| Global::Authored(Qualifier::from([name]));
+    let named = |name: String| Global::Authored(Authored::from([name]));
 
     let placed = contexts
         .iter()

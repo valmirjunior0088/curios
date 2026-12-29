@@ -244,7 +244,7 @@ fn a_name_no_let_further_down_its_block_binds_is_told_as_any_is() {
 
 /// A nominal head that resolves to a local names no structure, and is filed under a binder of its own rather than under the root-level global its spelling would name.
 ///
-/// Capture is what the binder is for: `Qualifier::from([head])` is exactly what an entry module's `struct Box` lowers to, so a head lowered to its spelling would read that declaration wherever a binder of the name shadows it — one name meaning the parameter to resolution and the structure to the pattern. The second source below declares the structure the capture would reach and is otherwise the first, so the two differ in nothing but whether the capture has a target.
+/// Capture is what the binder is for: `Authored::from([head])` is exactly what an entry module's `struct Box` lowers to, so a head lowered to its spelling would read that declaration wherever a binder of the name shadows it — one name meaning the parameter to resolution and the structure to the pattern. The second source below declares the structure the capture would reach and is otherwise the first, so the two differ in nothing but whether the capture has a target.
 #[test]
 fn a_nominal_head_that_resolves_to_a_local_names_no_structure() {
     let shadowing = r#"

@@ -172,7 +172,7 @@ fn a_bound_is_the_tables_proposition_over_the_parameters_it_names() {
     assert_eq!(
         parameters(&declaration)[2].type_,
         applied(
-            Subterm::Name(Name::new(true, SYNTAX.proof.holds.qualifier())).into(),
+            Subterm::Name(Name::naming(&SYNTAX.proof.holds.authored())).into(),
             vec![
                 Subterm::Match(Match {
                     head: intrinsic(Intrinsic::NatEql(name("b"), nat_lit(0))),

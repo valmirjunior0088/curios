@@ -6,7 +6,7 @@ use {
         CoreFile, CoreText, Faithful, FormScope, Refusal, SYNTAX, Spellable, Spelling,
         parse_whole_term, to_core,
     },
-    curios_common::{Plicity, Qualifier, Source},
+    curios_common::{Authored, Plicity, Qualifier, Source},
     curios_core::{
         Build, CalleeId, Cases, Declarations, Definition, DefinitionKind, Field, Foreign, Free,
         Global, GroundSort, HeadKey, Intrinsic, Item, Level, Match, MetavarId, MetavarOrigin, Nat,
@@ -60,7 +60,7 @@ fn every_node_written_reads_back_as_itself() {
     };
     let instance = Term::instance(global(&["f"]), at);
     let witness = Global::Witness(WitnessId::Spelled {
-        concept: Qualifier::from(["std", "Show"]),
+        concept: Authored::from(["std", "Show"]),
         key: WitnessKey::from([HeadKey::Nat]),
         module: Qualifier::from(["std", "Nat"]),
         place: 0,
@@ -329,6 +329,20 @@ fn a_familys_match_names_its_family_and_no_other_match_names_one() {
     ] {
         assert_eq!(refused(text).0, Refusal::Malformed(what), "{text}");
     }
+}
+
+/// A constructor is named in its family, so a value written as the call of a name that stands in none is refused where the call is.
+#[test]
+fn a_constructors_value_is_the_call_of_a_name_in_a_family() {
+    let text = "#{node = Variant} /some(@#NatType, 3)";
+
+    assert_eq!(
+        refused(text),
+        (
+            Refusal::Malformed("a constructor's call, `/F/tag(@params, payload)`"),
+            text.find("/some"),
+        )
+    );
 }
 
 /// The sort a definition states its value inhabits is written as a sort: a type is refused where the field holds it, and so is a term that comes to one.

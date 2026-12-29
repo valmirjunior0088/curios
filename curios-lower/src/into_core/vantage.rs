@@ -48,7 +48,7 @@ impl<'a> Vantage<'a> {
         consumer: &Qualifier,
         start: Qualifier,
         segments: &[&str],
-    ) -> Option<Qualifier> {
+    ) -> Option<Authored> {
         visible_path(&self.public, &self.table, consumer, start, segments)
     }
 
@@ -84,17 +84,16 @@ impl<'a> Vantage<'a> {
 
         let mut current = root;
         for segment in parents {
-            match visible_child(&self.public, &self.table, &root, &current, segment) {
+            match visible(&self.public, &self.table, &root, &current, segment) {
                 Some(child) => current = child,
                 None => return Some(refused(&current, segment, curios_core::Sought::Module)),
             }
         }
         // The last step names a declaration or a module, which a question takes either of.
-        match visible_binding(&self.public, &self.table, &root, &current, last)
-            .or_else(|| visible_child(&self.public, &self.table, &root, &current, last))
-        {
-            Some(_) => None,
-            None => Some(refused(&current, last, curios_core::Sought::Either)),
-        }
+        let binding = visible::<Authored>(&self.public, &self.table, &root, &current, last);
+        let module = visible::<Qualifier>(&self.public, &self.table, &root, &current, last);
+
+        (binding.is_none() && module.is_none())
+            .then(|| refused(&current, last, curios_core::Sought::Either))
     }
 }

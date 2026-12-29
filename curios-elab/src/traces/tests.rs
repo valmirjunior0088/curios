@@ -2,12 +2,14 @@
 
 use {
     super::*,
-    curios_common::Qualifier,
+    curios_common::{Authored, Qualifier},
     curios_core::{Build, MetavarOrigin},
 };
 
 fn named(segments: &[&str]) -> Global {
-    Global::Authored(Qualifier::from(segments.iter().copied()))
+    Global::Authored(
+        Authored::read(Qualifier::from(segments.iter().copied())).expect("a declaration's path"),
+    )
 }
 
 /// File `trace` in `traces` as what the declaration written as `name` asked, as a walk files a declaration it made.

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Cost, Exhaustion, Global, Reducer, Term, Totality, UniverseContext},
 };
 
@@ -364,7 +364,7 @@ fn a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does(
 
 /// `/circles`, a function of one number declared as a recursion not shown to end.
 fn declare_circles(certifier: &mut Certifier) {
-    let circles = Global::Authored(Qualifier::from(["circles"]));
+    let circles = Global::Authored(Authored::from(["circles"]));
     certifier
         .declare(
             &circles,
@@ -1052,7 +1052,7 @@ fn a_case_equation_follows_the_solution_an_arm_is_checked_under() {
 
 /// `g`, a name with a type and no body, declared in `certifier` and filed as shown to end: no text writes a definition without one, so the entry is declared as a judgment declares one before its body.
 fn declare_g(certifier: &mut Certifier) {
-    let g = Global::Authored(Qualifier::from(["g"]));
+    let g = Global::Authored(Authored::from(["g"]));
     certifier
         .declare(
             &g,

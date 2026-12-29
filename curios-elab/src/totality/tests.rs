@@ -1,7 +1,7 @@
 use {
     super::*,
     crate::{test_support::filed, *},
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Build, Declarations, DefinitionKind, Intrinsic, RecItem, Trace, UniverseContext, Universes,
     },
@@ -11,7 +11,7 @@ use {
 
 /// A qualified top-level name, from the path a test writes. Fixture-only.
 fn name(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 /// A `def` whose body is a bare reference to `mentions`. Fixture-only: the closure reads free variables, so one reference is the whole signal.

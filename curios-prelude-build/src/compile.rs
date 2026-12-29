@@ -393,7 +393,7 @@ fn validate_syntax_targets(roots: &[(&str, &Declarations<Lowered>)]) {
         assert!(
             prefixes
                 .iter()
-                .any(|prefix| target.qualifier().is_within(prefix)),
+                .any(|prefix| target.authored().scope().is_within(prefix)),
             "registered syntax target '{symbol}' lies under none of the prelude's roots, {}",
             prefixes
                 .iter()
@@ -402,7 +402,7 @@ fn validate_syntax_targets(roots: &[(&str, &Declarations<Lowered>)]) {
                 .join(" and ")
         );
         assert!(
-            names.contains(&Global::Authored(target.qualifier())),
+            names.contains(&Global::Authored(target.authored())),
             "registered syntax target '{symbol}' is absent from the lowered prelude; nearby names: {:?}",
             names
                 .iter()
@@ -416,7 +416,7 @@ fn validate_syntax_targets(roots: &[(&str, &Declarations<Lowered>)]) {
     for target in SYNTAX.concept_methods() {
         let symbol = target.concept.symbol();
         let field = target.field;
-        let name = Global::Authored(target.concept.qualifier());
+        let name = Global::Authored(target.concept.authored());
         // A concept's methods are named by its record's fields.
         let record = roots
             .iter()

@@ -6,7 +6,7 @@ use {
         measure::{Measure, Measured},
         *,
     },
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_core::{
         Applications, Atom, CallMatrix, Free, Global, Intrinsic, Names, PartApplications, Size,
         Subterm, Term,
@@ -318,7 +318,7 @@ fn what_a_function_answers_grades_as_the_function_and_below_what_holds_it() {
     let apart = Free::local(7, Some("apart"));
     let intro = Shape::node(
         Tag::Proof(
-            Global::Authored(Qualifier::from(["Accessible"])),
+            Global::Authored(Authored::from(["Accessible"])),
             Atom::from("intro"),
         ),
         [Shape::Atom(w), Shape::Atom(below)],
@@ -453,7 +453,7 @@ fn hold() -> (Global, Applications) {
     let mut at_k = CallMatrix::unknown(2, 1);
     at_k.set(1, 0, SAME);
     (
-        Global::Authored(Qualifier::from(["hold"])),
+        Global::Authored(Authored::from(["hold"])),
         Applications::new(vec![
             PartApplications::new(Vec::new(), vec![Some(Vec::new())], Vec::new()),
             PartApplications::new(vec![0], vec![Some(vec![at_k]), None], Vec::new()),

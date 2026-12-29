@@ -1,5 +1,5 @@
 use {
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_core::{Build, Free, Global, Intrinsic, Nat, Term, looks, test_support::BuildMatch},
 };
 
@@ -42,7 +42,7 @@ fn a_redex_that_would_copy_a_match_stands() {
         .map(|(id, name)| Free::local(id, Some(name)));
     let nat = || Term::intrinsic(Intrinsic::NatType);
     let call = |arguments: Vec<Term>| Term::apply(Term::free_var(&v), arguments);
-    let family = Global::Authored(Qualifier::from(["Box"]));
+    let family = Global::Authored(Authored::from(["Box"]));
 
     let applied = |body: Term, handed: Term| Term::apply(Term::func([(t, nat())], body), [handed]);
     let under_a_use = |body: Term, handed: Term| {
@@ -111,7 +111,7 @@ fn a_contraction_costs_the_graph_it_is_handed() {
     let call = |arguments: Vec<Term>| Term::apply(Term::free_var(&v), arguments);
     let held = || Term::func([(x, nat())], Term::free_var(&t));
     let twice = || call(vec![held(), held()]);
-    let family = Global::Authored(Qualifier::from(["Box"]));
+    let family = Global::Authored(Authored::from(["Box"]));
 
     let applied = |below: Term| Term::apply(Term::func([(t, nat())], twice()), [below]);
     let chosen = |below: Term| {

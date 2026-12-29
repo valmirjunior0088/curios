@@ -15,7 +15,7 @@ use {
         Terminator, ValueId, VerifyError,
     },
     curios_abi::ForeignFunction,
-    curios_common::{Lineage, Qualifier},
+    curios_common::{Authored, Lineage},
     std::{collections::BTreeMap, sync::Arc},
 };
 
@@ -34,11 +34,11 @@ pub struct Builder {
 
 /// The declaration a builder mints functions for, with how many it has minted: what [`Builder::declaring`] swaps in, and hands back for its caller to put back or to resume later.
 #[derive(Debug, Default)]
-pub struct Declaring(Option<(Qualifier, u32)>);
+pub struct Declaring(Option<(Authored, u32)>);
 
 impl Declaring {
     /// Minting for `declaration`, none of whose functions is minted yet, or for no declaration.
-    pub fn of(declaration: Option<Qualifier>) -> Self {
+    pub fn of(declaration: Option<Authored>) -> Self {
         Self(declaration.map(|declaration| (declaration, 0)))
     }
 }

@@ -215,7 +215,7 @@ fn equation(
     let equality = context.syntax().equality;
     let named = |name: SyntaxName| {
         Lowered::apply(
-            Lowered::written(Global::Authored(name.qualifier())),
+            Lowered::written(Global::Authored(name.authored())),
             Vec::<Lowered>::new(),
         )
     };

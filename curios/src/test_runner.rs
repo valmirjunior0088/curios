@@ -18,7 +18,7 @@ use {
     },
     curios::{BrowserModule, Cwasm, Outcome, TargetPayload, TestSubject, Tested, test_subjects},
     curios_browser::{Posted, Stream},
-    curios_common::{Code, DEFECT_LINE, Qualifier, Report},
+    curios_common::{Authored, Code, DEFECT_LINE, Qualifier, Report},
     curios_native::{
         OsHost, StandardOutput, Stop, TestEnd, end_as_signalled, standard_streams,
         write_standard_error,
@@ -241,8 +241,8 @@ fn prefix(filter: &str) -> Qualifier {
 const NAMED: usize = 3;
 
 /// The refusal of a `filter` no test of `declared` stands at or under, naming the paths nearest it: those sharing the most of its trailing segments, then those the fewest edits away.
-fn matching_nothing(filter: &str, declared: &[Qualifier]) -> Box<Report> {
-    let mut nearest = declared.iter().map(Qualifier::join).collect::<Vec<_>>();
+fn matching_nothing(filter: &str, declared: &[Authored]) -> Box<Report> {
+    let mut nearest = declared.iter().map(Authored::join).collect::<Vec<_>>();
     // Ordered by path first, so a path two subjects declare is named once and ties fall in its order.
     nearest.sort();
     nearest.dedup();
@@ -317,7 +317,7 @@ pub struct Printer<'a> {
     /// Whether a subject's compile so far selected a test under each of `filters`: one none selected under is refused.
     matched: Vec<bool>,
     /// Every test the subjects compiled so far declare, selected or not: the paths a refused filter is answered with the nearest of.
-    declared: Vec<Qualifier>,
+    declared: Vec<Authored>,
     /// What each test that did not pass is found by, in the order they ran: where its name is written, as `--at` takes a place, or its path where no place was kept.
     unpassed: Vec<String>,
 }

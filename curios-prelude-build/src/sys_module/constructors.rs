@@ -195,7 +195,7 @@ pub fn operation(label: &str, params: &[&str], syntax: &SyntaxRegistry, node: In
         Some((decision, Some(index))) => {
             let proof = name(params[index]);
             let known = applied(
-                absolute(&syntax.proof.known_of_holds.qualifier()),
+                absolute(&syntax.proof.known_of_holds.authored()),
                 vec![decision, proof.clone()],
             );
             let Ok(node) = node.try_map(&mut |operand: &Term| {
@@ -208,8 +208,8 @@ pub fn operation(label: &str, params: &[&str], syntax: &SyntaxRegistry, node: In
             intrinsic(node)
         }
         Some((_, None)) => {
-            let family = absolute(&syntax.proof.holds.qualifier());
-            let value = applied(absolute(&syntax.proof.true_qed.qualifier()), Vec::new());
+            let family = absolute(&syntax.proof.holds.authored());
+            let value = applied(absolute(&syntax.proof.true_qed.authored()), Vec::new());
 
             applied(intrinsic(node), vec![family, value])
         }

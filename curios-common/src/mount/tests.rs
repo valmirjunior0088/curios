@@ -39,9 +39,8 @@ fn a_name_is_owned_by_the_most_specific_prefix_it_lies_within() {
 fn a_declaration_is_owned_where_its_module_is() {
     let mounts = compilation();
     let declaring = |name: &[&str]| {
-        Mount::declaring(&mounts, &Qualifier::from(name.iter().copied()))
-            .unwrap()
-            .prefix
+        let name = Authored::read(Qualifier::from(name.iter().copied())).unwrap();
+        Mount::owning(&mounts, &name.scope()).unwrap().prefix
     };
 
     assert_eq!(declaring(&["json"]), Qualifier::empty());

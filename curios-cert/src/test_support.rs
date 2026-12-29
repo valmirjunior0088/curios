@@ -4,7 +4,7 @@
 
 use {
     crate::{Certifier, Environment, Error, Making, Recheck, Refusal, check_rec_group},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{
         Build, Declarations, Entry, Entrypoint, Free, Global, Item, Recursion, Subterm, Term,
         Totality, UniverseContext, Universes, Variance,
@@ -91,7 +91,7 @@ impl Put<'_> {
             .parse::<CoreFile>()
             .map_err(|error| Unread::Text(error.format()))?;
         let empty = Term::instance(
-            Global::Authored(self.syntax.proof.false_type.qualifier()),
+            Global::Authored(self.syntax.proof.false_type.authored()),
             Universes::default(),
         );
         let scope = FormScope::over(self.syntax, []);
@@ -415,7 +415,7 @@ pub fn member_proofs(declarations: &Declarations, symbol: &str) -> Vec<bool> {
                 if rec
                     .exports()
                     .iter()
-                    .any(|member| member.name == Global::Authored(Qualifier::from([symbol]))) =>
+                    .any(|member| member.name == Global::Authored(Authored::from([symbol]))) =>
             {
                 Some(rec.exports().iter().map(|member| member.proof).collect())
             }

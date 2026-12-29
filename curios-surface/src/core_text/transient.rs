@@ -11,7 +11,7 @@ use {
         WrittenStruct, WrittenTuple, name_of, sub, written_pattern,
     },
     curios_common::Plicity,
-    curios_core::{Build, Global, Many, Mention, Scope, SortForm, Subterm},
+    curios_core::{Build, Many, Mention, Scope, SortForm, Subterm},
 };
 
 /// A form only lowering writes, as a reader is shown it.
@@ -58,10 +58,8 @@ pub fn transient_written<D: Rendered>(transient: Transient, frame: Frame<'_, D>)
         Transient::Goal(_) => tree(crate::Subterm::Goal(D::sugar(leave, ()))),
         Transient::Sort(sort) => tree(sort_word(sort.form)),
         Transient::Name(name) => frame.global(&name),
-        Transient::Method(Method { concept, field }) => word(match concept.qualifier() {
-            Some(concept) => frame
-                .spelling
-                .symbol(&Global::Authored(concept.with(&field))),
+        Transient::Method(Method { concept, field }) => word(match concept.member(&field) {
+            Some(method) => frame.spelling.symbol(&method),
             None => format!("{}/{field}", frame.spelling.symbol(&concept)),
         }),
         Transient::Matrix(matrix) => matrix_written(matrix, frame, leave),

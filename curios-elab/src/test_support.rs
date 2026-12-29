@@ -10,7 +10,7 @@ use {
 
 #[cfg(test)]
 use {
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         DefinitionKind, Global, RecMember, Recursion, Totality, Trace, UniverseContext,
         test_support::recursing,
@@ -35,7 +35,7 @@ pub fn recursion(
         .map(|at| format!("recursion{at}"))
         .find(|module| {
             context
-                .declared_type(&Global::Authored(Qualifier::from([module.as_str(), hint])))
+                .declared_type(&Global::Authored(Authored::from([module.as_str(), hint])))
                 .is_none()
         })
         .expect("some module holds none");

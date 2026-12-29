@@ -1,5 +1,5 @@
 use {
-    curios_common::{Qualifier, Source, Span},
+    curios_common::{Authored, Qualifier, Source, Span},
     std::{
         fmt,
         hash::{Hash, Hasher},
@@ -8,7 +8,7 @@ use {
     },
 };
 
-/// A surface reference, exactly as written in source: a [`Qualifier`] plus an `is_abs` flag marking a leading `/` (an absolute, root-anchored path). It is *not* a canonical identity — resolution turns a `Name` into an always-absolute `Qualifier` — so equality and hashing compare the written form (ignoring the spans, as everywhere in this crate).
+/// A surface reference, exactly as written in source: a [`Qualifier`] plus an `is_abs` flag marking a leading `/` (an absolute, root-anchored path). It is *not* a canonical identity — resolution turns a `Name` into a module's absolute path or a declaration's name — so equality and hashing compare the written form (ignoring the spans, as everywhere in this crate).
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct Name {
@@ -58,6 +58,18 @@ impl Name {
 
     pub fn qualifier(&self) -> &Qualifier {
         &self.qualifier
+    }
+
+    /// The declaration `name` by its whole path, as whoever writes it at no place in a text does.
+    pub fn naming(name: &Authored) -> Self {
+        Self::new(true, name.opens())
+    }
+
+    /// The declaration this is the whole path of, where it is written absolute: what a name of Curios/Core is, which is resolved through nothing. `None` for a relative path, and for the root.
+    pub fn absolute(&self) -> Option<Authored> {
+        self.is_abs
+            .then(|| Authored::read(self.qualifier))
+            .flatten()
     }
 
     pub fn with(&self, segment: &str) -> Self {

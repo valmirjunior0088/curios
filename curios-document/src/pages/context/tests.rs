@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::*,
-    curios_common::{Class, Qualifier},
+    curios_common::{Authored, Class, Qualifier},
 };
 
 /// A declaration of `kind` named `name` in the module `home`, with nothing else stated.
@@ -76,7 +76,7 @@ fn a_signature_is_cut_at_its_marks_each_painted_by_its_class() {
                 24,
                 Marked::Name {
                     class: Some(Class::Type),
-                    referent: record.prefix.with("Colour"),
+                    referent: record.prefix.declaring("Colour"),
                     within: true,
                 },
             ),
@@ -85,7 +85,7 @@ fn a_signature_is_cut_at_its_marks_each_painted_by_its_class() {
                 32,
                 Marked::Name {
                     class: Some(Class::Type),
-                    referent: Qualifier::from(["std", "Nat"]),
+                    referent: Authored::from(["std", "Nat"]),
                     within: false,
                 },
             ),

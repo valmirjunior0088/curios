@@ -4,7 +4,7 @@ use {
     crate::certifier::convert::{Pairs, convert_intrinsic, test_support::*},
     crate::{test_support::*, *},
     curios_analysis::By,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{
         Free, Global, Intrinsic, Level, Subterm, Term, UniverseConstraint, UniverseContext,
         UniverseParam, Variance,
@@ -682,7 +682,7 @@ fn a_method_read_off_two_instances_of_a_witness_is_compared_through_its_path() {
     declared(&mut certifier, SUMMING_WITNESS);
     for family in ["Sized", "Tree"] {
         certifier.file_variances(
-            &Global::Authored(Qualifier::from([family])),
+            &Global::Authored(Authored::from([family])),
             vec![Variance::Irrelevant],
         );
     }

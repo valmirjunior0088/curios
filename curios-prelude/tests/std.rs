@@ -4,7 +4,7 @@
 
 use {
     curios::{Cwasm, Outcome, TestSubject, test_subjects, test_support::*},
-    curios_common::{Qualifier, Style, fill},
+    curios_common::{Authored, Qualifier, Style, fill},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_package::{Cabinet, Selection, Sought},
     curios_pipeline::{Fold, Judging, Progress, Took, compile_with_prelude},
@@ -196,13 +196,13 @@ fn every_test_module_lints_clean() {
 }
 
 /// Every test `/std` declares, by its path: read off its lowering, which holds each test a program of them would schedule or leave out, with none of them elaborated.
-fn declared() -> Vec<Qualifier> {
+fn declared() -> Vec<Authored> {
     Fold::new(&Judging::default(), &[], None)
         .lowered_unit(&std_source().tested(), &mut |_| {}, |_, text| {
             text.core()
                 .tests()
                 .iter()
-                .map(|test| *test.qualifier().expect("a test is declared by a name"))
+                .map(|test| *test.authored().expect("a test is declared by a name"))
                 .collect()
         })
         .unwrap_or_else(|error| panic!("the standard library does not lower:\n{error}"))
@@ -278,12 +278,12 @@ fn every_test_stands_in_a_rostered_module() {
 
     let unrostered = declared
         .iter()
-        .filter(|test| !modules.iter().any(|module| test.is_within(module)))
-        .map(Qualifier::join)
+        .filter(|test| !modules.iter().any(|module| test.scope().is_within(module)))
+        .map(Authored::join)
         .collect::<Vec<_>>();
     let empty = modules
         .iter()
-        .filter(|module| !declared.iter().any(|test| test.is_within(module)))
+        .filter(|module| !declared.iter().any(|test| test.scope().is_within(module)))
         .map(Qualifier::join)
         .collect::<Vec<_>>();
 

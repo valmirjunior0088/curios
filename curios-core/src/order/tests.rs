@@ -1,7 +1,7 @@
-use {super::*, crate::*, curios_common::Qualifier};
+use {super::*, crate::*, curios_common::Authored};
 
 fn authored(name: &str) -> Global {
-    Global::Authored(Qualifier::from([name]))
+    Global::Authored(Authored::from([name]))
 }
 
 /// `name`, whose body mentions each of `mentioned`.

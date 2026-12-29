@@ -1,8 +1,8 @@
 # A module's path and a declaration's name are two types
 
-**A bug, and the wart that causes it, on the path of every stage from the lowering to the reports.** A module and a declaration are two namespaces living beside each other, and the compiler writes a name of either as one type, `Qualifier` (`curios-common/src/qualifier.rs`). So a declaration is taken for the module of the same path wherever the code does not stop to ask which one it holds, and nothing refuses the mistake. With a type for each, the comparison that makes it does not compile.
+**A bug, on the path of every report that names a declaration.** A module and a declaration are two namespaces living beside each other, each with a type of its own (`Qualifier` and `Authored`, `curios-common/src/qualifier.rs`). Four sites still ask a declaration's own path where the question is the scope it stands in, written out as `Authored::opens()`, and take a program's declaration for the library or the root of the same path.
 
-**Its next step is a delivery**, stage 2. It waits on nothing.
+**Its next step is a delivery**, stage 3. It waits on nothing.
 
 ## What is wrong today
 
@@ -12,13 +12,6 @@ Run on 2026-12-29 with the compiler of `91662cf1db`. Each program is answered ri
 - **A program's own function is reported unfolded.** A call `sys(m)` of the program's `def sys` is written `m + 1`, where a call of `def syt` is written `syt(m)`. The report asks whether the first segment of the function's path is `sys` (`curios-elab/src/report.rs`).
 - **An editor paints a program's own name as the library's.** `wonder --classes` marks a program's `def std` as `default-library`, and a `def stt` as a declaration alone (`curios-wonder/src/classes.rs`).
 - **A question about a program's own function is answered with its library.** In a package `shape` whose program declares `def shape`, `wonder --name /shape` lists the library and says nothing of the function, where `def shapf` is answered with its head. The unit asked is the one mounted at the path's first segment, which here is the function's own name (`undeclared_among`, `curios-wonder/src/named.rs`).
-
-## Why it comes back
-
-- **Two rules need to know whose a declaration is**: who may declare a witness for a type, and who may see a name. Both ask the module the declaration stands in. The declaration's own path does not say: a program's `struct sys` stands at the path of the root `/sys`, and is none of it.
-- **The type does not carry that module.** `Global::Authored` holds one `Qualifier`, and the module is found by dropping its last segment. That departs from [A name is an identity, not a record](../../../curios-core/README.md#a-name-is-an-identity-not-a-record): a fact known where a name was built is carried as a value, never recovered by taking the name apart.
-- **Dropping the last segment has three meanings**, and `without_last()` is written for each: the module that declares a declaration, the parent of a module, and the family of a constructor or the concept of a method, which is itself a declaration.
-- **The sites that are right are right by hand.** Three places in `spell.rs` and one in `audit.rs` ask whether a path lies within a module "and is not it". Nothing holds the next site to the habit.
 
 ## Settled
 
@@ -72,7 +65,6 @@ None of these five works out a declaration's owner from its spelling.
 
 ## Stages
 
-2. **The type, in every crate.** `Authored` and its functions. `Global`, a witness's concept, the lineage of compiled code and the lowering's tables hold one, `Mount::declaring` goes, and what `--name` asks takes its own type. The four sites above keep asking a declaration's own path, written out as `opens()`, so that nothing answers otherwise yet. Check: every program under `programs/` compiles to the same bytes, every page of the library is the same and every name of it is answered alike; the tests pass, changed only in how they write a name; and every call of `owner()` checks its answer against a declaration.
 3. **What asks where a declaration stands.** Each of the four asks its scope, and a page's record of a witness, which holds its module's path where every other holds its own name, holds none. Check: a test for each of the four, with a name one letter away beside it, seen to fail before the change, and no other answer moves.
 
 The bytes a unit is stored as may change at each stage. No verdict changes at any, and neither does an executable.

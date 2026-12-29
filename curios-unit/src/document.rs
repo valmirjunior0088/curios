@@ -13,8 +13,8 @@ use {
     crate::{Predecessors, Unit},
     curios_abi::{NEVER, WireType},
     curios_common::{
-        Class, Keyword, MAX_LINE_WIDTH, Mount, Qualifier, RootKind, Source, SourceName, Span,
-        recurse,
+        Authored, Class, Keyword, MAX_LINE_WIDTH, Mount, Qualifier, RootKind, Source, SourceName,
+        Span, recurse,
     },
     curios_document::{
         Cut, Declaration, Documentation, Entry, ExposureLine, Kind, Mark, Marked, Member,
@@ -186,7 +186,7 @@ struct Reader<'a> {
     /// What each module exposes and what each name is, over the units this one was compiled against: nothing here resolves a name by a rule of its own.
     names: Vantage<'a>,
     /// What each name written in the unit resolved to, where it was written: the lowering's own answer, the one an editor's go-to-definition reads ([`curios_lower::Text::mentions`]).
-    mentions: &'a HashMap<Written, Qualifier>,
+    mentions: &'a HashMap<Written, Authored>,
     prefix: &'a Qualifier,
     /// The unit's own roots that no consumer may name — its internal mounts. Their declarations reach a consumer only through a `pub use` in the documented mount, so a page shows them and no page names where they were written.
     adopted: &'a [Qualifier],
@@ -199,14 +199,14 @@ struct Reader<'a> {
     /// The unit, whose checked module and whose certifier's record of it say which of its declarations are proven total: the one thing a page shows that the surface tree does not state.
     unit: &'a Unit,
     /// What a consumer calls each declaration that no page of its own shows: its declaration site, to the path of the page that exposes it. One entry per declaration a private child or an adopted root holds and a page re-exports.
-    public_names: HashMap<Qualifier, Qualifier>,
+    public_names: HashMap<Authored, Authored>,
 }
 
 impl Reader<'_> {
     /// What a consumer calls every declaration a page exposes out of a module with no page of its own — a private child, or a root this unit keeps to itself. Both are the same situation and take the same answer: the declaration is named for the page that shows it.
     ///
     /// **A second name is a tie this breaks and does not report.** One declaration exposed under two paths is legal, and both pages document it; what needs a single answer is which page a *mark* naming it links to. The first in path order wins, so the modules are sorted here: a scope hands over the unit's own before those of the units beneath it.
-    fn exposed_names(&self) -> HashMap<Qualifier, Qualifier> {
+    fn exposed_names(&self) -> HashMap<Authored, Authored> {
         let mut pages = self
             .names
             .interfaces()
@@ -216,15 +216,12 @@ impl Reader<'_> {
 
         let mut names = HashMap::new();
         for (module, interface) in pages {
-            let mut bindings = interface.bindings.iter().collect::<Vec<_>>();
-            bindings.sort_by_key(|(left, _)| *left);
-
-            for (label, entry) in bindings {
-                let declaring = entry.target.without_last();
+            for (label, target) in &interface.bindings {
+                let declaring = target.scope();
                 if !self.has_page(&declaring) && self.has_declarations(&declaring) {
                     names
-                        .entry(entry.target)
-                        .or_insert_with(|| module.with(label));
+                        .entry(*target)
+                        .or_insert_with(|| module.declaring(label));
                 }
             }
         }
@@ -236,9 +233,9 @@ impl Reader<'_> {
     /// **A member is addressed under the declaration that holds it, never under a name a glob gave it.** A constructor and a concept method live in their owner's block on their owner's page, so `/std/Ordering/Ordering/lt` is where a mark finds `lt` even where `pub use Ordering/*` also spells it `/std/Ordering/lt` — the shorter spelling is a way to write the name, not a second place it lives.
     ///
     /// **A declaration whose own module has a page is already named the way a consumer writes it.** One whose module has none — a private child, or a root this unit keeps to itself — is the consumer's only through the re-export that shows it, so it takes that page's name. And one this bundle exposes nowhere has no consumer-facing name at all, which is a hole in the documented interface rather than a fact to render: it is refused here, naming both ends, rather than quietly rendered as a path the reader is not allowed to write. A name belonging to neither this unit's documented mount nor a root it adopts is nobody here's to rename, and renders as written.
-    fn public_name(&self, referent: &Qualifier) -> Qualifier {
-        let declaring = referent.without_last();
-        let ours = referent.is_within(self.prefix) || self.adopted_root(referent).is_some();
+    fn public_name(&self, referent: &Authored) -> Authored {
+        let declaring = referent.scope();
+        let ours = declaring.is_within(self.prefix) || self.adopted_root(&declaring).is_some();
         if !ours || self.has_page(&declaring) {
             return *referent;
         }
@@ -248,8 +245,11 @@ impl Reader<'_> {
         }
 
         // **A member follows the declaration that holds it.** `Scan` moves to the page that exposes it, so `Scan/lead` is written under that page too — the constructor namespace is the declaration's, not a module anyone re-exports on its own.
-        if let Some(owner) = self.public_names.get(&declaring) {
-            return owner.with(referent.last());
+        if let Some(owner) = referent
+            .owner()
+            .and_then(|owner| self.public_names.get(&owner))
+        {
+            return owner.member(referent.label());
         }
 
         // A member of a declaration that never moved is already addressed under it, and a name outside every module this unit shows is nobody here's to rename.
@@ -280,10 +280,10 @@ impl Reader<'_> {
     }
 
     /// The declaration `target` names in an adopted unit's record.
-    fn adopted_declaration(&self, target: &Qualifier) -> Option<Declaration> {
-        let label = target.last();
+    fn adopted_declaration(&self, target: &Authored) -> Option<Declaration> {
+        let label = target.label();
         let found = self
-            .adopted_page(&target.without_last())?
+            .adopted_page(&target.scope())?
             .declarations()
             .find(|declaration| declaration.name == label)?;
 
@@ -318,7 +318,7 @@ impl Reader<'_> {
                             let referent = self.public_name(referent);
                             Marked::Name {
                                 class: *class,
-                                within: referent.is_within(self.prefix),
+                                within: referent.scope().is_within(self.prefix),
                                 referent,
                             }
                         }
@@ -343,9 +343,9 @@ impl Reader<'_> {
         }
     }
 
-    /// The adopted root `name` lies within, when it lies within one.
-    fn adopted_root(&self, name: &Qualifier) -> Option<&Qualifier> {
-        self.adopted.iter().find(|root| name.is_within(root))
+    /// The adopted root `module` lies within, when it lies within one.
+    fn adopted_root(&self, module: &Qualifier) -> Option<&Qualifier> {
+        self.adopted.iter().find(|root| module.is_within(root))
     }
 
     /// The file-backed module `qualifier` names, then its public children after it.
@@ -444,7 +444,7 @@ impl Reader<'_> {
         out: &mut Vec<Entry>,
     ) {
         // Where the line's exposure of each owner's members stands among the entries.
-        let mut exposures = HashMap::<Qualifier, usize>::new();
+        let mut exposures = HashMap::<Authored, usize>::new();
         for label in labels {
             self.expose(module, label, placed, out, &mut exposures);
         }
@@ -461,12 +461,12 @@ impl Reader<'_> {
         label: &str,
         placed: &mut HashSet<String>,
         out: &mut Vec<Entry>,
-        exposures: &mut HashMap<Qualifier, usize>,
+        exposures: &mut HashMap<Authored, usize>,
     ) {
         if placed.contains(label) {
             return;
         }
-        let Some(entry) = self
+        let Some(target) = self
             .names
             .interface(module)
             .and_then(|interface| interface.bindings.get(label))
@@ -474,13 +474,13 @@ impl Reader<'_> {
             return;
         };
 
-        let declaring = entry.target.without_last();
+        let declaring = target.scope();
         if declaring == *module {
             return;
         }
 
-        if self.is_member(&entry.target) {
-            let owner = self.public_name(&declaring);
+        if let Some(owner) = self.owner_of(target) {
+            let owner = self.public_name(&owner);
             let head = print_exposure_head(&self.spelled_from(module, &owner), label);
             let alone = self.signature(module, None, head).signature;
             match exposures.get(&owner) {
@@ -504,22 +504,22 @@ impl Reader<'_> {
             return;
         }
 
-        let (mut declaration, chip) = match self.declaration_at(&entry.target) {
+        let (mut declaration, chip) = match self.declaration_at(target) {
             // A declaration of another module: adopted and chipped with what its root holds where it has no page to be named by.
             Some(found) => {
                 let chip = match self.has_page(&declaring) {
                     true => None,
                     false => self
-                        .adopted_root(&entry.target)
+                        .adopted_root(&declaring)
                         .map(|_| ADOPTED_CHIP.to_string()),
                 };
                 (found, chip)
             }
             // A declaration of a unit this one adopts, read from that unit's record: it has no page here and no path a consumer may write, so it is chipped with what its root holds exactly as a page-less module of this unit's own is.
-            None => match self.adopted_declaration(&entry.target) {
+            None => match self.adopted_declaration(target) {
                 Some(found) => (
                     found,
-                    self.adopted_root(&entry.target)
+                    self.adopted_root(&declaring)
                         .map(|_| ADOPTED_CHIP.to_string()),
                 ),
                 None => return,
@@ -527,7 +527,7 @@ impl Reader<'_> {
         };
 
         declaration.name = label.to_string();
-        declaration.named = self.public_name(&entry.target);
+        declaration.named = self.public_name(target).opens();
         // What the compiler provides has no body an author wrote, so nothing of it could be partial and it states no totality.
         if chip.is_some() {
             declaration.totality = None;
@@ -538,16 +538,19 @@ impl Reader<'_> {
         out.push(Entry::Declaration(declaration));
     }
 
-    /// Whether `target` is a member a `use` selects out of its owner's namespace: an inductive's constructor or a concept's method, by what the units in scope declare it as.
-    fn is_member(&self, target: &Qualifier) -> bool {
+    /// The declaration `target` is a member of, which a `use` selects it out of the namespace of: the inductive of a constructor or the concept of a method, by what the units in scope declare it as.
+    fn owner_of(&self, target: &Authored) -> Option<Authored> {
         let name = curios_core::Global::Authored(*target);
 
-        self.names.declared_as(&name).is_some_and(|declared| {
-            matches!(
-                declared,
-                curios_core::Declared::Constructor | curios_core::Declared::Method
-            )
-        })
+        self.names
+            .declared_as(&name)
+            .filter(|declared| {
+                matches!(
+                    declared,
+                    curios_core::Declared::Constructor | curios_core::Declared::Method
+                )
+            })
+            .and_then(|_| target.owner())
     }
 
     /// The members a glob written `spelling` in `module` exposes of the declaration it names, in the order that declaration lists them. None where the path names a module, or a declaration with no member a consumer sees.
@@ -564,14 +567,14 @@ impl Reader<'_> {
                 interface
                     .bindings
                     .get(label)
-                    .is_some_and(|entry| entry.target == owner.with(label))
+                    .is_some_and(|target| *target == owner.member(label))
             })
             .collect()
     }
 
     /// The names of the members the declaration at `owner` lists, in its order: read off the item that declares it, or off the record of a unit this one adopts.
-    fn members_of(&self, owner: &Qualifier) -> Vec<String> {
-        let declaring = owner.without_last();
+    fn members_of(&self, owner: &Authored) -> Vec<String> {
+        let declaring = owner.scope();
         let named = |names: Vec<String>| {
             names
                 .into_iter()
@@ -582,10 +585,10 @@ impl Reader<'_> {
         if let Some(items) = self.items_of(&declaring) {
             return items
                 .iter()
-                .find(|item| declares(item, owner.last()))
+                .find(|item| declares(item, owner.label()))
                 .into_iter()
                 .flat_map(stated)
-                .find(|stated| stated.name == owner.last())
+                .find(|stated| stated.name == owner.label())
                 .map(|stated| {
                     named(
                         stated
@@ -601,7 +604,7 @@ impl Reader<'_> {
         self.adopted_page(&declaring)
             .and_then(|page| {
                 page.declarations()
-                    .find(|declaration| declaration.name == owner.last())
+                    .find(|declaration| declaration.name == owner.label())
             })
             .map(|declaration| {
                 named(
@@ -616,16 +619,13 @@ impl Reader<'_> {
     }
 
     /// How a line of `module` names the declaration a consumer names `owner`: by the name the module exposes it under, and by its whole path where it exposes it under none.
-    fn spelled_from(&self, module: &Qualifier, owner: &Qualifier) -> String {
+    fn spelled_from(&self, module: &Qualifier, owner: &Authored) -> String {
         let exposed = self.names.interface(module).and_then(|interface| {
-            let mut labels = interface
+            interface
                 .bindings
                 .iter()
-                .filter(|(_, entry)| self.public_name(&entry.target) == *owner)
+                .find(|(_, target)| self.public_name(target) == *owner)
                 .map(|(label, _)| label.clone())
-                .collect::<Vec<_>>();
-            labels.sort();
-            labels.into_iter().next()
         });
 
         exposed.unwrap_or_else(|| owner.join())
@@ -634,10 +634,10 @@ impl Reader<'_> {
     /// The declaration written at `target`, read from the module that declares it — `None` when that module is not one this unit holds.
     ///
     /// **Only the item that declares it is read.** Reading the whole module and picking afterwards would print, resolve and check a signature for every other declaration the module makes, including ones this bundle exposes nowhere — so a name only those may write would be judged against an interface that does not contain them, and the work to reach one declaration would scale with the module holding it.
-    fn declaration_at(&self, target: &Qualifier) -> Option<Declaration> {
-        let declaring = target.without_last();
+    fn declaration_at(&self, target: &Authored) -> Option<Declaration> {
+        let declaring = target.scope();
         let items = self.items_of(&declaring)?;
-        let label = target.last();
+        let label = target.label();
 
         let item = items.iter().find(|item| declares(item, label))?;
         let mut found = Vec::new();
@@ -670,7 +670,7 @@ impl Reader<'_> {
 
             // What the checks established of a definition's totality, by the name it is declared under; an inductive, a structure, a concept and a witness state no totality.
             let defined = (stated.kind == Kind::Definition)
-                .then(|| curios_core::Global::Authored(home.with(&stated.name)));
+                .then(|| curios_core::Global::Authored(home.declaring(&stated.name)));
 
             out.push(Declaration {
                 kind: stated.kind,
@@ -785,7 +785,7 @@ impl Reader<'_> {
                             .expect("a render emits every name the walk met, once")?;
                         Marked::Name {
                             class,
-                            within: referent.is_within(self.prefix),
+                            within: referent.scope().is_within(self.prefix),
                             referent,
                         }
                     }
@@ -810,13 +810,13 @@ impl Reader<'_> {
     }
 
     /// What the declaration at `referent` is painted as, read off what the units in scope outline it as: a name's class is what its declaration states, never where it lives.
-    fn class_of(&self, referent: &Qualifier) -> Option<Class> {
+    fn class_of(&self, referent: &Authored) -> Option<Class> {
         let name = curios_core::Global::Authored(*referent);
         self.names.declared_as(&name)?.class()
     }
 
     /// The declaration a name the printer wrote — one with no place, so no mention — names from `module`, by the lowering's visibility functions: an absolute path walks the public tree from the root, and a relative one is the module's own declaration or a path through its own children. No `use` brought it into scope, since nobody wrote it. `None` is a name that does not resolve or is out of view, which a page leaves as plain text.
-    fn resolve(&self, spelling: &str, module: &Qualifier) -> Option<Qualifier> {
+    fn resolve(&self, spelling: &str, module: &Qualifier) -> Option<Authored> {
         let start = match spelling.starts_with('/') {
             true => Qualifier::empty(),
             false => *module,

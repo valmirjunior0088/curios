@@ -11,7 +11,7 @@ mod tests;
 
 use {
     crate::{Global, Intrinsic, Mention, Shaped, Subterm, Term, TupleType},
-    curios_common::{Qualifier, Table, intern},
+    curios_common::{Authored, Qualifier, Table, intern},
     std::{
         cmp::Ordering,
         collections::HashMap,
@@ -271,8 +271,8 @@ pub enum WitnessId {
     ///
     /// The concept and the key come first, so the names a unit's witnesses are stored under are in the order a question about a concept at a key reads them: the witnesses a unit declares there are neighbours, whatever modules declare them.
     Spelled {
-        /// The concept's path. A concept is an authored declaration, so its path is the whole of its name.
-        concept: Qualifier,
+        /// The concept: an authored declaration, so this is the whole of its name.
+        concept: Authored,
         key: WitnessKey,
         module: Qualifier,
         /// Its place among the witnesses of `module` spelled at this concept and key: zero for the one a coherent unit has, and the later ones are the duplicates the elaborator refuses, which need a name of their own to be refused under.

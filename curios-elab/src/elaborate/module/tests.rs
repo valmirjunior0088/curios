@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::{test_support::filed, *},
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Applications, Build, Constructors, Declarations, Definition, DefinitionKind, Free, Global,
         InductDecl, Intrinsic, Item, Nat, Nominal, Nominals, PartApplications, Subterm, Telescope,
@@ -59,7 +59,7 @@ fn context() -> Context<'static> {
 }
 
 fn nominal(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 fn nat() -> Term {
@@ -259,7 +259,7 @@ fn an_item_written_before_what_it_reads_elaborates_and_is_stored_after_it() {
 /// The concept whose law a proof crosses a decided equality to an equation by is of the prover's vocabulary, which the walk settles before it offers the unit's lemmas: a proof asks whether the concept is in scope before it writes the crossing and waits for nothing, so a declaration elaborated ahead of the concept would be proved without it, and refused where its proof is that crossing.
 #[test]
 fn the_concept_a_proof_crosses_to_an_equation_by_is_settled_before_the_lemmas_are_offered() {
-    let crossing = Global::Authored(SYNTAX.eql.lawful.eq.concept.qualifier());
+    let crossing = Global::Authored(SYNTAX.eql.lawful.eq.concept.authored());
     let declarations = declarations(vec![
         def_item("a", nat(), nat_lit(1)),
         def_named(crossing, nat(), nat_lit(2)),

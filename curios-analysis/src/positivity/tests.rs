@@ -2,7 +2,7 @@
 //!
 //! Pure functions of the relation, so they need no checker and stay beside the analysis. The tests that drive `positivity_vectors` through a real `Driver` are in `curios-analysis/tests/driven/positivity.rs`; that directory's `main.rs` says why.
 
-use {super::*, curios_common::Qualifier, curios_core::Polarity, std::collections::BTreeMap};
+use {super::*, curios_common::Authored, curios_core::Polarity, std::collections::BTreeMap};
 
 const EVERY: [Polarity; 5] = [
     Polarity::Unused,
@@ -12,7 +12,7 @@ const EVERY: [Polarity; 5] = [
     Polarity::Mixed,
 ];
 fn declaration(name: &str) -> Global {
-    Global::Authored(Qualifier::from([name]))
+    Global::Authored(Authored::from([name]))
 }
 
 /// An occurrence relation from `(owner, mentioned, polarity)` triples.

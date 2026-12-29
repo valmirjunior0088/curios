@@ -9,7 +9,7 @@ use crate::*;
 #[cfg(test)]
 use {
     curios_cert::{Closed, Environment, Making, Recheck},
-    curios_common::{Qualifier, digest},
+    curios_common::{Authored, digest},
     curios_core::{Build, DEFAULT_BUDGET},
     curios_surface::SYNTAX,
     std::collections::BTreeSet,
@@ -63,7 +63,7 @@ pub fn declared_families(unit: &ErasedUnit) -> Vec<ErasedFamily> {
 /// A declaration's name, from the path a test writes. Fixture-only.
 #[cfg(test)]
 pub fn nominal(path: &str) -> curios_core::Global {
-    curios_core::Global::Authored(Qualifier::from([path]))
+    curios_core::Global::Authored(Authored::from([path]))
 }
 
 /// A binder no fixture spells, minted far above where the certifier mints: a process-wide counter keeps two in one test apart.
@@ -246,7 +246,7 @@ pub fn erase_judged(
 #[cfg(test)]
 pub fn reference(path: &str) -> curios_core::Term {
     curios_core::Term::instance(
-        curios_core::Global::Authored(Qualifier::from([path])),
+        curios_core::Global::Authored(Authored::from([path])),
         curios_core::Universes::default(),
     )
 }
@@ -271,7 +271,7 @@ pub fn definition(
     body: curios_core::Term,
 ) -> curios_core::Item {
     curios_core::Item::Def(Box::new(curios_core::Definition {
-        name: curios_core::Global::Authored(Qualifier::from([name])),
+        name: curios_core::Global::Authored(Authored::from([name])),
         kind: curios_core::DefinitionKind::Authored,
         universe_context: curios_core::UniverseContext::empty(),
         proof: false,

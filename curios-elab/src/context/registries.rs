@@ -344,9 +344,8 @@ impl<'s> Context<'s> {
 
     /// The family `name` is a constructor of, where it is one: the declaration `name` stands in the namespace of, by its path, held to the entry's own cases. A path alone does not say whether what stands above its last segment is a family, a concept or a module.
     pub(crate) fn constructed(&self, name: &Global) -> Option<Constructed<'_>> {
-        let path = name.qualifier().filter(|path| !path.is_single())?;
-        let family = Global::Authored(path.without_last());
-        let tag = Atom::from(path.last());
+        let family = name.owner()?;
+        let tag = Atom::from(name.authored()?.label());
         let declaration = self.induct_decl(&family)?;
 
         declaration
@@ -379,7 +378,7 @@ impl<'s> Context<'s> {
 
     /// The structure the language names `name`, which takes no parameter, as a type. Its entry is read as the type is written, so a former a term names is in hand whoever wrote the term. Refused as an unbound name is where there is none ([`Context::unbound_name`]): the reader of a structure that was itself refused says nothing.
     pub(crate) fn named_structure(&self, name: SyntaxName) -> Result<Term, Error> {
-        let name = Global::Authored(name.qualifier());
+        let name = Global::Authored(name.authored());
         match self.struct_decl(&name) {
             Some(_) => Ok(Term::struct_type(name, Vec::<Term>::new())),
             None => Err(self.unbound_name(name)),

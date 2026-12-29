@@ -119,7 +119,7 @@ fn suggest_in_scope(
     let holds = matches!(answer, Some(Answer::Follows(_)));
     if holds {
         let door = context.syntax().entailment.prove;
-        let door = Global::Authored(door.qualifier());
+        let door = Global::Authored(door.authored());
         if context.proof_may_apply(&door) {
             candidates.push(Candidate {
                 term: Lowered::apply(Lowered::written(door), Vec::<Lowered>::new()),
@@ -203,7 +203,7 @@ fn suggest_in_scope(
     candidates.sort_by_key(|candidate| (candidate.holes, candidate.pool));
     let mut seen: Vec<Lowered> = Vec::new();
     if holds {
-        let qed = Global::Authored(context.syntax().proof.true_qed.qualifier());
+        let qed = Global::Authored(context.syntax().proof.true_qed.authored());
         seen.push(Lowered::apply(Lowered::written(qed), Vec::<Lowered>::new()));
     }
     let candidates = candidates
@@ -711,7 +711,7 @@ fn constructor_fits(
                             })
                             .collect();
                         let constructor =
-                            Lowered::written(Global::Authored(family.with(&tag.as_string())));
+                            Lowered::written(Global::Authored(family.member(&tag.as_string())));
                         let built = Lowered::apply(constructor.clone(), payload);
                         // Inversion *refuses* positions it cannot decide (metavariable-headed or opaque indices), so `Solved` alone is not a fit. A fully-spelled candidate must survive the definitive gate — a sandboxed check against the goal — which is also what makes the paste-and-recheck promise a machine guarantee. A candidate with visible holes is an advisory refinement and rides on `Impossible` filtering alone.
                         if holes > 0 || verifies(context, &built, goal_type) {

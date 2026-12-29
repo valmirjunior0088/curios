@@ -15,7 +15,7 @@ use {
         StructDecl, StructType, Subterm, Symbols, Telescope, Term, Traverse, UniverseContext,
         UniverseError, Universes, Visitor, WitnessId,
     },
-    curios_common::{Blob, Class, Mount, Plicity, Qualifier},
+    curios_common::{Authored, Blob, Class, Mount, Plicity},
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         fmt, iter,
@@ -282,7 +282,7 @@ pub enum MadeKind {
     /// The former of the declaration it names, which is declared as `declared`.
     Former(Declared),
     /// The constructor `tag` of the family `owner`.
-    Constructor { owner: Qualifier, tag: Atom },
+    Constructor { owner: Authored, tag: Atom },
 }
 
 impl<T: Build> Made<T> {
@@ -319,7 +319,7 @@ impl<T: Build> Made<T> {
     }
 
     /// The value constructors of the family `owner` whose entry is `declaration`, one to a case in declaration order, each made by [`Made::constructor`].
-    pub fn constructors(owner: Qualifier, declaration: &InductDecl<T>) -> Vec<Self> {
+    pub fn constructors(owner: Authored, declaration: &InductDecl<T>) -> Vec<Self> {
         declaration
             .constructors()
             .iter()
@@ -331,7 +331,7 @@ impl<T: Build> Made<T> {
     ///
     /// **The one spelling of a constructor from its family's entry.** A constructor says nothing its family's entry does not, so a family's declaration states its constructors: elaboration makes each one by this, from the entry as elaborated, and a reader of Curios/Core makes it by this too. It makes one case alone, so a reader of one constructor pays for that case and never for every case its family has, as a declaration is read a fact at a time.
     pub fn constructor(
-        owner: Qualifier,
+        owner: Authored,
         declaration: &InductDecl<T>,
         tag: &Atom,
         case: &InductParam<T>,
@@ -356,7 +356,7 @@ impl<T: Build> Made<T> {
         );
 
         Self {
-            name: Global::Authored(owner.with(tag.as_str())),
+            name: Global::Authored(owner.member(tag.as_str())),
             made: MadeKind::Constructor {
                 owner,
                 tag: tag.clone(),
@@ -373,7 +373,7 @@ impl<T: Build> Made<T> {
     }
 
     /// The family this name is a constructor of, where it is a constructor.
-    pub fn owner(&self) -> Option<Qualifier> {
+    pub fn owner(&self) -> Option<Authored> {
         match &self.made {
             MadeKind::Constructor { owner, .. } => Some(*owner),
             MadeKind::Former(_) => None,
@@ -1048,7 +1048,7 @@ impl<T: Shaped> Item<T> {
     }
 
     /// Each family this item declares: the path its former is named by, and its entry.
-    fn families(&self) -> Vec<(Qualifier, &InductDecl<T>)> {
+    fn families(&self) -> Vec<(Authored, &InductDecl<T>)> {
         let Item::Nominal(nominals) = self else {
             return Vec::new();
         };
@@ -1070,7 +1070,7 @@ impl<T: Shaped> Item<T> {
                 declaration
                     .constructors()
                     .iter()
-                    .map(move |(tag, _)| Global::Authored(owner.with(tag.as_str())))
+                    .map(move |(tag, _)| Global::Authored(owner.member(tag.as_str())))
             })
             .collect()
     }
@@ -1109,15 +1109,12 @@ impl<T: Build> Item<T> {
 
     /// The constructor `name` of a family this item declares, as its family's entry makes it.
     pub fn constructor(&self, name: &Global) -> Option<Made<T>> {
-        let Global::Authored(path) = name else {
-            return None;
-        };
-        let owner = path.without_last();
+        let owner = name.authored()?.owner()?;
         let (_, declaration) = self
             .families()
             .into_iter()
             .find(|(family, _)| *family == owner)?;
-        let tag = Atom::from(path.last());
+        let tag = Atom::from(name.authored()?.label());
         let case = declaration.constructor(&tag)?;
 
         Some(Made::constructor(owner, declaration, &tag, case))

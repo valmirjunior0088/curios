@@ -13,7 +13,7 @@
 use {
     super::{Defined, Error, Question, part_digest},
     crate::Classifications,
-    curios_common::{Mount, OnceMap, Qualifier},
+    curios_common::{Authored, Mount, OnceMap, Qualifier},
     curios_core::{
         ConceptDecl, Declarations, Global, InductDecl, Item, Made, MemberDefinition, Nominal,
         Place, Places, Sharing, StructDecl, Term, Totality, WitnessKey,
@@ -257,7 +257,7 @@ impl<'a> Standing<'a> {
     }
 
     /// The first witness this unit answers for at `(concept, key)` ([`Places::witnesses_at`]).
-    fn witness(&self, concept: &Qualifier, key: &WitnessKey) -> Option<Global> {
+    fn witness(&self, concept: &Authored, key: &WitnessKey) -> Option<Global> {
         self.places()
             .witnesses_at(concept, key)
             .find(|name| self.answers(name))
@@ -500,7 +500,7 @@ impl<'a> Established<'a> {
 
     /// The witness a unit in scope declares at `(concept, key)`, by its name.
     pub(crate) fn witness(&self, concept: &Global, key: &WitnessKey) -> Option<Global> {
-        let concept = concept.qualifier()?;
+        let concept = concept.authored()?;
 
         self.find(|unit| unit.witness(concept, key))
     }

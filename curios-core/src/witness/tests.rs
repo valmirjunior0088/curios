@@ -1,7 +1,7 @@
 use {
     super::*,
     crate::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity, Qualifier},
 };
 
 /// A tuple type whose fields are all `Type` — the field types are not in the key, so any term does.
@@ -39,7 +39,7 @@ fn witness_key_displays_bare_for_arity_one() {
 fn witness_key_displays_as_a_tuple_for_higher_arities() {
     let key = WitnessKey::from([
         HeadKey::Nat,
-        HeadKey::Nominal(Global::Authored(Qualifier::from(["std", "Str", "Str"]))),
+        HeadKey::Nominal(Global::Authored(Authored::from(["std", "Str", "Str"]))),
     ]);
     assert_eq!(key.to_string(), "(Nat, /std/Str/Str)");
 }
@@ -65,7 +65,7 @@ fn a_key_is_one_identity_for_equal_heads_and_orders_by_them() {
 
 fn witness(module: &str, concept: &str, key: WitnessKey, place: u32) -> WitnessId {
     WitnessId::Spelled {
-        concept: Qualifier::from(["std", concept]),
+        concept: Authored::from(["std", concept]),
         key,
         module: Qualifier::from(["std", module]),
         place,
@@ -76,7 +76,7 @@ fn witness(module: &str, concept: &str, key: WitnessKey, place: u32) -> WitnessI
 #[test]
 fn a_witness_is_displayed_by_its_module_concept_and_key() {
     let lift = WitnessKey::from([
-        HeadKey::Nominal(Global::Authored(Qualifier::from(["std", "Option"]))),
+        HeadKey::Nominal(Global::Authored(Authored::from(["std", "Option"]))),
         HeadKey::Nat,
     ]);
 
@@ -178,7 +178,7 @@ fn a_function_type_is_not_a_key() {
 #[test]
 fn a_function_has_no_key_and_is_spelled_at_what_its_body_applies() {
     let [family, value] = [(0, "S"), (1, "A")].map(|(index, name)| Free::local(index, Some(name)));
-    let applied = Global::Authored(Qualifier::from(["std", "State"]));
+    let applied = Global::Authored(Authored::from(["std", "State"]));
     let body = Term::apply(
         Term::instance(applied, Universes::default()),
         [&family, &value].map(Term::free_var),

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{DefinitionKind, Global, UniverseContext, Universes},
 };
 
@@ -103,7 +103,7 @@ fn a_definition_at_a_statement_that_reduces_to_a_proposition_is_a_proof() {
     assert!(matches!(
         check_definition(
             &mut certifier,
-            &Global::Authored(Qualifier::from(["at_a_type"])),
+            &Global::Authored(Authored::from(["at_a_type"])),
             &DefinitionKind::Authored,
             &over("Type"),
             &body,

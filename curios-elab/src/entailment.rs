@@ -109,7 +109,7 @@ enum Decision {
 
 /// What `proposition`, in weak head normal form, says of a decision: `None` where it is no equation of one with `true`, which its right side says as it stands ([`stands_for_true`]). The decision alone is computed: an equation is in that form whatever its sides are.
 fn read_decision(context: &mut Context, proposition: &Term) -> Result<Option<Decision>, Error> {
-    let equality = Global::Authored(context.syntax().equality.family.qualifier());
+    let equality = Global::Authored(context.syntax().equality.family.authored());
     let Some([_, left, right]) = equation_of(equality, proposition) else {
         return Ok(None);
     };
@@ -206,7 +206,7 @@ pub fn trivially_inhabited(context: &mut Context, type_: &Term) -> Result<Trivia
     Ok(match read_decision(context, &reduced)? {
         Some(Decision::Held) => Trivial::Proof(reflexivity_of(context, &reduced)),
         Some(Decision::Refuted) => {
-            let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
+            let empty = Global::Authored(context.syntax().proof.false_type.authored());
 
             Trivial::Reduct(Term::instance(empty, Universes::default()))
         }
@@ -223,7 +223,7 @@ fn reflexivity_of(context: &Context, reduced: &Term) -> Term {
     let Subterm::InductType(equation) = &**reduced else {
         unreachable!("reflexivity is asked of an equation");
     };
-    let refl = Global::Authored(context.syntax().equality.refl.qualifier());
+    let refl = Global::Authored(context.syntax().equality.refl.authored());
 
     Term::apply_marked(
         Term::instance(refl, equation.universes.clone()),
@@ -238,7 +238,7 @@ fn reflexivity_of(context: &Context, reduced: &Term) -> Term {
 pub fn reduces_to_false(context: &Context, reduct: &Term) -> bool {
     match &**reduct {
         Subterm::Instance(named) => {
-            named.name == Global::Authored(context.syntax().proof.false_type.qualifier())
+            named.name == Global::Authored(context.syntax().proof.false_type.authored())
         }
         Subterm::InductType(family) => context
             .induct_decl(&family.name)
@@ -476,7 +476,7 @@ fn by_its_part(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
         return Ok(None);
     };
     let decision = zonk_solved_term_metas(context, &decision);
-    let equality = Global::Authored(context.syntax().eql.eql.concept.qualifier());
+    let equality = Global::Authored(context.syntax().eql.eql.concept.authored());
     let compared = |decision: &Term| compared_with_itself(equality, decision).is_some();
     if !compared(&decision) {
         return Ok(None);
@@ -794,7 +794,7 @@ fn conjoined(
 
 /// A bound that is an equation at a type that decides its equality, proved by a fact that states it or through the decision — the proof a reader writes, `Eql/Lawful/eq(a, b, prove())`: `Holds(a == b)` is a bound of its own, asked of the fill and then of this procedure, and the law of `Eql/Lawful` takes its proof to the equation. `None` where `reduced` is no equation, where the law is not in scope, and where `==` has no witness at the type, as at `Flt`: the equation is then read as any proposition the procedure reads nothing in.
 fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option<Entailed>, Error> {
-    let equality = Global::Authored(context.syntax().equality.family.qualifier());
+    let equality = Global::Authored(context.syntax().equality.family.authored());
     let Some([carrier, left, right]) = equation_of(equality, reduced) else {
         return Ok(None);
     };
@@ -964,7 +964,7 @@ fn reflexivity(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
         None => return Ok(None),
     };
     let EqlSyntax { eql, lawful } = context.syntax().eql;
-    let equality = Global::Authored(eql.concept.qualifier());
+    let equality = Global::Authored(eql.concept.authored());
     let Some((dictionary, itself)) = compared_with_itself(equality, &decision) else {
         return Ok(None);
     };
@@ -1985,7 +1985,7 @@ fn equated_to(context: &mut Context, this: Lowered, value: &Term) -> Result<Opti
 pub fn in_scope(context: &Context, names: &[SyntaxName]) -> bool {
     names
         .iter()
-        .all(|name| may_apply(context, &Global::Authored(name.qualifier())))
+        .all(|name| may_apply(context, &Global::Authored(name.authored())))
 }
 
 /// Whether a proof form may apply `name`, a miss noted where `name` was refused: the search under way was denied it ([`Refusal::denied`]).
@@ -2004,10 +2004,10 @@ fn takes_conjunctions_apart(context: &Context) -> bool {
 
     [conjunction.first, conjunction.second]
         .into_iter()
-        .all(|name| context.proof_may_apply(&Global::Authored(name.qualifier())))
+        .all(|name| context.proof_may_apply(&Global::Authored(name.authored())))
 }
 
 /// A reference to the global `name` spells.
 fn global(name: SyntaxName) -> Lowered {
-    Lowered::written(Global::Authored(name.qualifier()))
+    Lowered::written(Global::Authored(name.authored()))
 }

@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::{test_support::*, *},
-    curios_common::{Lineage, Qualifier},
+    curios_common::{Authored, Lineage},
     curios_num::Natural,
     std::collections::BTreeMap,
 };
@@ -123,7 +123,7 @@ fn contifies_a_nonrecursive_single_call_function() {
 fn a_contified_function_hands_its_lineage_to_the_continuation_it_becomes() {
     let (mut module, helper) = helper_called(false);
     let lineage = Lineage {
-        declaration: Qualifier::empty().with("helper"),
+        declaration: Authored::from(["helper"]),
         function: 0,
     };
     module[helper].lineage = Some(lineage);

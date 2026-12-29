@@ -2,7 +2,7 @@
 
 use {
     crate::{Atom, Global},
-    curios_common::{Persistent, Plicity, Qualifier},
+    curios_common::{Authored, Persistent, Plicity},
     std::rc::Rc,
 };
 
@@ -104,7 +104,7 @@ impl Symbols {
 
 /// Every segment-suffix of a global's path, shortest first. Taken over the *segments* a name is made of, never over its rendered text: `/Foobar` is not a suffix of `/Foo/bar`, and only the structure says so. What a global is counted under here, and what it may shorten to.
 pub fn suffixes_of(name: &Global) -> Vec<String> {
-    let Some(segments) = name.qualifier().map(Qualifier::segments) else {
+    let Some(segments) = name.authored().map(Authored::segments) else {
         return Vec::new();
     };
 

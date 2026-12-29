@@ -434,10 +434,8 @@ impl Context<'_> {
 
     /// Record what the written label `label` of a field of `structure` names: the method it is where `structure` is a concept, and the structure's field otherwise.
     pub(crate) fn resolved_label(&mut self, label: &FieldLabel, structure: Global) {
-        let resolved = match (self.concept(&structure), structure.qualifier()) {
-            (Some(_), Some(concept)) => {
-                Resolved::Declaration(Global::Authored(concept.with(label)))
-            }
+        let resolved = match (self.concept(&structure), structure.member(label)) {
+            (Some(_), Some(method)) => Resolved::Declaration(method),
             _ => Resolved::Field {
                 structure,
                 label: label.to_string(),
@@ -873,7 +871,7 @@ impl Context<'_> {
         if head == MonadHead::Former(HeadKey::Io) {
             return Some(SiteClass::Action);
         }
-        let monad = Global::Authored(self.syntax().monad.bind.concept.qualifier());
+        let monad = Global::Authored(self.syntax().monad.bind.concept.authored());
         if !has_witness_at(self, &monad, slice::from_ref(&head)).ok()? {
             return None;
         }

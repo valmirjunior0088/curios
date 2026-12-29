@@ -1580,7 +1580,7 @@ fn given(context: &Context, atom: &Term, value: &Rational) -> (Reported, Valued)
 
 /// The character whose code `term` reads, where it reads one.
 fn character_read<'t>(context: &Context, term: &'t Term) -> Option<&'t Term> {
-    let character = Global::Authored(context.syntax().character.character.qualifier());
+    let character = Global::Authored(context.syntax().character.character.authored());
     match &**term {
         Subterm::Proj(Proj {
             head,

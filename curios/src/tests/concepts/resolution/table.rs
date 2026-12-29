@@ -2,7 +2,7 @@
 
 use {
     crate::test_support::*,
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Field, Global, Item, Proj, Subterm},
     curios_pipeline::{Judging, test_support::*},
     curios_surface::{Entrypoint, RootSource},
@@ -329,13 +329,13 @@ fn a_method_called_by_its_path_is_the_projection_off_its_witness() {
         .items
         .iter()
         .flat_map(Item::definitions)
-        .find(|definition| definition.name == Global::Authored(Qualifier::from(["subject"])))
+        .find(|definition| definition.name == Global::Authored(Authored::from(["subject"])))
         .expect("the fixture declares `subject`");
 
     let Subterm::Apply(call) = &*subject.body else {
         panic!("`subject` is a call: {:?}", subject.body);
     };
-    let show = Global::Authored(Qualifier::from(["std", "Show", "Show"]));
+    let show = Global::Authored(Authored::from(["std", "Show", "Show"]));
     assert!(
         matches!(&*call.head, Subterm::Proj(Proj { field: Field::Struct(concept, 0), .. }) if *concept == show),
         "the call's head is the projection of `show`: {:?}",

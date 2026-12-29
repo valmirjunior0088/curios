@@ -2,13 +2,13 @@
 
 use {
     super::*,
-    curios_common::Qualifier,
+    curios_common::{Authored, Qualifier},
     curios_core::{Global, Totality},
 };
 
 /// The name `/lib/<label>`.
 fn lib(label: &str) -> Global {
-    Global::Authored(Qualifier::from(["lib", label]))
+    Global::Authored(Authored::from(["lib", label]))
 }
 
 /// What the last unit a build mounts states of `name`, as its record classifies it.

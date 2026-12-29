@@ -3,7 +3,7 @@
 use {
     crate::term::test_support::*,
     crate::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity, Qualifier},
     std::collections::BTreeSet,
 };
 
@@ -154,7 +154,7 @@ fn has_local_free_flags_locals_not_globals() {
     let binder_2 = Free::local(2, Some("x#9"));
     fn global(path: [&str; 2]) -> Term {
         Term::instance(
-            Global::Authored(Qualifier::from(path)),
+            Global::Authored(Authored::read(Qualifier::from(path)).expect("a declaration's path")),
             Universes::default(),
         )
     }
@@ -527,9 +527,9 @@ fn a_node_keeps_what_each_of_its_children_states() {
 /// Of two names a reader picks, the first written is the one found, whichever spells first: `F(zeta(Type), alpha(Type))` finds `zeta`, and `F(alpha(Type), zeta(Type))` `alpha`.
 #[test]
 fn the_first_picked_name_is_the_first_written() {
-    let zeta = Global::Authored(Qualifier::from(["zeta"]));
-    let alpha = Global::Authored(Qualifier::from(["alpha"]));
-    let f = Global::Authored(Qualifier::from(["F"]));
+    let zeta = Global::Authored(Authored::from(["zeta"]));
+    let alpha = Global::Authored(Authored::from(["alpha"]));
+    let f = Global::Authored(Authored::from(["F"]));
     let named = |name: &Global| Term::instance(*name, Universes::default());
     let applied = |first: &Global, second: &Global| {
         Term::apply(
@@ -585,7 +585,7 @@ fn a_terms_universe_metavariables_are_read_alike_as_a_value_and_as_its_dependenc
 /// The declaration a call names is read at the root of its path, however many applications and fields stand over it: a member whose result is a function is called in two spines, `f(a)(b)`, and one whose result is a record through a field, `f(a).0`.
 #[test]
 fn a_calls_declaration_is_read_through_every_step_of_its_path() {
-    let f = Global::Authored(Qualifier::from(["f"]));
+    let f = Global::Authored(Authored::from(["f"]));
     let name = Term::instance(f, Universes::default());
     let argument = || Term::intrinsic(Intrinsic::NatType);
     let once = Term::apply(name.clone(), [argument()]);

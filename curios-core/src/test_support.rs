@@ -9,7 +9,7 @@ pub use machine::{MachineHost, binder, bytes, bytes_type, nat, nat_type, non_tai
 
 use {
     crate::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_num::Whole,
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -32,7 +32,7 @@ pub fn recursing(
                 .hint()
                 .expect("a member's label hints its name");
 
-            Global::Authored(Qualifier::from([module, hint]))
+            Global::Authored(Authored::from([module, hint]))
         })
         .collect::<Rc<[_]>>();
     let named = members

@@ -1,6 +1,6 @@
 //! A spine's facts are its entries', however it was built, and only a spine built as the identity is known for one.
 
-use {super::*, crate::*, curios_common::Qualifier, std::hash::DefaultHasher};
+use {super::*, crate::*, curios_common::Authored, std::hash::DefaultHasher};
 
 fn local(id: u64, name: &str) -> Free {
     Free::local(id, Some(name))
@@ -33,7 +33,7 @@ fn a_spine_holds_the_facts_of_its_entries() {
             |entry| {
                 (entry.newest_local() == Some(4) || entry.reach() > 0).then(|| {
                     Term::instance(
-                        Global::Authored(Qualifier::from(["g"])),
+                        Global::Authored(Authored::from(["g"])),
                         Universes::default(),
                     )
                 })
@@ -87,7 +87,7 @@ fn only_a_walk_that_rewrites_an_entry_loses_the_identity() {
 #[test]
 fn a_spine_holds_the_names_of_its_entries() {
     let (a, b) = (local(1, "a"), local(2, "b"));
-    let g = Global::Authored(Qualifier::from(["g"]));
+    let g = Global::Authored(Authored::from(["g"]));
     let spine = MetavarSpine::from(vec![
         Term::free_var(&a),
         Term::apply(

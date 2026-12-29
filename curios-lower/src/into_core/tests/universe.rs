@@ -2,7 +2,7 @@
 
 use {
     crate::into_core::test_support::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_surface::{Entrypoint, LoweredSort, RootSource, SortKey},
     std::collections::BTreeMap,
 };
@@ -135,7 +135,7 @@ fn a_declaration_lowers_the_same_whatever_is_written_before_it() {
             syntax(),
         )
         .unwrap();
-        let name = curios_core::Global::Authored(Qualifier::from(["id"]));
+        let name = curios_core::Global::Authored(Authored::from(["id"]));
         let item = program
             .declarations
             .items

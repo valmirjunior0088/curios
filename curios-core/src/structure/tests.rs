@@ -1,10 +1,10 @@
 //! A structure read a facet at a time answers what it answers read whole.
 
-use {crate::*, curios_common::Qualifier};
+use {crate::*, curios_common::Authored};
 
 /// `struct Dep(A: Type, B: Type) { x: A, y: B, z: A(x, y), w: B(z, A) }`: each field names parameters and fields before it, so reading one opens the parameters and the projections of the fields before it.
 fn dependent() -> (StructDecl, Global) {
-    let name = Global::Authored(Qualifier::from(["Dep"]));
+    let name = Global::Authored(Authored::from(["Dep"]));
     let a = Free::local(900, Some("A"));
     let b = Free::local(901, Some("B"));
     let x = Free::local(902, Some("x"));

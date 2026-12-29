@@ -11,7 +11,7 @@ mod tests;
 
 use {
     crate::{WitnessId, WitnessKey},
-    curios_common::{InfixOp, Plicity, Qualifier, Symbol, name},
+    curios_common::{Authored, InfixOp, Plicity, Symbol, name},
     std::{cmp::Ordering, fmt, hash},
 };
 
@@ -76,12 +76,12 @@ impl hash::Hash for Mint {
 
 /// A top-level definition's identity: an authored path, or a compiler-generated definition that has no source name at all.
 ///
-/// The two cases are a sum rather than a qualifier with an optional disambiguator, because a witness's declaring module is not its name. Folding both into one field would make [`Qualifier`] mean "module plus the item's own name" for one case and "the declaring module alone" for the other — one field with two readings, which is the defect this vocabulary exists to remove.
+/// The two cases are a sum rather than a path with an optional disambiguator, because a witness's declaring module is not its name. Folding both into one field would make the path mean "module plus the item's own name" for one case and "the declaring module alone" for the other — one field with two readings, which is the defect this vocabulary exists to remove.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[curios_archive::archived(key)]
 pub enum Global {
-    /// A name a programmer wrote, at its resolved module path.
-    Authored(Qualifier),
+    /// A name a programmer wrote, in the scope it was resolved to stand in.
+    Authored(Authored),
     /// A `satisfy` declaration. Witnesses are anonymous by design, so this is an identity rather than a manufactured name; the declaring module a diagnostic reports is the identity's own.
     ///
     /// The identity is the declaring module with what the declaration witnesses there, its concept and the key its signature is spelled at — see [`WitnessId`].
@@ -102,19 +102,29 @@ impl Global {
         }
     }
 
-    /// The module path a programmer wrote this name at, if they wrote one.
-    pub fn qualifier(&self) -> Option<&Qualifier> {
+    /// The name a programmer wrote, if they wrote one.
+    pub fn authored(&self) -> Option<&Authored> {
         match self {
-            Global::Authored(qualifier) => Some(qualifier),
+            Global::Authored(name) => Some(name),
             Global::Witness(_) => None,
         }
+    }
+
+    /// The constructor or the method `label` of the family or the concept this names. `None` for a witness, which has no members.
+    pub fn member(&self, label: &str) -> Option<Global> {
+        Some(Global::Authored(self.authored()?.member(label)))
+    }
+
+    /// The family this names a constructor of, or the concept it names a method of ([`Authored::owner`]). `None` for a witness, which stands in none.
+    pub fn owner(&self) -> Option<Global> {
+        self.authored()?.owner().map(Global::Authored)
     }
 
     /// The written path as a test's report line, the runner's records and `wonder --tests` all spell it — empty for a witness, which is anonymous by design.
     ///
     /// Shared rather than restated, because the tail baked into the test program, the records the CLI filters on and the paths `wonder --tests` prints are one identity read three times: `documentation/usage.md` states that a path means the same thing whichever subcommand asks, and this is what makes that true rather than merely intended.
     pub fn path(&self) -> String {
-        self.qualifier().map(Qualifier::join).unwrap_or_default()
+        self.authored().map(Authored::join).unwrap_or_default()
     }
 }
 
@@ -313,7 +323,7 @@ impl fmt::Display for Mint {
 impl fmt::Display for Faithful<'_, Global> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
-            Global::Authored(qualifier) => formatter.write_str(&qualifier.join()),
+            Global::Authored(name) => formatter.write_str(&name.join()),
             Global::Witness(id) => write!(formatter, "{id}"),
         }
     }

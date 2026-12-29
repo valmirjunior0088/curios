@@ -238,7 +238,7 @@ pub fn page(bundle: &Bundle<'_>, module: &ModuleDocumentation) -> Page {
             }
             // Each member a line exposes stands where the line does, alone and by its name, as any name the path exposes does.
             Entry::Exposure(line) => {
-                let owner = bundle.declared(&line.owner);
+                let owner = bundle.declared(&line.owner.opens());
                 for (name, alone) in line.names.iter().zip(&line.alone) {
                     let said = owner
                         .and_then(|owner| owner.members.iter().find(|member| member.name == *name))
@@ -707,7 +707,9 @@ fn segments(bundle: &Bundle<'_>, depth: usize, signature: &Signature) -> Vec<Seg
             } => Segment::Marked {
                 class: class.map_or("name", Class::name),
                 text,
-                href: within.then(|| bundle.href(depth, referent)).flatten(),
+                href: within
+                    .then(|| bundle.href(depth, &referent.opens()))
+                    .flatten(),
                 title: None,
             },
         });

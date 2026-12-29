@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::{Qualifier, test_support::*},
+    curios_common::{Authored, test_support::*},
     curios_core::Global,
     curios_lower::UnitSource,
     curios_package::Cabinet,
@@ -959,7 +959,7 @@ fn two_programs_of_one_directory_are_each_compiled_over_their_own() {
             &overlay,
         )
         .expect("the program parses");
-        let declared = Global::Authored(Qualifier::from([name]));
+        let declared = Global::Authored(Authored::from([name]));
 
         Verdicts::kept_by(session.clone())
             .kept(&UnitSource::entry(&entrypoint, &loader))

@@ -1,4 +1,4 @@
-use {super::*, crate::*, curios_common::Qualifier};
+use {super::*, crate::*, curios_common::Authored};
 
 /// Every empty set is one allocation, however it was come to.
 #[test]
@@ -54,7 +54,7 @@ fn a_union_keeps_the_largest_where_the_others_add_nothing() {
 /// The locals are read from the least of them, past every declaration, and the declarations before the first local.
 #[test]
 fn locals_are_read_past_the_declarations() {
-    let declaration = Global::Authored(Qualifier::from(["g"]));
+    let declaration = Global::Authored(Authored::from(["g"]));
     let local = Free::local(7, Some("l"));
     let set = Mentions::union([
         Mentions::single(Mention::Local(local)),
@@ -108,7 +108,7 @@ fn any_of_several_names_is_answered_by_their_oldest_local_first() {
     let older = Free::local(1, Some("a"));
     let newer = Free::local(2, Some("b"));
     let newest = Free::local(3, Some("c"));
-    let global = Global::Authored(Qualifier::from(["g"]));
+    let global = Global::Authored(Authored::from(["g"]));
     let declaration = Mention::Declaration(global);
 
     assert!(!Term::free_var(&older).mentions_any(&Names::new([newer, newest])));

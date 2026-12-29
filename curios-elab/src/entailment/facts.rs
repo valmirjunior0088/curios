@@ -980,7 +980,7 @@ impl<'a> Reader<'a> {
             Some(Goal::Absurd) => return self.refutation(context, proof, origin),
             Some(Goal::Disjunction(_)) | None => {}
         }
-        let equality = Global::Authored(context.syntax().equality.family.qualifier());
+        let equality = Global::Authored(context.syntax().equality.family.authored());
         if let Some([type_, left, right]) = equation_of(equality, &reduced)
             // The type parameter as elaborated names the carrier, `/std/Nat`, which reduces to the intrinsic it re-exports.
             && let Some(carrier) = Integral::of(&reduce_with(context, type_)?)
@@ -1742,7 +1742,7 @@ impl<'a> Reader<'a> {
             return Ok(None);
         };
         let call = zonk_solved_term_metas(context, &call);
-        let equality = Global::Authored(context.syntax().equality.family.qualifier());
+        let equality = Global::Authored(context.syntax().equality.family.authored());
         let mut gained = Vec::<Fact>::new();
         for Statement {
             stated: statement,
@@ -4380,8 +4380,8 @@ pub enum Headed {
 
 /// What opening `stated` by its heads reaches — a named proposition standing for one, the `i < n` it was written as — or `None` where it reaches neither a decision that holds nor an equation.
 pub fn headed(context: &mut Context, stated: &Term) -> Result<Option<Headed>, Error> {
-    let holds = Global::Authored(context.syntax().proof.holds.qualifier());
-    let equality = Global::Authored(context.syntax().equality.family.qualifier());
+    let holds = Global::Authored(context.syntax().proof.holds.authored());
+    let equality = Global::Authored(context.syntax().equality.family.authored());
     open_until(context, stated, |term| match &**term {
         Subterm::Apply(Apply { head, arguments }) if names(head, holds) => {
             match arguments.as_slice() {
@@ -4432,7 +4432,7 @@ pub fn holding(
     stated: &Term,
     decision: &Term,
 ) -> Result<Option<Term>, Error> {
-    let holds = Global::Authored(context.syntax().proof.holds.qualifier());
+    let holds = Global::Authored(context.syntax().proof.holds.authored());
     open_until(context, stated, |term| match &**term {
         Subterm::Apply(Apply { head, arguments }) if names(head, holds) && arguments.len() == 1 => {
             Some(Term::apply(head.clone(), [decision.clone()]))
@@ -4674,7 +4674,7 @@ fn either_of(first: Lowered, second: &Term) -> Lowered {
 
 /// `Holds(decision)` as elaboration leaves it, at no universe: what a report names a conjunct's fact and an open bound by.
 pub fn held_as(context: &Context, decision: &Term) -> Term {
-    let holds = Global::Authored(context.syntax().proof.holds.qualifier());
+    let holds = Global::Authored(context.syntax().proof.holds.authored());
     Term::apply(
         Term::instance(holds, Universes::default()),
         [decision.clone()],
@@ -4821,7 +4821,7 @@ fn taken(
 pub fn eliminate(context: &mut Context, refuted: Lowered) -> Lowered {
     let goal = Lowered::hole(context.mint_metavar());
     let cases = Vec::<(curios_core::Atom, Vec<(Plicity, Free)>, Lowered)>::new();
-    let equality = Global::Authored(context.syntax().equality.family.qualifier());
+    let equality = Global::Authored(context.syntax().equality.family.authored());
     Lowered::induct_match_marked(equality, refuted, goal, cases, None)
 }
 
@@ -4926,7 +4926,7 @@ pub fn citing(context: &Context, concept: SyntaxName, carrier: Integral) -> Opti
         Integral::Natural => HeadKey::Nat,
         Integral::Integer => HeadKey::Int,
     };
-    let concept = Global::Authored(concept.qualifier());
+    let concept = Global::Authored(concept.authored());
     let key = WitnessKey::from([head]);
     let Some(witness) = context.witness(&concept, &key) else {
         // No entry is no answer while the unit declares a witness at the key it has not elaborated: the attempt needs it and is void, as where resolution asks the table.

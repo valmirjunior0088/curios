@@ -4,7 +4,7 @@
 
 use {
     super::test_support::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Global, Item},
     curios_elab::{Established, Reading, test_support::*},
     curios_lower::PreparedText,
@@ -42,7 +42,7 @@ fn shown(source: &str, name: &str) -> (String, String) {
             minted: None,
             anchors: &[],
         };
-        let owner = Global::Authored(Qualifier::from(["lib", name]));
+        let owner = Global::Authored(Authored::from(["lib", name]));
         let definition = unit
             .core()
             .items

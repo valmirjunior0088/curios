@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_common::{Qualifier, RootKind, Source, SourceName},
+    curios_common::{Authored, Qualifier, RootKind, Source, SourceName},
     curios_core::Global,
     curios_pipeline::{Judging, PartRung, Rung, UnitRung},
     curios_surface::{Overlay, RootSource, ScopedUnit, WrittenIn},
@@ -214,7 +214,9 @@ fn unit_part(
     crate::named_unit_stage(
         &Judging::default(),
         subject(program),
-        &Global::Authored(Qualifier::from(path.to_vec())),
+        &Global::Authored(
+            Authored::read(Qualifier::from(path.to_vec())).expect("a declaration's path"),
+        ),
         rung,
         &Overlay::default(),
         None,
@@ -228,7 +230,9 @@ fn part(rung: PartRung, program: &str, path: &[&str]) -> Result<String, crate::P
     crate::named_part(
         &Judging::default(),
         subject(program),
-        &Global::Authored(Qualifier::from(path.to_vec())),
+        &Global::Authored(
+            Authored::read(Qualifier::from(path.to_vec())).expect("a declaration's path"),
+        ),
         rung,
         &Overlay::default(),
         None,
@@ -267,7 +271,9 @@ fn library_part(
                 unit,
             },
         },
-        &Global::Authored(Qualifier::from(path.to_vec())),
+        &Global::Authored(
+            Authored::read(Qualifier::from(path.to_vec())).expect("a declaration's path"),
+        ),
         rung,
         &Overlay::default(),
         None,

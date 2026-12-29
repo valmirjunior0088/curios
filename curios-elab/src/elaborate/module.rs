@@ -36,7 +36,7 @@ use {
         zonk_sort,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
-    curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
+    curios_common::{Authored, Candidates, Mount, Plicity, Qualifier, grown, recurse},
     curios_core::{
         Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
         DefinitionKind, Entry, Entrypoint, Foreign, Free, Func, FuncType, Global, GroundSort,
@@ -566,7 +566,7 @@ fn elaborate_module_def(
     // A witness may resolve through its own table entry — the registration above exists to let it — so while its body elaborates it is a group of one, as `elaborate_members` elaborates a group: its own name is a local, which a body that names itself names it by and is bound over below, defined as its slot, read through once the body is in and descends ([`Context::within_group`], [`Settling`]). A read of its superclasses through the entry waits on the slot and is retried once the slot is filled, so it reads the registered witnesses there; what it parked drains while the local still stands for it.
     let own = context
         .is_witness_declaration(&def.name)
-        .then(|| context.fresh(def.name.qualifier().map(Qualifier::last)));
+        .then(|| context.fresh(def.name.authored().map(Authored::label)));
     let (body, inhabitant) = match own {
         None => {
             let body = check_as(context, &def.body, Expectation::stated(type_.clone()))?;
@@ -753,7 +753,7 @@ fn elaborate_module_nominal(
     let checked_from = context.checked_mark();
     let locals = names
         .iter()
-        .map(|name| context.fresh(name.qualifier().map(Qualifier::last)))
+        .map(|name| context.fresh(name.authored().map(Authored::label)))
         .collect::<Vec<_>>();
     let members = names
         .iter()
@@ -1010,11 +1010,9 @@ fn read_member(error: &Error, members: &[(Global, Free)]) -> Option<Free> {
         Error::UnknownDeclaration { name } => named(name),
         Error::UnboundVariable { term, why: None } => match &**term.held() {
             // A method is named by its concept, and a case under its family.
-            Subterm::Instance(instance) => named(&instance.name).or_else(|| {
-                let family = instance.name.qualifier()?.without_last();
-
-                named(&Global::Authored(family))
-            }),
+            Subterm::Instance(instance) => {
+                named(&instance.name).or_else(|| named(&instance.name.owner()?))
+            }
             _ => None,
         },
         _ => None,
@@ -1088,7 +1086,7 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
     let locals = rec
         .exports()
         .iter()
-        .map(|definition| context.fresh(definition.name.qualifier().map(Qualifier::last)))
+        .map(|definition| context.fresh(definition.name.authored().map(Authored::label)))
         .collect::<Vec<_>>();
     let defs = rec.opened(&locals.iter().map(Lowered::free_var).collect::<Vec<_>>());
     let members = defs
@@ -1823,7 +1821,7 @@ fn vocabulary(context: &Context, places: &Places) -> BTreeSet<Global> {
     syntax
         .entailment
         .targets(syntax.equality, syntax.conjunction, syntax.eql)
-        .map(|name| Global::Authored(name.qualifier()))
+        .map(|name| Global::Authored(name.authored()))
         .filter(|name| places.declaration(name).is_some())
         .collect()
 }

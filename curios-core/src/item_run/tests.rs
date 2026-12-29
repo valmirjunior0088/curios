@@ -2,13 +2,13 @@ use {
     super::*,
     crate::*,
     curios_archive::Bytes,
-    curios_common::{Blob, Member, Qualifier},
+    curios_common::{Authored, Blob, Member},
 };
 
 /// A definition `name` of the ground type, whose body is `body`.
 fn item(name: &str, body: Term) -> Item {
     Item::Def(Box::new(Definition {
-        name: Global::Authored(Qualifier::from([name])),
+        name: Global::Authored(Authored::from([name])),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
         proof: false,
@@ -28,7 +28,7 @@ fn items() -> Vec<Item> {
         item(
             "third",
             Term::instance(
-                Global::Authored(Qualifier::from(["first"])),
+                Global::Authored(Authored::from(["first"])),
                 Universes::default(),
             ),
         ),

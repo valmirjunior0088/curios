@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, Source, SourceName, Span},
+    curios_common::{Authored, Qualifier, Source, SourceName, Span},
     curios_core::{Declared, Global, Missing, Sought, Totality, Unresolved},
     curios_pipeline::Judging,
     curios_surface::{Overlay, RootSource, ScopedUnit, WrittenIn},
@@ -23,7 +23,10 @@ fn described(program: &str, path: &str) -> Option<Described> {
             declares: None,
             package: None,
         },
-        &Global::Authored(Qualifier::from(path.trim_start_matches('/').split('/'))),
+        &Global::Authored(
+            Authored::read(Qualifier::from(path.trim_start_matches('/').split('/')))
+                .expect("a declaration's path"),
+        ),
         &Overlay::default(),
         None,
         &mut |_| {},
@@ -58,7 +61,7 @@ fn exposed(path: &str) -> Option<Exported> {
     crate::referent(
         &Judging::default(),
         Subject::prelude(),
-        &Global::Authored(qualified(path)),
+        &Queried::Path(qualified(path)),
         &Overlay::default(),
         None,
         &mut |_| {},
@@ -99,7 +102,7 @@ fn named_in(text: &str, path: &str) -> Option<Referent> {
     crate::referent(
         &Judging::default(),
         stdin_subject(text, WrittenIn::Program),
-        &Global::Authored(qualified(path)),
+        &Queried::Path(qualified(path)),
         &Overlay::default(),
         None,
         &mut |_| {},
@@ -373,7 +376,7 @@ fn the_prelude_alone_answers_the_standard_librarys_declarations_and_nothing_else
         crate::described(
             &Judging::default(),
             Subject::prelude(),
-            &Global::Authored(qualified(path)),
+            &Global::Authored(Authored::read(qualified(path)).expect("a declaration's path")),
             &Overlay::default(),
             None,
             &mut |_| {},
@@ -584,7 +587,7 @@ fn a_miss_under_a_dependencys_mount_is_told_whichever_unit_is_refused() {
         crate::referent(
             &Judging::default(),
             subject,
-            &Global::Authored(qualified(path)),
+            &Queried::Path(qualified(path)),
             &Overlay::default(),
             None,
             &mut |_| {},
@@ -686,7 +689,7 @@ pub mod some { pub def z: /std/Nat = 3; }
         crate::referent(
             &Judging::default(),
             subject,
-            &Global::Authored(qualified(path)),
+            &Queried::Path(qualified(path)),
             &Overlay::default(),
             None,
             &mut |_| {},

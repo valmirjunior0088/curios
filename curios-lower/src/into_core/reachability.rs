@@ -7,7 +7,7 @@ use {
         Gone, LoweredItem, PublicInterface, Records, Table, is_reportable, kept,
         unused_declaration, unused_module,
     },
-    curios_common::{Mount, Persistent, Qualifier, Sorted, Span},
+    curios_common::{Authored, Mount, Persistent, Qualifier, Sorted, Span},
     curios_surface::{LineName, LineNamed, LineRole, Lint, Lowered},
     curios_tracing::profile,
     std::{
@@ -53,7 +53,7 @@ pub struct Edit<'e> {
     pub gone: &'e [Gone<'e>],
     pub made: &'e [usize],
     pub renamed: &'e [(curios_core::Global, curios_core::Global)],
-    pub exported: &'e BTreeSet<Qualifier>,
+    pub exported: &'e BTreeSet<Authored>,
     pub entry: BTreeSet<curios_core::Global>,
     pub prover: BTreeSet<curios_core::Global>,
 }
@@ -100,7 +100,7 @@ impl<'u> Items<'u> {
         }) || self
             .reportable(place)
             .iter()
-            .any(|(_, name)| name.qualifier().is_some_and(kept))
+            .any(|(_, name)| name.authored().is_some_and(kept))
     }
 
     /// The names of the item at `place` the lint may report, each a module's: those of the definitions a reader wrote under their own name.
@@ -142,19 +142,18 @@ fn hands_on(public: &Table<PublicInterface>, module: &Qualifier) -> bool {
         let Some(held) = public.get(&at) else {
             continue;
         };
-        // A declaration stands in the scope above its name: one beside `module` that bears its name is at its very path, and is none of it.
         let scope_outside = held
             .children
             .values()
-            .any(|entry| !entry.target.is_within(module));
+            .any(|target| !target.is_within(module));
         let declaration_outside = held
             .bindings
             .values()
-            .any(|entry| !entry.target.without_last().is_within(module));
+            .any(|target| !target.scope().is_within(module));
         if scope_outside || declaration_outside {
             return true;
         }
-        pending.extend(held.children.values().map(|entry| entry.target));
+        pending.extend(held.children.values());
     }
 
     false
@@ -169,7 +168,7 @@ fn open_modules(public: &Table<PublicInterface>, own: &[Mount]) -> BTreeSet<Qual
             continue;
         }
         if let Some(interface) = public.get(&module) {
-            pending.extend(interface.children.values().map(|entry| entry.target));
+            pending.extend(interface.children.values());
         }
     }
 
@@ -188,7 +187,7 @@ pub fn entry_names(
 /// The module a definition's name is declared in: what the lint folds a module by, since a declaration may bear the name of a module beside it and stands in neither it nor what it holds.
 pub fn module_of(name: &curios_core::Global) -> Qualifier {
     match name {
-        curios_core::Global::Authored(name) => name.without_last(),
+        curios_core::Global::Authored(name) => name.scope(),
         curios_core::Global::Witness(id) => *id.module(),
     }
 }
@@ -221,8 +220,8 @@ impl Reachability {
         }
         for module in &open {
             if let Some(interface) = public.get(module) {
-                for entry in interface.bindings.values() {
-                    pending.extend(items.place(&curios_core::Global::Authored(entry.target)));
+                for target in interface.bindings.values() {
+                    pending.extend(items.place(&curios_core::Global::Authored(*target)));
                 }
             }
         }
@@ -281,7 +280,7 @@ impl Reachability {
         then: Items<'_>,
         now: Items<'_>,
         edit: Edit<'_>,
-        audiences: &dyn Fn(&Qualifier) -> Vec<(Qualifier, String)>,
+        exported_at: &dyn Fn(&Authored) -> Vec<Authored>,
     ) -> Self {
         profile!("reachability::revised");
         let Edit {
@@ -361,10 +360,10 @@ impl Reachability {
                 || now.items.names(place).iter().any(|name| {
                     state.entry.contains(name)
                         || state.prover.contains(name)
-                        || name.qualifier().is_some_and(|path| {
-                            audiences(path)
+                        || name.authored().is_some_and(|name| {
+                            exported_at(name)
                                 .iter()
-                                .any(|(module, _)| state.open.contains(module))
+                                .any(|export| state.open.contains(&export.scope()))
                         })
                 })
         };
@@ -505,10 +504,10 @@ impl Reachability {
         // Every module the lint may fold: one holding a declaration it reports.
         let mut modules = written
             .iter()
-            .filter_map(|(name, _)| name.qualifier())
+            .filter_map(|(name, _)| name.authored())
             .flat_map(|path| {
                 let mut ancestors = Vec::new();
-                let mut module = path.without_last();
+                let mut module = path.scope();
                 while !module.is_root() {
                     ancestors.push(module);
                     module = module.without_last();

@@ -314,7 +314,7 @@ fn every_syntax_target_is_present_after_restore() {
             .collect::<BTreeSet<_>>();
         for target in SYNTAX.targets() {
             assert!(
-                names.contains(&Global::Authored(target.qualifier())),
+                names.contains(&Global::Authored(target.authored())),
                 "missing syntax target {}",
                 target.symbol()
             );
@@ -326,7 +326,7 @@ fn every_syntax_target_is_present_after_restore() {
 fn every_registered_concept_declares_its_method_after_restore() {
     with_prelude(|prelude| {
         for target in SYNTAX.concept_methods() {
-            let name = Global::Authored(target.concept.qualifier());
+            let name = Global::Authored(target.concept.authored());
             // A concept's methods are named by its record's fields.
             let record = prelude
                 .iter()

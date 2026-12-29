@@ -6,7 +6,7 @@ use {
         test_support::{hold, recursion},
         *,
     },
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_core::{
         Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, GroundSort, InductDecl,
         Intrinsic, Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Recursion,
@@ -95,7 +95,7 @@ fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
             [(n, nat_type.clone()), (value, nat_type.clone())],
             nat_type.clone(),
         );
-        let passing = |at: usize| Global::Authored(Qualifier::from([format!("pass{at}").as_str()]));
+        let passing = |at: usize| Global::Authored(Authored::from([format!("pass{at}").as_str()]));
         for at in 0..count {
             let answered = match at + 1 == count {
                 true => Term::free_var(&value),

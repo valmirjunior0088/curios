@@ -4,7 +4,7 @@ use {
     crate::convert::test_support::*,
     crate::*,
     curios_analysis::By,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_core::{
         Atom, Build, Cases, Constructors, Free, Global, GroundSort, InductDecl, Intrinsic, Level,
         Match, MetavarId, StructDecl, Subterm, Telescope, Term, UniverseContext, Universes,
@@ -51,7 +51,7 @@ fn a_stuck_elimination_is_typed_by_its_goal() {
     let n = assumed(&mut context, "n", &nat_type());
 
     let no_arm = || Cases::Induct {
-        family: Global::Authored(Qualifier::from(["Empty"])),
+        family: Global::Authored(Authored::from(["Empty"])),
         cases: Vec::new(),
         default: None,
         stated: None,
@@ -100,7 +100,7 @@ fn two_eliminations_are_compared_at_the_instance_they_state() {
             head: proof.clone(),
             goal: nat_type(),
             cases: Cases::Induct {
-                family: Global::Authored(Qualifier::from(["Empty"])),
+                family: Global::Authored(Authored::from(["Empty"])),
                 cases: Vec::new(),
                 default: None,
                 stated: None,
@@ -255,7 +255,7 @@ fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
             };
 
             Term::induct_match(
-                Global::Authored(Qualifier::from(["Option"])),
+                Global::Authored(Authored::from(["Option"])),
                 Term::free_var(scrutinee),
                 result.clone(),
                 [(
@@ -613,7 +613,7 @@ fn an_intrinsic_without_a_hand_written_arm_solves_a_metavariable_in_its_operand(
 
     let n = context.fresh(Some("n"));
     let mapper_type = Term::func_type([(n, nat_type.clone())], nat_type.clone());
-    let f = Global::Authored(Qualifier::from(["f"]));
+    let f = Global::Authored(Authored::from(["f"]));
     context.declare(&f, &mapper_type);
 
     context.birth_metavar(MetavarId(0), Vec::new(), mapper_type);

@@ -1,7 +1,11 @@
-use {super::*, curios_common::Qualifier, curios_core::Anchored};
+use {
+    super::*,
+    curios_common::{Authored, Qualifier},
+    curios_core::Anchored,
+};
 
 fn anchor(name: &str) -> Anchor {
-    Anchor::of(Anchored::Declaration(Qualifier::from([name])))
+    Anchor::of(Anchored::Declaration(Authored::from([name])))
 }
 
 /// The span of `needle`'s first occurrence in `source`.

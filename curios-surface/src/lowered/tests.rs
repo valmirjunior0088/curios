@@ -4,7 +4,7 @@ use {
     super::*,
     crate::{Blank, MatchPattern, Slot, written_pattern},
     curios_archive::{from_bytes, to_bytes},
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_core::{Apply, Argument, Atom, Build, Metavar, MetavarId, MetavarOrigin},
 };
 
@@ -156,7 +156,7 @@ fn a_variable_instantiated_at_a_transient_stands_as_its_node() {
 #[test]
 fn a_pattern_nested_twenty_thousand_deep_is_walked_copied_compared_and_freed() {
     const DEPTH: usize = 20_000;
-    let declared = Global::Authored(Qualifier::from(["Deep"]));
+    let declared = Global::Authored(Authored::from(["Deep"]));
     let leaf = |field| LoweredPattern::Struct {
         head: "Deep".to_string(),
         structure: Mention::Declaration(declared),

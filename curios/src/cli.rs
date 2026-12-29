@@ -15,12 +15,12 @@ use {
         error::{ContextKind, ContextValue, ErrorKind},
         value_parser,
     },
-    curios_common::{Code, Qualifier, Report, nearest},
+    curios_common::{Authored, Code, Qualifier, Report, nearest},
     curios_core::{DEFAULT_BUDGET, Global},
     curios_package::{FormatSettings, Refused, Target},
     curios_pipeline::{Judging, Judgments, Rung},
     curios_surface::witness_named,
-    curios_wonder::Place,
+    curios_wonder::{Place, Queried},
     std::{
         env,
         error::Error as _,
@@ -495,7 +495,7 @@ pub enum Query {
     /// Every span of the file the subject is asked through that the compiler classes, a row a line, answered off the check of the subject as a place is.
     Classes,
     /// A declaration by the absolute path a program outside every module writes it by, or a witness by its name as Curios/Core writes it, answered off the unit that declares it, or, under a view, what the view answers of what the path names.
-    Name(Global, Option<View>),
+    Name(Queried, Option<View>),
     /// Whether the checkers admit the subject's closing term at `False`: the soundness board's question, asked of a program or a text of Curios/Core by the put the board asks it through.
     False,
     /// Every query, asked by an editor over the language server protocol of the documents it hands over: no subject, which the option refuses beside it where the line is parsed.
@@ -547,18 +547,23 @@ fn declaration_named(written: &str) -> Result<Global, String> {
         .strip_prefix('/')
         .map(|path| path.split('/').collect::<Vec<_>>())
         .filter(|segments| segments.iter().all(|segment| !segment.is_empty()))
-        .map(|segments| Global::Authored(Qualifier::from(segments)))
+        .and_then(|segments| Authored::read(Qualifier::from(segments)))
+        .map(Global::Authored)
         .ok_or_else(|| {
             "name a declaration by its absolute path, as in `/std/Bool/not`\nname a witness as `--witnesses` lists it".to_string()
         })
 }
 
 /// What `--name` names: the subject's root module, written `/`, or what [`declaration_named`] reads.
-fn asked_named(written: &str) -> Result<Global, String> {
-    match written {
-        "/" => Ok(Global::Authored(Qualifier::empty())),
-        written => declaration_named(written),
+fn asked_named(written: &str) -> Result<Queried, String> {
+    if written == "/" {
+        return Ok(Queried::Path(Qualifier::empty()));
     }
+
+    Ok(match declaration_named(written)? {
+        Global::Authored(name) => Queried::Path(name.opens()),
+        Global::Witness(witness) => Queried::Witness(witness),
+    })
 }
 
 impl Args for Query {
@@ -683,7 +688,7 @@ impl FromArgMatches for Query {
             Query::At(place.clone())
         } else if matches.get_flag("classes") {
             Query::Classes
-        } else if let Some(path) = matches.get_one::<Global>("name") {
+        } else if let Some(path) = matches.get_one::<Queried>("name") {
             let view = if matches.get_flag("witnesses") {
                 Some(View::Witnesses)
             } else if matches.get_flag("footprint") {

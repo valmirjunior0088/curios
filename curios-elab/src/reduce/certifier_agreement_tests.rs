@@ -8,7 +8,7 @@ use {
     super::test_support::*,
     crate::{test_support::hold, *},
     curios_cert::Certifier,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Nat, RecMember, Recursion, Reducer,
         Subterm, Term, UniverseContext, Universes,
@@ -715,7 +715,7 @@ fn a_guard_answers_its_definition_one_unfolding_down() {
     let mut context = context();
     let mut certifier = certifier();
     let n = context.fresh(Some("n"));
-    let small = Global::Authored(Qualifier::from(["small"]));
+    let small = Global::Authored(Authored::from(["small"]));
     let x = context.fresh(Some("x"));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
     let bool_type = Term::intrinsic(Intrinsic::BoolType);
@@ -782,7 +782,7 @@ fn a_call_whose_unfolding_is_stuck_is_its_weak_head_form_in_both_checkers() {
     let n = context.fresh(Some("n"));
     let x = context.fresh(Some("x"));
     let p = context.fresh(Some("p"));
-    let pred = Global::Authored(Qualifier::from(["pred"]));
+    let pred = Global::Authored(Authored::from(["pred"]));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
 
     let pred_type = Term::func_type([(x, nat_type.clone())], nat_type.clone());
@@ -827,7 +827,7 @@ fn a_match_on_data_over_a_name_with_no_value_stands_in_both_checkers() {
     let mut certifier = certifier();
     let n = context.fresh(Some("n"));
     let x = context.fresh(Some("x"));
-    let looping = Global::Authored(Qualifier::from(["loop"]));
+    let looping = Global::Authored(Authored::from(["loop"]));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
     let family = Term::induct_type(nominal("F"), Vec::<Term>::new(), [nat(1)]);
 

@@ -132,9 +132,9 @@ fn answers(marked: &str, baseline: Option<&PreparedText>) -> PreparedText {
     let texts = unit.texts(Some(&entry), |_| true);
     let mut declared = BTreeMap::new();
     for mention in texts.iter().flat_map(|text| text.declares()) {
-        if let Some(path) = mention.name.qualifier() {
-            let earlier = declared.insert(path.last().to_string(), mention.name);
-            assert_eq!(earlier, None, "`{}` names one declaration", path.last());
+        if let Some(name) = mention.name.authored() {
+            let earlier = declared.insert(name.label().to_string(), mention.name);
+            assert_eq!(earlier, None, "`{}` names one declaration", name.label());
         }
     }
     let mentions = texts
@@ -278,7 +278,7 @@ fn every_written_binder_is_placed_where_it_is_written() {
         None,
     )
     .unwrap();
-    let twice = curios_core::Global::Authored(curios_common::Qualifier::from(["twice"]));
+    let twice = curios_core::Global::Authored(curios_common::Authored::from(["twice"]));
 
     let placed = unit
         .minted()
@@ -310,7 +310,7 @@ fn every_binder_a_telescope_writes_is_placed_and_never_linted() {
     let minted = |name: &str| {
         unit.minted()
             .of(&curios_core::Global::Authored(
-                curios_common::Qualifier::from([name]),
+                curios_common::Authored::from([name]),
             ))
             .clone()
     };

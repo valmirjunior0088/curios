@@ -4,24 +4,24 @@
 
 use {
     super::{
-        AliasEdge, Aliases, AudienceScope, Audiences, Declared, Entry, PreparedText,
-        PublicInterface, Scoped, globals,
+        AliasEdge, Aliases, AudienceScope, Audiences, Declared, PreparedText, PublicInterface,
+        Scoped, globals,
     },
     crate::Error,
-    curios_common::{Plicity, Qualifier, Span},
+    curios_common::{Authored, Plicity, Qualifier, Span},
     curios_core::Bound,
     curios_surface::Lowered,
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet, HashSet},
 };
 
-/// Follow a chain of bare, transparent type aliases from an entry's target to the underlying nominal registry entry.
+/// Follow a chain of bare, transparent type aliases from what a module exports to the underlying nominal registry entry.
 fn exposed_nominal<'a>(
-    entry: &Entry,
+    exported: &Authored,
     aliases: &'a Aliases,
     scope: NominalScope<'_>,
 ) -> Option<(curios_core::Global, Vec<&'a AliasEdge>)> {
-    let mut current = curios_core::Global::Authored(entry.target);
+    let mut current = curios_core::Global::Authored(*exported);
     let mut seen = HashSet::new();
     let mut traversed = Vec::new();
 
@@ -128,20 +128,19 @@ impl<'a> NominalScope<'a> {
 fn referent_audience(
     audiences: AudienceScope<'_>,
     aliases: &Aliases,
-    item: &Qualifier,
+    item: &Authored,
     referent: &curios_core::Global,
-) -> (Vec<Qualifier>, Vec<Qualifier>) {
-    let Some(qualifier) = referent.qualifier() else {
+) -> (Vec<Qualifier>, Vec<Authored>) {
+    let Some(name) = referent.authored() else {
         return (Vec::new(), Vec::new());
     };
-    let (mut audience, relays) = audiences.seen(qualifier, item);
+    let (mut audience, relays) = audiences.seen(name, item);
 
-    // A hop is matched by identity, and its qualifier is read off the name rather than split back out of a rendering.
     for alias in aliases.reaching(referent) {
-        let Some(qualifier) = alias.qualifier() else {
+        let Some(name) = alias.authored() else {
             continue;
         };
-        audience.extend(audiences.binding(qualifier));
+        audience.extend(audiences.binding(name));
     }
 
     (audience, relays)
@@ -151,7 +150,7 @@ fn referent_audience(
 pub struct Unseen {
     referent: curios_core::Global,
     reach: Vec<Qualifier>,
-    relays: Vec<Qualifier>,
+    relays: Vec<Authored>,
 }
 
 impl Unseen {
@@ -167,23 +166,22 @@ impl Unseen {
     /// **The widest subtree, not the innermost private module.** A name declared in one private module and exported out of it into another reaches the second one's audience: writing `pub` on the first changes nothing, and it is the second that a reader is told of.
     pub fn behind(&self, child: &dyn Fn(&Qualifier, &str) -> Option<bool>) -> Option<Qualifier> {
         self.referent
-            .qualifier()
+            .authored()
             .into_iter()
             .chain(&self.relays)
-            .find_map(|path| self.behind_path(path, child))
+            .find_map(|name| self.behind_name(name, child))
     }
 
-    fn behind_path(
+    fn behind_name(
         &self,
-        path: &Qualifier,
+        name: &Authored,
         child: &dyn Fn(&Qualifier, &str) -> Option<bool>,
     ) -> Option<Qualifier> {
-        let widest = self
+        let (widest, below) = self
             .reach
             .iter()
-            .filter(|root| path.is_within(root) && path != *root)
-            .min_by_key(|root| root.segments().len())?;
-        let below = &path.segments()[widest.segments().len()..];
+            .filter_map(|root| Some((root, name.below(root)?)))
+            .min_by_key(|(root, _)| root.segments().len())?;
         let [label, _, ..] = below else {
             return None;
         };
@@ -197,7 +195,7 @@ fn audit_dependencies(
     audiences: AudienceScope<'_>,
     aliases: &Aliases,
     exposure: &[Qualifier],
-    item: &Qualifier,
+    item: &Authored,
     dependencies: impl IntoIterator<Item = curios_core::Global>,
 ) -> Result<(), Unseen> {
     for referent in dependencies {
@@ -218,7 +216,7 @@ fn audit_dependencies(
 pub struct Placing<'p> {
     pub placed: &'p dyn Fn(&curios_core::Extent) -> Option<Span>,
     pub named: &'p dyn Fn(&curios_core::Global) -> Option<Span>,
-    pub refused: &'p dyn Fn(&Qualifier, &Unseen) -> Error,
+    pub refused: &'p dyn Fn(&Authored, &Unseen) -> Error,
 }
 
 /// Audit every declared signature and every exposed representation against the audience of the item carrying it. This runs after lowering because registry telescopes contain the complete signatures and transparent aliases have become canonical free-variable references. Whether a representation is open is read off the declaration an entry leads to, so no `pub use` can upgrade an opaque declaration.
@@ -235,7 +233,7 @@ pub fn audit_public_exposures(
     aliases: &Aliases,
     scope: NominalScope<'_>,
     placing: Placing<'_>,
-    reexports: Option<&BTreeSet<(Qualifier, String)>>,
+    reexports: Option<&BTreeSet<Authored>>,
 ) -> Result<(), Error> {
     profile!("audit_public_exposures");
     let Placing {
@@ -250,7 +248,7 @@ pub fn audit_public_exposures(
 
     for (name, declared) in definitions {
         // A witness has no authored path: "who can see this by its name" is not a question an anonymous declaration has. Its reach is the coherence check's.
-        let Some(path) = name.qualifier() else {
+        let Some(path) = name.authored() else {
             continue;
         };
         if declared.signature.is_empty() {
@@ -278,31 +276,33 @@ pub fn audit_public_exposures(
     let mut modules = match reexports {
         Some(reexports) => reexports
             .iter()
-            .map(|(module, _)| module)
+            .map(Authored::scope)
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .filter_map(|module| Some((module, public.own().get(module)?)))
+            .filter_map(|module| Some((module, public.own().get(&module)?)))
             .collect::<Vec<_>>(),
-        None => public.own().iter().collect::<Vec<_>>(),
+        None => public
+            .own()
+            .iter()
+            .map(|(module, interface)| (*module, interface))
+            .collect::<Vec<_>>(),
     };
-    modules.sort_by(|left, right| left.0.cmp(right.0));
+    modules.sort_by_key(|(module, _)| *module);
     for (module, interface) in modules {
-        let mut bindings = interface.bindings.iter().collect::<Vec<_>>();
-        bindings.sort_by(|left, right| left.0.cmp(right.0));
-        for (label, entry) in bindings {
-            if reexports.is_some_and(|reexports| !reexports.contains(&(*module, label.clone()))) {
+        for (label, target) in &interface.bindings {
+            let item = module.declaring(label);
+            if reexports.is_some_and(|reexports| !reexports.contains(&item)) {
                 continue;
             }
-            let Some((nominal, traversed)) = exposed_nominal(entry, aliases, scope) else {
+            let Some((nominal, traversed)) = exposed_nominal(target, aliases, scope) else {
                 continue;
             };
-            let item = module.with(label);
-            let exposure = audiences.module(module);
+            let exposure = audiences.module(&module);
             let exposed = |unseen: Unseen| {
                 at(
                     refused(&item, &unseen),
                     named(&curios_core::Global::Authored(item))
-                        .or_else(|| named(&curios_core::Global::Authored(entry.target))),
+                        .or_else(|| named(&curios_core::Global::Authored(*target))),
                 )
             };
 

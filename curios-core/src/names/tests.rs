@@ -1,7 +1,11 @@
-use {super::*, curios_common::Qualifier, std::collections::HashSet};
+use {
+    super::*,
+    curios_common::{Authored, Qualifier},
+    std::collections::HashSet,
+};
 
 fn authored(segments: [&str; 2]) -> Global {
-    Global::Authored(Qualifier::from(segments))
+    Global::Authored(Authored::read(Qualifier::from(segments)).expect("a declaration's path"))
 }
 
 // The case the flat `Global { qualifier, disambiguator: Option<u32> }` shape could not keep apart without reading the optional field: a witness declared *in* `/std/Nat` and the definition *named* `/std/Nat`. Under that shape both carry the same qualifier and are told apart only by whether the other field is populated — one field with two readings. The sum makes them different values outright.
@@ -56,8 +60,8 @@ fn a_declaration_never_equals_a_local() {
 // Identity is the qualifier's segments, not its rendered spelling: `/Foo/bar` and a single segment that happens to contain a slash are different names. Nothing may collapse them by comparing joined text.
 #[test]
 fn segment_structure_decides_identity_not_rendered_text() {
-    let two_segments = Global::Authored(Qualifier::from(["Foo", "bar"]));
-    let one_segment = Global::Authored(Qualifier::from(["Foo/bar"]));
+    let two_segments = Global::Authored(Authored::from(["Foo", "bar"]));
+    let one_segment = Global::Authored(Authored::from(["Foo/bar"]));
 
     assert_ne!(two_segments, one_segment);
     assert_eq!(

@@ -117,15 +117,13 @@ impl Scrutinee {
     /// Whether the scrutinee is a `/std/Char`, which a dispatch on its literals reads as its code point ([`Scrutinee::of_char`]).
     pub fn is_char(&self, context: &Context) -> bool {
         self.is_structure(&Global::Authored(
-            context.syntax().character.character.qualifier(),
+            context.syntax().character.character.authored(),
         ))
     }
 
     /// Whether the scrutinee is a `/std/Str`, which a string pattern takes apart by its bytes ([`Scrutinee::of_text`]).
     pub fn is_text(&self, context: &Context) -> bool {
-        self.is_structure(&Global::Authored(
-            context.syntax().string.string.qualifier(),
-        ))
+        self.is_structure(&Global::Authored(context.syntax().string.string.authored()))
     }
 
     /// Whether the scrutinee is the structure `name`, which takes no parameter.
@@ -136,7 +134,7 @@ impl Scrutinee {
     /// The character as its code point, the field its literal is built with: a dispatch on a `Char`'s literals is a natural's, as a byte's is, so Core and the certifier hold nothing new for it.
     pub fn of_char(self, context: &Context) -> Self {
         let code = Term::intrinsic(Intrinsic::NatType);
-        let character = Global::Authored(context.syntax().character.character.qualifier());
+        let character = Global::Authored(context.syntax().character.character.authored());
         Self {
             term: Term::proj_struct(self.term, character, 0),
             stands: Term::proj_struct(self.stands, character, 0),
@@ -150,7 +148,7 @@ impl Scrutinee {
 
     /// The string as its bytes, the field its literal is built with: a string pattern is the closed run of its bytes, so Core and the certifier hold nothing new for it. A scrutinee of a type nothing has decided yet is held to `Str`, which the pattern names.
     pub fn of_text(self, context: &mut Context) -> Result<Self, Error> {
-        let string = Global::Authored(context.syntax().string.string.qualifier());
+        let string = Global::Authored(context.syntax().string.string.authored());
         if stuck_on_metavar(context, &self.type_) {
             let text = context.named_structure(context.syntax().string.string)?;
             expect(context, &embed(&self.term), &self.type_, &text)?;
@@ -2337,7 +2335,7 @@ impl NominalSplit {
 
     /// Whether the match is on an equation whose two sides are one where it stands, so that its case, `refl()`, states nothing: the `unused-case` lint's question, asked on [`LINT_ALLOWANCE`] with nothing committed. Two sides a term still open stands between, and two the allowance does not reach the end of, are not told to be one.
     pub fn equates_a_term_with_itself(&self, context: &mut Context) -> bool {
-        let equality = Global::Authored(context.syntax().equality.family.qualifier());
+        let equality = Global::Authored(context.syntax().equality.family.authored());
         let [left, right] = self.actual_indices.as_slice() else {
             return false;
         };
@@ -2380,7 +2378,7 @@ impl NominalSplit {
     ) -> Result<Self, Error> {
         let sym = context.syntax().equality.sym;
         let turned = Lowered::apply(
-            Lowered::written(Global::Authored(sym.qualifier())),
+            Lowered::written(Global::Authored(sym.authored())),
             [embed(&self.head)],
         );
         let scrutinee = Scrutinee::read(context, &turned)?;
@@ -2399,7 +2397,7 @@ impl NominalSplit {
         vacuous: bool,
     ) -> Result<Self, Error> {
         let equality = context.syntax().equality;
-        if self.name != Global::Authored(equality.family.qualifier())
+        if self.name != Global::Authored(equality.family.authored())
             || !in_scope(context, &[equality.sym])
         {
             return Ok(self);
@@ -2443,7 +2441,7 @@ impl NominalSplit {
     ) -> Result<Self, Error> {
         let equality = context.syntax().equality;
         if self.convoy.is_some()
-            || self.name != Global::Authored(equality.family.qualifier())
+            || self.name != Global::Authored(equality.family.authored())
             || !in_scope(context, &[equality.sym])
         {
             return Ok(self);
@@ -2711,7 +2709,7 @@ impl NominalSplit {
 
     /// The constructor `tag` names, declared beside the family it constructs: what a pattern written with the tag names.
     pub fn constructor(&self, tag: &Atom) -> Option<Global> {
-        Some(Global::Authored(self.name.qualifier()?.with(tag.as_str())))
+        self.name.member(tag.as_str())
     }
 
     /// The payload of `tag`'s case, at the scrutinee's parameters and universes: that one constructor of the family instantiated.

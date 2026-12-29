@@ -327,7 +327,7 @@ fn numbered(
     term: &Lowered,
 ) -> Result<Option<Lowered>, Error> {
     let number = context.syntax().number.number;
-    let concept = Global::Authored(number.concept.qualifier());
+    let concept = Global::Authored(number.concept.authored());
     if context.concept(&concept).is_none() {
         context.withheld_name(concept)?;
         return Ok(None);
@@ -383,7 +383,7 @@ pub fn literal_may_be(context: &mut Context, term: &Lowered, type_: &Term) -> Re
         }
         LoweredNumLit::Number(Numeral::Integer(_)) => Ok(false),
         LoweredNumLit::Character(_) => {
-            let character = Global::Authored(context.syntax().character.character.qualifier());
+            let character = Global::Authored(context.syntax().character.character.authored());
 
             Ok(matches!(
                 &**type_,
@@ -487,11 +487,11 @@ fn character_value(context: &Context, character: char) -> Lowered {
     let syntax = context.syntax();
     let code = embed(&Term::intrinsic(Intrinsic::Nat(Nat::new(character as u32))));
     let valid = Lowered::apply(
-        Lowered::written(Global::Authored(syntax.proof.true_qed.qualifier())),
+        Lowered::written(Global::Authored(syntax.proof.true_qed.authored())),
         Vec::<Lowered>::new(),
     );
     Lowered::struct_(
-        Global::Authored(syntax.character.character.qualifier()),
+        Global::Authored(syntax.character.character.authored()),
         Vec::<Lowered>::new(),
         [code, valid],
     )
@@ -734,7 +734,7 @@ pub fn elaborate_bang(
         None => app,
     };
     let bound = CalleeId::Method {
-        concept: Global::Authored(bind.concept.qualifier()),
+        concept: Global::Authored(bind.concept.authored()),
         field: bind.field.to_string(),
     };
     elaborate(context, &app, mode).map_err(|error| said_of_the_bang(error, &bound))
@@ -812,7 +812,7 @@ fn sequencing_witness(
     refused: impl FnOnce(&mut Context) -> Error,
 ) -> Result<Option<Term>, Error> {
     let bind = context.syntax().monad.bind;
-    let concept_name = Global::Authored(bind.concept.qualifier());
+    let concept_name = Global::Authored(bind.concept.authored());
     // A concept's scheme is its record's.
     if context.concept(&concept_name).is_none() {
         return Ok(None);
@@ -875,7 +875,7 @@ pub fn is_action(context: &mut Context, type_: &Term) -> Result<bool, Error> {
     let Some(former) = HeadKey::of_whnf(type_) else {
         return applies_a_monad(context, type_);
     };
-    let monad = Global::Authored(context.syntax().monad.bind.concept.qualifier());
+    let monad = Global::Authored(context.syntax().monad.bind.concept.authored());
 
     has_witness_at(context, &monad, &[MonadHead::Former(former)])
 }
@@ -886,7 +886,7 @@ pub fn bang_runs(context: &mut Context, type_: &Term, region: &Term) -> Result<b
     let Some(here) = MonadHead::of(context, &region)? else {
         return Ok(false);
     };
-    let monad = Global::Authored(context.syntax().monad.bind.concept.qualifier());
+    let monad = Global::Authored(context.syntax().monad.bind.concept.authored());
     if !has_witness_at(context, &monad, slice::from_ref(&here))? {
         return Ok(false);
     }
@@ -897,7 +897,7 @@ pub fn bang_runs(context: &mut Context, type_: &Term, region: &Term) -> Result<b
     if own == here {
         return Ok(true);
     }
-    let lift = Global::Authored(context.syntax().lift.lift.concept.qualifier());
+    let lift = Global::Authored(context.syntax().lift.lift.concept.authored());
 
     has_witness_at(context, &lift, &[own, here])
 }
@@ -1063,7 +1063,7 @@ pub fn elaborate_infix(
         form,
     } = context.syntax().operator_method(infix.op);
     let field_name = target.field;
-    let concept_name = Global::Authored(target.concept.qualifier());
+    let concept_name = Global::Authored(target.concept.authored());
     let method = infix_method(
         context,
         infix.op,
@@ -1161,7 +1161,7 @@ pub fn elaborate_infix(
     let rebuilt = match form {
         MethodForm::Direct | MethodForm::Swapped => applied,
         MethodForm::Negated => {
-            let not = Global::Authored(context.syntax().operator.not.qualifier());
+            let not = Global::Authored(context.syntax().operator.not.authored());
             let Some((negation, _)) = reference(context, not, term.extent())? else {
                 return Err(context.unbound_name(not));
             };

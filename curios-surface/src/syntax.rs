@@ -6,7 +6,7 @@
 //!
 //! What a slot may name is the language, by its kind: a syntax form's concept and its method; a concept that holds the forms' laws and a field of it, which the elaborator cites through the witness at the carrier, so no law of `Nat`'s or `Int`'s operators is a slot; a constant of the logic; and a declaration a literal, a test, a report or a derived witness is built of. No slot's type forbids a path, the logic's constants and the types a literal denotes being paths themselves: `curios-prelude`'s build holds each field slot to a field of its concept, as it holds every other slot to a declaration. The theorems named by path are the cases of `Int`'s `abs` ([`IntegerSyntax`]) and the lemmas a derived witness's body applies.
 
-use curios_common::{InfixOp, Qualifier};
+use curios_common::{Authored, InfixOp, Qualifier};
 
 /// One compiler-known name, stated as its module segments.
 ///
@@ -22,13 +22,14 @@ impl SyntaxName {
     }
 
     /// The resolved identity this name denotes — what a lowered or synthesized `Var` carries.
-    pub fn qualifier(self) -> Qualifier {
-        Qualifier::from(self.segments.iter().copied())
+    pub fn authored(self) -> Authored {
+        Authored::read(Qualifier::from(self.segments.iter().copied()))
+            .expect("a compiler-known name has a label")
     }
 
     /// The flattened spelling, for diagnostics. Rendering, not parsing: it goes out and never back in.
     pub fn symbol(self) -> String {
-        self.qualifier().join()
+        self.authored().join()
     }
 
     /// The final segment — the declaration's own name.
@@ -179,11 +180,11 @@ impl SyntaxRegistry {
     }
 
     /// The operator that reads `concept`'s `field` as it stands, for folding an elaborated projection back to operator syntax in a report: [`SyntaxRegistry::operator_method`]'s reverse at [`MethodForm::Direct`], since a form that negates is folded from the negation around the projection.
-    pub fn operator_for(self, concept: &Qualifier, field: &str) -> Option<InfixOp> {
+    pub fn operator_for(self, concept: &Authored, field: &str) -> Option<InfixOp> {
         InfixOp::ALL.into_iter().find(|op| {
             let OperatorMethod { method, form } = self.operator_method(*op);
             form == MethodForm::Direct
-                && method.concept.qualifier() == *concept
+                && method.concept.authored() == *concept
                 && method.field == field
         })
     }
@@ -891,15 +892,15 @@ impl Derivation<'_> {
 
     /// Every name a body written by this derivation references, as the identity a lowered `Var` carries — the references `curios-lower`'s unused-declaration lint cannot read off the `Derive` transient, since the body naming them does not exist yet.
     ///
-    /// A [`Qualifier`] rather than a [`SyntaxName`], as the bodies' references are read.
+    /// An [`Authored`] rather than a [`SyntaxName`], as the bodies' references are read.
     ///
     /// `registry` is the registry this row is of, for the groups a body shares with other features and the body writer reads there too: [`SyntaxRegistry::string`], for the string literals only `Spell` emits; [`SyntaxRegistry::equality`], for the equations `Eql/Lawful`'s laws and `Ord`'s conclude; [`SyntaxRegistry::conjunction`], for the conjunction `Eql/Lawful`'s laws take apart and join; and [`SyntaxRegistry::proof`], for the inhabitant of `True` a string literal's certificate is and an `Eql` or `Ord` law closes on where a constructor holds nothing.
-    pub fn vocabulary(self, registry: &SyntaxRegistry) -> Vec<Qualifier> {
+    pub fn vocabulary(self, registry: &SyntaxRegistry) -> Vec<Authored> {
         let (string, equality, conjunction) =
             (registry.string, registry.equality, registry.conjunction);
         let qed = registry.proof.true_qed;
         // A method named by its path reads its concept: a method is its concept's field, and no declaration.
-        let concept = self.concept_field().concept.qualifier();
+        let concept = self.concept_field().concept.authored();
 
         match self {
             Derivation::Spell(&SpellDerivation {
@@ -913,19 +914,19 @@ impl Derivation<'_> {
                     [call, record, hidden, qed]
                         .into_iter()
                         .chain(string.targets())
-                        .map(SyntaxName::qualifier),
+                        .map(SyntaxName::authored),
                 )
                 .collect(),
             // The body joins its comparisons by `&&`, which is dispatched and names no global.
             Derivation::Eql(_) => vec![concept],
             // A law's body writes the comparison its `Eql` is held to, so it reads that concept as well.
-            Derivation::EqlLawful(row) => [concept, row.eql.concept.qualifier()]
+            Derivation::EqlLawful(row) => [concept, row.eql.concept.authored()]
                 .into_iter()
                 .chain(
                     conjunction
                         .targets()
                         .chain([equality.family, equality.refl, qed])
-                        .map(SyntaxName::qualifier),
+                        .map(SyntaxName::authored),
                 )
                 .collect(),
             // The body reads the order of its own key, so it reads that concept as well.
@@ -935,9 +936,9 @@ impl Derivation<'_> {
                 is_le,
             }) => vec![
                 concept,
-                registry.derivations.ord.ord.concept.qualifier(),
-                is_lt.qualifier(),
-                is_le.qualifier(),
+                registry.derivations.ord.ord.concept.authored(),
+                is_lt.authored(),
+                is_le.authored(),
             ],
             Derivation::Ord(&OrdDerivation {
                 ord: _,
@@ -952,7 +953,7 @@ impl Derivation<'_> {
                 .chain(
                     [by_tag, ordering, lt, eq, gt]
                         .into_iter()
-                        .map(SyntaxName::qualifier),
+                        .map(SyntaxName::authored),
                 )
                 .collect(),
             // The laws are proved of the order a derivation writes, and the key's `ord`, `lt` and `le` are held to it first, so the body reads `Ord` and `Cmp` as well.
@@ -966,7 +967,7 @@ impl Derivation<'_> {
                 laws,
             }) => {
                 let cmp = registry.derivations.cmp;
-                [concept, ord.concept.qualifier(), cmp.lt.concept.qualifier()]
+                [concept, ord.concept.authored(), cmp.lt.concept.authored()]
                     .into_iter()
                     .chain(
                         [
@@ -983,7 +984,7 @@ impl Derivation<'_> {
                         ]
                         .into_iter()
                         .chain(laws.lemmas())
-                        .map(SyntaxName::qualifier),
+                        .map(SyntaxName::authored),
                     )
                     .collect()
             }
@@ -991,7 +992,7 @@ impl Derivation<'_> {
                 hash: _,
                 position,
                 delimited,
-            }) => vec![concept, position.qualifier(), delimited.qualifier()],
+            }) => vec![concept, position.authored(), delimited.authored()],
             Derivation::Key(&KeyDerivation {
                 mono: _,
                 then,
@@ -1000,8 +1001,8 @@ impl Derivation<'_> {
                 let DerivationSyntax { ord, hash, .. } = registry.derivations;
                 [
                     concept,
-                    ord.ord.concept.qualifier(),
-                    hash.hash.concept.qualifier(),
+                    ord.ord.concept.authored(),
+                    hash.hash.concept.authored(),
                 ]
                 .into_iter()
                 .chain(
@@ -1017,7 +1018,7 @@ impl Derivation<'_> {
                         equality.refl,
                     ]
                     .into_iter()
-                    .map(SyntaxName::qualifier),
+                    .map(SyntaxName::authored),
                 )
                 .collect()
             }

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill},
+    curios_common::{Authored, fill},
     curios_core::{Global, Reducer, Term, UniverseContext},
 };
 
@@ -63,7 +63,7 @@ fn a_remembered_reduct_is_served_only_to_the_spelling_it_carries_to() {
 #[test]
 fn a_redefinition_is_refused() {
     let mut certifier = certifier();
-    let name = Global::Authored(Qualifier::from(["n"]));
+    let name = Global::Authored(Authored::from(["n"]));
 
     declared(&mut certifier, "def /n: #NatType = 1;");
     assert_eq!(

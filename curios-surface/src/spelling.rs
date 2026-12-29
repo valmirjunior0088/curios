@@ -12,7 +12,7 @@ use {
         universe_context_written, value, word_value,
     },
     curios_abi::StdioCodes,
-    curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, recurse},
+    curios_common::{Authored, InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, recurse},
     curios_core::{
         Arity, Atom, Bound, Build, Cursor, Declarations, Definition, DefinitionKind, Entry,
         Foreign, Free, Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level,
@@ -205,7 +205,7 @@ impl Spelling {
     pub fn new(syntax: &SyntaxRegistry) -> Self {
         Self::rooted(
             syntax.roots.sys,
-            Global::Authored(syntax.operator.not.qualifier()),
+            Global::Authored(syntax.operator.not.authored()),
         )
     }
 
@@ -317,8 +317,8 @@ impl Spelling {
     /// Spell a text and a character as the literal each stands for (axis (f)), by the declarations `syntax` names, since this crate may not spell them.
     pub fn with_certified_literals(mut self, syntax: &SyntaxRegistry) -> Self {
         self.certified = Some(Certified {
-            text: Global::Authored(syntax.string.string.qualifier()),
-            character: Global::Authored(syntax.character.character.qualifier()),
+            text: Global::Authored(syntax.string.string.authored()),
+            character: Global::Authored(syntax.character.character.authored()),
         });
         self
     }
@@ -901,7 +901,7 @@ impl Shorten {
             return None;
         }
         // Two single-segment names cannot collide — one label, one declaration — so this needs no ambiguity test of its own.
-        if own && let Some([label]) = name.qualifier().map(Qualifier::segments) {
+        if own && let Some([label]) = name.authored().map(Authored::segments) {
             return Some(label.clone());
         }
 
@@ -916,7 +916,7 @@ impl Shorten {
             !suffix.contains('/')
                 && self
                     .own
-                    .contains(&Global::Authored(Qualifier::from([suffix])))
+                    .contains(&Global::Authored(Authored::from([suffix])))
         };
         let rendered = name.faithful().to_string();
 
@@ -1277,19 +1277,16 @@ pub fn intrinsic_path(sys: &str, path: &str) -> Qualifier {
     Qualifier::from(iter::once(sys).chain(path.split('/')))
 }
 
-/// The segments below `/sys` of the declaration an intrinsic's `path` names: a carrier's type `X` at `X/X`, below the carrier `/sys` hoists to its root, and an operation at its own path.
-fn declared_below(path: &str) -> Vec<&str> {
-    let mut segments = path.split('/').collect::<Vec<_>>();
-    if let [carrier] = segments[..] {
-        segments.push(carrier);
-    }
-
-    segments
+/// The scope below `/sys` and the label of the declaration an intrinsic's `path` names: a carrier's type `X` at `X/X`, below the carrier `/sys` hoists to its root, and an operation at its own path.
+fn declared_below(path: &str) -> (&str, &str) {
+    path.rsplit_once('/').unwrap_or((path, path))
 }
 
 /// The declaration under `/sys` an intrinsic's `path` names, `sys` being the word the registry's roots mount it at (`RootSyntax::sys`): a carrier's type `X` at `X/X`, an operation at its own path.
 pub fn intrinsic_global(sys: &str, path: &str) -> Global {
-    Global::Authored(Qualifier::from(iter::once(sys).chain(declared_below(path))))
+    let (scope, label) = declared_below(path);
+
+    Global::Authored(Qualifier::from(iter::once(sys).chain(scope.split('/'))).declaring(label))
 }
 
 /// The declaration under `/sys` that forms the carrier `head` keys on, `/sys/Nat/Nat` for `Nat`, `sys` being the word `/sys` is mounted at, read off the path its former is written at. None for a head no intrinsic former keys: a nominal one, or a tuple's shape.
@@ -1371,11 +1368,10 @@ pub fn intrinsic_former<T: Clone>(
                         IntrinsicForm::Call { path, .. } => path,
                         _ => unreachable!("a type former is written by its name"),
                     };
-                    let below = declared_below(&path)
-                        .into_iter()
-                        .map(str::to_string)
-                        .collect();
-                    (below, former)
+                    let (scope, label) = declared_below(&path);
+                    let below = scope.split('/').chain([label]);
+
+                    (below.map(str::to_string).collect(), former)
                 })
                 .collect()
         })
@@ -2320,7 +2316,7 @@ fn test_declared<T: Printable, D: Rendered>(
         return None;
     }
     let scope = spelling.form_scope.as_ref()?;
-    let tested = Global::Authored(scope.syntax.test.test_type.qualifier());
+    let tested = Global::Authored(scope.syntax.test.test_type.authored());
     let declaration = scope.entries.get(&tested)?.record()?;
     let Some(Subterm::Func(Func { telescope })) = definition.body.shape() else {
         return None;
@@ -2359,7 +2355,7 @@ fn decorated_fields<D: Rendered>(
 /// The label a declaration of `name` declares: its path's last segment, or a witness's identity.
 fn declared_label(name: &Global) -> crate::Label {
     crate::Label::from(match name {
-        Global::Authored(path) => path.last().to_string(),
+        Global::Authored(name) => name.label().to_string(),
         Global::Witness(id) => id.to_string(),
     })
 }

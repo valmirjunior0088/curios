@@ -8,7 +8,7 @@ use {
         described_core_text, described_entry, described_in_text, described_unit, errors, of_error,
         open, overlaid,
     },
-    curios_common::{MAX_LINE_WIDTH, Qualifier},
+    curios_common::{Authored, MAX_LINE_WIDTH},
     curios_core::{Build, Declarations, Global, Item},
     curios_cps::held,
     curios_emit::emitted_functions,
@@ -498,7 +498,7 @@ fn program_part(
         return Ok(None);
     };
     let loader = loader.built();
-    let declaration = *described.name.qualifier().ok_or(PartRefusal::Witness)?;
+    let declaration = *described.name.authored().ok_or(PartRefusal::Witness)?;
 
     let reached = Fold::new(judging, &units, through).part(
         &entrypoint,
@@ -540,7 +540,7 @@ fn core_text_part(
     let source = origin
         .read(overlay)
         .map_err(|refusal| PartRefusal::Diagnostics(vec![*refusal]))?;
-    let declaration = *described.name.qualifier().ok_or(PartRefusal::Witness)?;
+    let declaration = *described.name.authored().ok_or(PartRefusal::Witness)?;
 
     let reached = Fold::new(judging, &[], through)
         .core_text_part(
@@ -558,7 +558,7 @@ fn core_text_part(
 }
 
 /// The declaration at `declaration`'s part of what a part rung holds: what an ANF or a CPS module holds of its lineage, and of the emitted module the functions the CPS module it was emitted from names for it.
-fn part_of_view(view: PartView<'_>, declaration: &Qualifier) -> String {
+fn part_of_view(view: PartView<'_>, declaration: &Authored) -> String {
     match view {
         PartView::Anf(module) => module.part(*declaration).to_string(),
         PartView::Cps(module) => module.part(*declaration).to_string(),
@@ -569,7 +569,7 @@ fn part_of_view(view: PartView<'_>, declaration: &Qualifier) -> String {
 }
 
 /// The Wasm functions the emitter makes of what `module` holds of the declaration at `declaration`: each function of its lineages, each heap twin with what the frame bound lifted into it, and each function a continuation of it stands in.
-fn emitted_names(module: &curios_cps::Module, declaration: &Qualifier) -> HashSet<FuncName> {
+fn emitted_names(module: &curios_cps::Module, declaration: &Authored) -> HashSet<FuncName> {
     held(module)
         .into_iter()
         .filter(|(lineage, _)| lineage.declaration == *declaration)

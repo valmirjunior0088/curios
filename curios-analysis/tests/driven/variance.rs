@@ -6,7 +6,7 @@ use {
     super::test_support::*,
     curios_analysis::{Analyzed, held_levels, variance_vectors},
     curios_cert::Certifier,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Atom, Build, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Intrinsic,
         Level, LevelHead, StructDecl, Telescope, Term, UniverseContext, UniverseMetaId,
@@ -16,7 +16,7 @@ use {
 };
 
 fn named(path: &str) -> Global {
-    Global::Authored(Qualifier::from([path]))
+    Global::Authored(Authored::from([path]))
 }
 
 fn level(index: usize) -> Level {

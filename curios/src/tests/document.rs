@@ -1,7 +1,7 @@
 //! A package's documentation record, made from the unit its compilation builds: what `curios document` renders, checked over the standard library — the largest interface in the tree, read off the image it ships in — and over a fixture package whose every rule of the record is written out.
 
 use {
-    curios_common::{Class, Qualifier, Source, test_support::*},
+    curios_common::{Authored, Class, Qualifier, Source, test_support::*},
     curios_document::{Entry, Kind, Marked, Signature, Totality},
     curios_package::{Governing, order},
     curios_pipeline::Judging,
@@ -64,7 +64,7 @@ fn the_standard_library_documents_from_the_archive() {
             .flat_map(|unit| unit.core().items.iter())
             .flat_map(|item| item.definitions())
             .filter(|definition| definition.proof)
-            .filter_map(|definition| definition.name.qualifier().copied())
+            .filter_map(|definition| definition.name.authored().map(Authored::opens))
             .collect::<BTreeSet<_>>()
     });
     let silent = documentation

@@ -69,7 +69,7 @@ fn anchored(file: &CoreFile, spans: &[Span]) -> Anchors {
     for (item, span) in file.items.iter().zip(spans) {
         let (name, label) = head(item);
         // A witness is named by its identity, under no path a declaration's anchor could take.
-        let anchored = match name.qualifier() {
+        let anchored = match name.authored() {
             Some(path) => Anchored::Declaration(*path),
             None => Anchored::Unnamed(Qualifier::empty()),
         };

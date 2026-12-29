@@ -75,7 +75,7 @@ impl<'l, 's> Look<'l, 's> {
     /// What the bound `bound` comes to a stop at: beneath each side of the equation a decision's bound is, and at its own head where it is none.
     pub fn of_bound(&mut self, bound: &Term) -> Option<Stop> {
         let reduced = reduce_forced(self.context, bound.clone()).ok()?;
-        let equality = Global::Authored(self.context.syntax().equality.family.qualifier());
+        let equality = Global::Authored(self.context.syntax().equality.family.authored());
         match &*reduced {
             Subterm::InductType(family) if family.name == equality => {
                 family.indices.iter().find_map(|side| self.beneath(side))

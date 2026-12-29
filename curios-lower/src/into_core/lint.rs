@@ -5,7 +5,7 @@
 //! A private module none of whose declarations is reachable is reported once, at the `mod`, and its members are not: the fix is one deletion, and one line says so. One that holds a witness or a test, or hands another module's names on by a `pub use`, is read by what no reference to it says, so it is not told whole and its dead declarations are told each by itself.
 
 use {
-    curios_common::Qualifier,
+    curios_common::{Authored, Qualifier},
     curios_surface::{Lint, LintKind, SyntaxRegistry},
     std::collections::BTreeSet,
 };
@@ -16,7 +16,7 @@ pub fn unused_declaration(
     at: curios_core::Extent,
     opens: bool,
 ) -> Lint {
-    let name = name.qualifier().map_or("", Qualifier::last);
+    let name = name.authored().map_or("", Authored::label);
     let way_out = match opens {
         true => format!("delete it, make it `pub`, or name it `_{name}` to keep it unused"),
         false => format!("delete it, or name it `_{name}` to keep it unused"),
@@ -51,13 +51,13 @@ pub fn prover_roots(syntax: &SyntaxRegistry) -> BTreeSet<curios_core::Global> {
     syntax
         .entailment
         .targets(syntax.equality, syntax.conjunction, syntax.eql)
-        .map(|name| curios_core::Global::Authored(name.qualifier()))
+        .map(|name| curios_core::Global::Authored(name.authored()))
         .collect()
 }
 
 /// Whether a `_` prefix on its own name keeps the declaration at `name` unused on purpose, which makes it a root, so what it reads is used. A module's name keeps nothing.
-pub fn kept(name: &Qualifier) -> bool {
-    name.last().starts_with('_')
+pub fn kept(name: &Authored) -> bool {
+    name.label().starts_with('_')
 }
 
 /// Whether a definition is one the reader declared under its own name: a `def`, a `foreign`, or the type former of an `induct`, `struct` or `concept`. A constructor, a witness and a test are reached through their owner or are roots, and are never reported; a concept's method is its field, and no definition.

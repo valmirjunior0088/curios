@@ -2,7 +2,7 @@
 
 use {
     curios_cert::Certifier,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Atom, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Telescope, Term,
         UniverseContext,
@@ -17,7 +17,7 @@ pub fn certifier() -> Certifier<'static> {
 ///
 /// Two constructors is the point: it gives the family two closed inhabitants that are syntactically distinct, so whether they are *interchangeable* is decided by the family's sort and by nothing else.
 pub fn declare(certifier: &mut Certifier, path: &str, result_sort: GroundSort) -> Global {
-    let family = Global::Authored(Qualifier::from([path]));
+    let family = Global::Authored(Authored::from([path]));
 
     certifier
         .declare_induct(

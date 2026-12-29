@@ -22,7 +22,7 @@ use {
         ValueExpr, ValueId,
     },
     curios_abi::Namespace,
-    curios_common::{Qualifier, grown, recurse},
+    curios_common::{Authored, grown, recurse},
     std::{
         collections::{BTreeMap, BTreeSet},
         fmt,
@@ -113,12 +113,12 @@ impl Reach {
 /// What a module holds of one declaration's text, printed as the module prints, narrowed: see the module documentation.
 pub struct Part<'m> {
     module: &'m Module,
-    declaration: Qualifier,
+    declaration: Authored,
 }
 
 impl Module {
     /// What this module holds of the text of the declaration at `declaration`, by the lineage each function and continuation carries, as a printable part of it.
-    pub fn part(&self, declaration: Qualifier) -> Part<'_> {
+    pub fn part(&self, declaration: Authored) -> Part<'_> {
         Part {
             module: self,
             declaration,
@@ -159,7 +159,7 @@ struct Shown {
 }
 
 impl Shown {
-    fn of(module: &Module, declaration: &Qualifier) -> Self {
+    fn of(module: &Module, declaration: &Authored) -> Self {
         // What binds each binding: the function or continuation whose own body holds the group it is bound in.
         let mut binders = BTreeMap::new();
         for (id, function) in module.live_functions() {

@@ -4996,7 +4996,7 @@ fn named_by(context: &Context, metavar: &Metavar) -> u8 {
             if matches!(
                 &site.callee,
                 CalleeId::Method { concept, field }
-                    if *concept == Global::Authored(bind.concept.qualifier()) && *field == bind.field
+                    if *concept == Global::Authored(bind.concept.authored()) && *field == bind.field
             ) =>
         {
             1

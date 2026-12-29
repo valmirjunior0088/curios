@@ -14,7 +14,7 @@
 
 use {
     crate::test_support::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Authored, Plicity},
     curios_core::{Build, Definition, Entry, Free, Global, Item, Subterm, Term},
     curios_pipeline::{Judging, test_support::*},
     curios_surface::{Entrypoint, RootSource},
@@ -110,7 +110,7 @@ fn misplaced(header: &str, name: &str, rows: &[(String, String)], held: usize) -
 
 /// A top-level name of a row's program.
 fn named(name: String) -> Global {
-    Global::Authored(Qualifier::from([name]))
+    Global::Authored(Authored::from([name]))
 }
 
 /// Whether the elaborator holds each row when it alone is asked, in the rows' order: every row as an `Eq/refl()` proof, elaborated by [`typecheck_with_prelude`], which stops short of the certifier and reports every item it refuses rather than the first. A refusal that is no mismatch — a spent budget, a goal left undecided — is no answer, and fails the audit that asked.

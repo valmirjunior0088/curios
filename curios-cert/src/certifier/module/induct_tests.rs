@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{Global, GroundSort},
 };
 
@@ -134,7 +134,7 @@ fn a_uniform_parameter_has_one_rung_of_slack() {
         "induct /Vec(T: Type): pub Type\n| mk(x: T)\nend",
     );
     let declaration = certifier
-        .induct_decl(&Global::Authored(Qualifier::from(["Vec"])))
+        .induct_decl(&Global::Authored(Authored::from(["Vec"])))
         .expect("the family is declared")
         .clone();
 

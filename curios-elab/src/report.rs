@@ -407,8 +407,8 @@ fn of_one_type(reporting: &mut Reporting, this: &Term, that: &Term) -> bool {
 /// Asked as [`made`] is, on a lint's allowance: one that ran out says nothing.
 fn proved_otherwise(reporting: &mut Reporting, term: &Lowered, expected: &Term) -> Option<Given> {
     let syntax = reporting.syntax();
-    let refl = Global::Authored(syntax.equality.refl.qualifier());
-    let prove = Global::Authored(syntax.entailment.prove.qualifier());
+    let refl = Global::Authored(syntax.equality.refl.authored());
+    let prove = Global::Authored(syntax.entailment.prove.authored());
     let offered = is_call_of(term, &refl)
         && reporting.proof_may_apply(&prove)
         && reporting.reader_writes(&prove);
@@ -1056,7 +1056,7 @@ pub fn literal_carriers(context: &Context) -> [Global; 2] {
     let syntax = context.syntax();
 
     [syntax.string.string, syntax.character.character]
-        .map(|carrier| Global::Authored(carrier.qualifier()))
+        .map(|carrier| Global::Authored(carrier.authored()))
 }
 
 /// Whether the representation the declaration `name` gives, a structure's or a family's, is open where the reader stands ([`Context::closed_representation`]), so that they write a literal of it, read a field off one and take a constructor apart. A declaration the report's scope does not hold is one it cannot say they open.
@@ -1248,7 +1248,7 @@ fn same_former(posed: &Term, reduced: &Term) -> bool {
 
 /// Whether `call` is the call an `a != b` elaborates to, asked of it as a report writes it ([`written()`]), since the `==` it negates is a call of the carrier's witness until then.
 fn negates_by_operator(reporting: &mut Reporting, spelling: &Spelling, call: &Term) -> bool {
-    let not = Global::Authored(reporting.syntax().operator.not.qualifier());
+    let not = Global::Authored(reporting.syntax().operator.not.authored());
 
     matches!(&**applied_head(call), Subterm::Instance(instance) if instance.name == not)
         && written_operator(&written(reporting, call), spelling).is_some()
@@ -1280,7 +1280,7 @@ fn unfolded_name(
         Subterm::Instance(instance) => instance,
         _ => return None,
     };
-    let Global::Authored(path) = instance.name else {
+    let Global::Authored(name) = instance.name else {
         return None;
     };
     if reached.is_some_and(|reached| {
@@ -1291,7 +1291,7 @@ fn unfolded_name(
     let made = context.constructed(&instance.name).is_some()
         || context.induct_decl(&instance.name).is_some()
         || context.struct_decl(&instance.name).is_some();
-    (!made && path.head() != context.syntax().roots.sys)
+    (!made && name.opens().head() != context.syntax().roots.sys)
         .then(|| Term::instance(instance.name, Universes::default()))
 }
 
@@ -2043,7 +2043,7 @@ fn embedding_premise(
         return None;
     }
     let written = written_monad(context, &region, expected);
-    let lift = Global::Authored(context.syntax().lift.lift.concept.qualifier());
+    let lift = Global::Authored(context.syntax().lift.lift.concept.authored());
     let monads = [action, written.as_ref().unwrap_or(expected)];
     let edge = Lowered::apply(Lowered::written(lift), monads.map(embed));
 
@@ -2098,7 +2098,7 @@ fn is_sequencing(context: &Context, term: &Lowered) -> bool {
     matches!(
         &**head,
         Node::Transient(Transient::Method(Method { concept, field }))
-            if *concept == Global::Authored(bind.concept.qualifier()) && field == bind.field
+            if *concept == Global::Authored(bind.concept.authored()) && field == bind.field
     )
 }
 

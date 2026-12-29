@@ -171,7 +171,7 @@ impl<'s> Program<'s> {
     /// The mount of the unit that declares `name`, or `None` for a name declared in no mounted prefix — an anonymous witness above all, whose declaring module is carried separately.
     pub fn mount_of(&self, name: &Global) -> Option<&Mount> {
         match name {
-            Global::Authored(qualifier) => Mount::declaring(&self.mounts, qualifier),
+            Global::Authored(name) => self.mount_of_module(&name.scope()),
             Global::Witness(_) => None,
         }
     }

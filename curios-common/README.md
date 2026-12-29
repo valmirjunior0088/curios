@@ -1,6 +1,6 @@
 # curios-common
 
-Foundational utilities shared across every pipeline stage: source spans and reports, the `Entropy`/`Mint` fresh-name supply, the `name!` and `id!` newtype macros, the typed identity-addressed `Arena`, the persistent maps a state extended a step at a time is kept in, the resolved-module-path `Qualifier`, the language's words, the mount table, the SHA-256 content digest and the fingerprint that finishes into one, the question whether files still hold what was recorded of them, and the native-stack bracket every recursive walk over user data runs inside. The numeric vocabulary is `curios-num`'s, and the two combinator DSLs are `curios-parse` and `curios-print`; each module's contract belongs to the crate rustdoc.
+Foundational utilities shared across every pipeline stage: source spans and reports, the `Entropy`/`Mint` fresh-name supply, the `name!` and `id!` newtype macros, the typed identity-addressed `Arena`, the persistent maps a state extended a step at a time is kept in, the `Qualifier` a scope's path is and the `Authored` a declaration's name is, the language's words, the mount table, the SHA-256 content digest and the fingerprint that finishes into one, the question whether files still hold what was recorded of them, and the native-stack bracket every recursive walk over user data runs inside. The numeric vocabulary is `curios-num`'s, and the two combinator DSLs are `curios-parse` and `curios-print`; each module's contract belongs to the crate rustdoc.
 
 ## Design
 

@@ -15,7 +15,7 @@ use {
         CoreValue, Decorated, DecoratorField, Label, LevelPart, MatchPattern, Operand, Subterm,
         Term, parameter_index, parse_whitespace,
     },
-    curios_common::{Keyword, Qualifier, Source, Span, is_identifier_char},
+    curios_common::{Authored, Keyword, Qualifier, Source, Span, is_identifier_char},
     curios_core::{Global, HeadKey, LevelHead, UniverseMetaId, UniverseParam, WitnessId},
     curios_parse::{
         Parsed, Parser, ParserError, ParserState, Ran, commit, decline_at, fail, fail_at,
@@ -389,15 +389,14 @@ fn parse_digits<'a, N: FromStr + Clone + 'a>(state: ParserState<'a>) -> Parsed<'
 }
 
 /// `/a/b/c`, read raw.
-fn parse_absolute_path<'a>(state: ParserState<'a>) -> Parsed<'a, Qualifier> {
+fn parse_absolute_path<'a>(state: ParserState<'a>) -> Parsed<'a, Authored> {
     many0(|| take_exact("/").and_keep(parse_identifier_raw))
-        .flat_map(|segments: Vec<&str>| match segments.is_empty() {
-            true => fail("Expected an absolute path").boxed(),
-            false => pure(Qualifier::from(
-                segments.into_iter().map(str::to_string).collect::<Vec<_>>(),
-            ))
-            .boxed(),
-        })
+        .flat_map(
+            |segments: Vec<&str>| match Authored::read(Qualifier::from(segments)) {
+                Some(name) => pure(name).boxed(),
+                None => fail("Expected an absolute path").boxed(),
+            },
+        )
         .parse(state)
 }
 
@@ -405,7 +404,7 @@ fn parse_absolute_path<'a>(state: ParserState<'a>) -> Parsed<'a, Qualifier> {
 fn parse_head_key<'a>(state: ParserState<'a>) -> Parsed<'a, HeadKey> {
     parse_absolute_path
         .and_drop(parse_whitespace)
-        .map(|path| HeadKey::Nominal(Global::Authored(path)))
+        .map(|name| HeadKey::Nominal(Global::Authored(name)))
         .or(parse_identifier_raw
             .and_drop(parse_whitespace)
             .and_then(
@@ -452,18 +451,20 @@ fn parse_declaring_path<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label
     look_ahead(take_exact("/"))
         .map_err(ABSOLUTE)
         .or(placed(parse_identifier_raw).flat_map(|(word, _)| fail_at(&word, ABSOLUTE)))
-        .and_keep(commit(parse_name.flat_map(|name| match name.leaf_span() {
-            Some(span) if name.is_abs() => {
-                match undeclarable(name.last(), DECLARATION_HAS_A_NAME) {
-                    Some(refusal) => fail_at(span, refusal).boxed(),
-                    None => {
-                        let label = Label::spanned(name.last(), span.clone());
+        .and_keep(commit(parse_name.flat_map(|name| {
+            match (name.leaf_span(), name.absolute()) {
+                (Some(span), Some(declared)) => {
+                    match undeclarable(name.last(), DECLARATION_HAS_A_NAME) {
+                        Some(refusal) => fail_at(span, refusal).boxed(),
+                        None => {
+                            let label = Label::spanned(name.last(), span.clone());
 
-                        pure((Global::Authored(*name.qualifier()), label)).boxed()
+                            pure((Global::Authored(declared), label)).boxed()
+                        }
                     }
                 }
+                _ => fail(ABSOLUTE).boxed(),
             }
-            _ => fail(ABSOLUTE).boxed(),
         })))
         .parse(state)
 }

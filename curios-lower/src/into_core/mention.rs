@@ -476,9 +476,7 @@ fn written_name(node: &Lowered) -> Option<curios_core::Global> {
         | Node::Core(curios_core::Subterm::Instance(curios_core::Instance { name, .. })) => {
             Some(*name)
         }
-        Node::Transient(Transient::Method(Method { concept, field })) => Some(
-            curios_core::Global::Authored(concept.qualifier()?.with(field)),
-        ),
+        Node::Transient(Transient::Method(Method { concept, field })) => concept.member(field),
         _ => None,
     }
 }

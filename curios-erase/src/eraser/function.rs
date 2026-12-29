@@ -158,7 +158,7 @@ impl Eraser<'_> {
         expected: &curios_core::Term,
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
-        let equality = curios_core::Global::Authored(self.syntax.equality.family.qualifier());
+        let equality = curios_core::Global::Authored(self.syntax.equality.family.authored());
         let carries = func.kept_side(&equality, || context.fresh(None)).is_some();
 
         context.scoped(|context| {

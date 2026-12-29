@@ -4,7 +4,7 @@ use {
     crate::convert::test_support::*,
     crate::{test_support::recursion, *},
     curios_analysis::By,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::{
         Build, Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, GroundSort,
         InductDecl, Intrinsic, Level, Match, MetavarId, RecMember, StructDecl, StructType, Subterm,
@@ -429,7 +429,7 @@ fn two_calls_of_one_definition_convert_by_their_spines_whatever_spells_them() {
             )
             .unwrap();
         let family = Term::induct_type(nominal("F"), Vec::<Term>::new(), Vec::<Term>::new());
-        let h = Global::Authored(Qualifier::from(["h"]));
+        let h = Global::Authored(Authored::from(["h"]));
         let e = context.fresh(Some("e"));
         let (p, q) = (context.fresh(Some("p")), context.fresh(Some("q")));
         context.assume(&p, &family);
@@ -440,7 +440,7 @@ fn two_calls_of_one_definition_convert_by_their_spines_whatever_spells_them() {
             head: Term::free_var(&e),
             goal: nat_type(),
             cases: Cases::Induct {
-                family: Global::Authored(Qualifier::from(["Empty"])),
+                family: Global::Authored(Authored::from(["Empty"])),
                 cases: Vec::new(),
                 default: None,
                 stated: None,
@@ -561,7 +561,7 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
             head: proof.clone(),
             goal: nat_type(),
             cases: Cases::Induct {
-                family: Global::Authored(Qualifier::from(["Empty"])),
+                family: Global::Authored(Authored::from(["Empty"])),
                 cases: Vec::new(),
                 default: None,
                 stated: None,
@@ -702,7 +702,7 @@ fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
             head: Term::free_var(&c),
             goal,
             cases: Cases::Induct {
-                family: Global::Authored(Qualifier::from(["Empty"])),
+                family: Global::Authored(Authored::from(["Empty"])),
                 cases: Vec::new(),
                 default: None,
                 stated: None,

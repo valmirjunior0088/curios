@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::*,
-    curios_common::Qualifier,
+    curios_common::Authored,
     curios_core::Global,
     curios_pipeline::{Checker, CompileError, Refusal, certifier_said},
     curios_surface::SYNTAX,
@@ -157,7 +157,7 @@ fn an_elaborators_error_is_named_beneath_what_located_it() {
 // A mismatch is every conversion's refusal, so a witness names where its flaw's construction stands: the error it expects raised in another declaration holds nothing shut, and one at the closing term meets only an expectation placed there.
 #[test]
 fn a_refusal_holds_only_where_the_witness_places_it() {
-    let declared = |name: &str| Global::Authored(Qualifier::from([name]));
+    let declared = |name: &str| Global::Authored(Authored::from([name]));
     let in_declaration = |name: &str| curios_elab::Error::InDeclaration {
         names: vec![declared(name)],
         error: Box::new(curios_elab::Error::Poisoned),

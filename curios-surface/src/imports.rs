@@ -1,7 +1,7 @@
 //! How a unit's names can be written, as its lowering states them for elaboration and for every report: where each definition was written and what its imports bring ([`Imports`], [`InScope`]), and the paths a reader may write each declaration under ([`Spellings`], [`UnitPaths`]). No judgment of the certifier reads them, so they are the surface's, as [`Mints`](crate::Mints) is.
 
 use {
-    curios_common::{Blob, Digest, Filed, InKeyOrder, Qualifier, Records, Sorted},
+    curios_common::{Authored, Blob, Digest, Filed, InKeyOrder, Qualifier, Records, Sorted},
     curios_core::{Extent, Global},
     std::rc::Rc,
 };
@@ -383,13 +383,15 @@ pub struct UnitPaths {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModuleExport {
     pub module: Qualifier,
-    pub at: WritablePath,
+    pub path: Qualifier,
+    /// The subtree roots whose modules may name the path, as a declaration's are ([`WritablePath::audience`]).
+    pub audience: Vec<Qualifier>,
 }
 
-/// One absolute path reaching a global, and who may write it.
+/// One absolute path reaching a declaration, its own or one a module exports it at, and who may write it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WritablePath {
-    pub path: Qualifier,
+    pub path: Authored,
     /// The subtree roots whose modules may name the path — a non-`pub` declaration's own module, a `pub` one's module's audience.
     pub audience: Vec<Qualifier>,
 }

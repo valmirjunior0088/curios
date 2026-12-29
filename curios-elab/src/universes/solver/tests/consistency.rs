@@ -2,7 +2,7 @@
 
 use {
     crate::universes::solver::*,
-    curios_common::{Plicity, Qualifier, Symbol},
+    curios_common::{Authored, Plicity, Symbol},
     curios_core::{
         Anchor, Anchored, ArgumentSite, CalleeId, Extent, Global, Mention, SortForm, WrittenSort,
     },
@@ -24,7 +24,7 @@ fn raised_in_a_scheme() -> UniverseContext {
 #[test]
 fn a_constraint_an_occurrence_instantiates_takes_its_place_and_names_what_it_instantiates() {
     let scheme = raised_in_a_scheme();
-    let used = Global::Authored(Qualifier::from(["app", "coerce"]));
+    let used = Global::Authored(Authored::from(["app", "coerce"]));
     let written = Extent {
         anchor: Anchor::of(Anchored::Entry),
         start: 9,
@@ -117,7 +117,7 @@ fn a_held_constraint_keeps_its_slot_through_a_rewrite_and_its_rollback() {
         extent: None,
         proposition: false,
         site: Some(ArgumentSite {
-            callee: CalleeId::Function(Mention::Declaration(Global::Authored(Qualifier::from([
+            callee: CalleeId::Function(Mention::Declaration(Global::Authored(Authored::from([
                 "app", "coerce",
             ])))),
             parameter: Some(Symbol::new("A")),

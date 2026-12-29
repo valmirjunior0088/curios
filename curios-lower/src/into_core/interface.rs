@@ -1,14 +1,14 @@
 use {
     super::{
-        Consulted, Declares, Head, Headed, Loaded, ModuleInfo, PreparedText, Reach, Scoped, Table,
-        declared,
+        Consulted, Head, Headed, Loaded, ModuleInfo, PreparedText, Reach, Scoped, Table, Target,
     },
     crate::Error,
-    curios_common::{Mount, Persistent, Qualifier, RootKind, nearest, recurse},
-    curios_surface::{GroupItem, ModuleExport, Name, UseGroup, WritablePath},
+    curios_common::{Authored, Mount, Persistent, Qualifier, RootKind, nearest, recurse},
+    curios_surface::{GroupItem, ModuleExport, Name, UseGroup},
     curios_tracing::profile,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+        hash::Hash,
         rc::Rc,
         slice,
     },
@@ -18,8 +18,8 @@ use {
 #[derive(Clone, PartialEq)]
 #[curios_archive::archived]
 pub struct PublicInterface {
-    pub children: BTreeMap<String, Entry>,
-    pub bindings: BTreeMap<String, Entry>,
+    pub children: BTreeMap<String, Qualifier>,
+    pub bindings: BTreeMap<String, Authored>,
     /// Whether the module may hold a name nothing says: an item of it the parser could not read may have declared one or brought one in, or a `pub use` globs a module this holds of.
     pub lost: bool,
 }
@@ -46,18 +46,6 @@ pub fn lost(public: &Scoped<'_, PublicInterface>, module: &Qualifier) -> bool {
         }
         module = module.without_last();
     }
-}
-
-#[derive(Clone, PartialEq)]
-#[curios_archive::archived]
-pub struct Entry {
-    pub target: Qualifier,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Ns {
-    Module,
-    Binding,
 }
 
 // A `pub use` lifted out of the syntax tree, tagged with the module it lives in. Collected once; the fixed point reads only these plus the interface map.
@@ -117,19 +105,19 @@ impl PubUse {
 #[derive(Clone)]
 pub struct Audiences {
     modules: Persistent<Qualifier, Vec<Qualifier>>,
-    bindings: Persistent<Qualifier, Vec<Qualifier>>,
+    bindings: Persistent<Authored, Vec<Qualifier>>,
     /// Each name one of this unit's exports shows at a path other than its own, with every such export: what a name under an internal root is seen through ([`AudienceScope::seen`]). Recorded beside the audiences, never folded into one: a name's own audience stays its declaring unit's.
-    relayed: Persistent<Qualifier, Vec<Relay>>,
+    relayed: Persistent<Authored, Vec<Relay<Authored>>>,
     /// Each module one of this unit's exports shows at a path other than its own, with every such export: a module exported shows its public members with it, as resolution walks into them, so a name under an internal root is seen through an export of a module it is a member of too ([`AudienceScope::seen`]). Read off the exported children alone, which [`Audiences::revised`] reads again whole where any moved.
-    relayed_modules: Persistent<Qualifier, Vec<Relay>>,
-    /// Each name the unit's export view exports a binding as, with every module and label it is exported under: what its audience and its relays are read again by.
-    exports: Persistent<Qualifier, Vec<(Qualifier, String)>>,
+    relayed_modules: Persistent<Qualifier, Vec<Relay<Qualifier>>>,
+    /// Each name the unit's export view exports a binding as, with every name it is exported under, its own among them: what its audience and its relays are read again by.
+    exports: Persistent<Authored, Vec<Authored>>,
 }
 
 /// One export of a name at a path other than its own: the path the export stands at, and who sees that path.
 #[derive(Clone, PartialEq)]
-pub struct Relay {
-    site: Qualifier,
+pub struct Relay<T> {
+    site: T,
     exposure: Vec<Qualifier>,
 }
 
@@ -139,10 +127,10 @@ impl Audiences {
         profile!("audiences::of");
         // What the unit declares. The compilation root every unit seeds lists each mounted prefix as a child, an earlier unit's among them, and an export may name an earlier unit's declaration: neither is this unit's to decide.
         let declares_module = |module: &Qualifier| table.contains_key(module);
-        let declares_binding = |binding: &Qualifier| {
+        let declares_binding = |binding: &Authored| {
             table
-                .get(&binding.without_last())
-                .is_some_and(|info| info.get_binding(binding.last()).is_some())
+                .get(&binding.scope())
+                .is_some_and(|info| info.get_binding(binding.label()).is_some())
         };
 
         let mut modules: HashMap<Qualifier, Vec<Qualifier>> = HashMap::new();
@@ -164,10 +152,10 @@ impl Audiences {
                 let exported = interface
                     .children
                     .values()
-                    .filter(|entry| declares_module(&entry.target));
-                for entry in exported {
+                    .filter(|target| declares_module(target));
+                for target in exported {
                     for root in &exposure {
-                        changed |= widen(&mut modules, entry.target, *root);
+                        changed |= widen(&mut modules, *target, *root);
                     }
                 }
             }
@@ -177,50 +165,47 @@ impl Audiences {
             }
         }
 
-        let mut bindings: HashMap<Qualifier, Vec<Qualifier>> = HashMap::new();
+        let mut bindings: HashMap<Authored, Vec<Qualifier>> = HashMap::new();
 
         for (module, info) in table.iter() {
             for (label, vis_pub) in info.bindings() {
                 if !vis_pub {
-                    widen(&mut bindings, module.with(label), *module);
+                    widen(&mut bindings, module.declaring(label), *module);
                 }
             }
         }
 
-        let mut relayed: HashMap<Qualifier, Vec<Relay>> = HashMap::new();
+        let mut relayed: HashMap<Authored, Vec<Relay<Authored>>> = HashMap::new();
 
         for (module, interface) in public.iter() {
             let exposure = modules.get(module).cloned().unwrap_or_default();
-            for (label, entry) in &interface.bindings {
-                let site = module.with(label);
-                if site != entry.target {
-                    relayed.entry(entry.target).or_default().push(Relay {
+            for (label, target) in &interface.bindings {
+                let site = module.declaring(label);
+                if site != *target {
+                    relayed.entry(*target).or_default().push(Relay {
                         site,
                         exposure: exposure.clone(),
                     });
                 }
-                if !declares_binding(&entry.target) {
+                if !declares_binding(target) {
                     continue;
                 }
                 for root in &exposure {
-                    widen(&mut bindings, entry.target, *root);
+                    widen(&mut bindings, *target, *root);
                 }
             }
         }
 
-        let mut relayed_modules: HashMap<Qualifier, Vec<Relay>> = HashMap::new();
+        let mut relayed_modules: HashMap<Qualifier, Vec<Relay<Qualifier>>> = HashMap::new();
         for (module, interface) in public.iter() {
             let exposure = modules.get(module).cloned().unwrap_or_default();
-            for (label, entry) in &interface.children {
+            for (label, target) in &interface.children {
                 let site = module.with(label);
-                if site != entry.target {
-                    relayed_modules
-                        .entry(entry.target)
-                        .or_default()
-                        .push(Relay {
-                            site,
-                            exposure: exposure.clone(),
-                        });
+                if site != *target {
+                    relayed_modules.entry(*target).or_default().push(Relay {
+                        site,
+                        exposure: exposure.clone(),
+                    });
                 }
             }
         }
@@ -231,15 +216,17 @@ impl Audiences {
         }
         relayed
             .values_mut()
-            .chain(relayed_modules.values_mut())
             .for_each(|relays| relays.sort_by_key(|relay| relay.site));
-        let mut exports = HashMap::<Qualifier, Vec<(Qualifier, String)>>::new();
+        relayed_modules
+            .values_mut()
+            .for_each(|relays| relays.sort_by_key(|relay| relay.site));
+        let mut exports = HashMap::<Authored, Vec<Authored>>::new();
         for (module, interface) in public.iter() {
-            for (label, entry) in &interface.bindings {
+            for (label, target) in &interface.bindings {
                 exports
-                    .entry(entry.target)
+                    .entry(*target)
                     .or_default()
-                    .push((*module, label.clone()));
+                    .push(module.declaring(label));
             }
         }
 
@@ -260,14 +247,12 @@ impl Audiences {
             .flat_map(|(module, relays)| {
                 relays.iter().map(|relay| ModuleExport {
                     module: *module,
-                    at: WritablePath {
-                        path: relay.site,
-                        audience: relay.exposure.clone(),
-                    },
+                    path: relay.site,
+                    audience: relay.exposure.clone(),
                 })
             })
             .collect::<Vec<_>>();
-        exports.sort_by_key(|export| export.at.path);
+        exports.sort_by_key(|export| export.path);
         exports
     }
 
@@ -279,7 +264,7 @@ impl Audiences {
         table: &Table<ModuleInfo>,
         public: &Table<PublicInterface>,
         changed: &BTreeSet<Qualifier>,
-    ) -> (Self, Option<BTreeSet<Qualifier>>) {
+    ) -> (Self, Option<BTreeSet<Authored>>) {
         let children = |table: &Table<ModuleInfo>, module: &Qualifier| {
             table.get(module).map(|info| {
                 info.children()
@@ -288,13 +273,9 @@ impl Audiences {
             })
         };
         let exported = |public: &Table<PublicInterface>, module: &Qualifier| {
-            public.get(module).map(|interface| {
-                interface
-                    .children
-                    .iter()
-                    .map(|(label, entry)| (label.clone(), entry.clone()))
-                    .collect::<BTreeMap<_, _>>()
-            })
+            public
+                .get(module)
+                .map(|interface| interface.children.clone())
         };
         if changed.iter().any(|module| {
             children(earlier_table, module) != children(table, module)
@@ -311,22 +292,19 @@ impl Audiences {
                 let Some(interface) = public.get(module) else {
                     continue;
                 };
-                for (label, entry) in &interface.bindings {
-                    names.insert(entry.target);
-                    let mut held = revised
-                        .exports
-                        .get(&entry.target)
-                        .cloned()
-                        .unwrap_or_default();
-                    held.retain(|(held, held_label)| !(held == module && held_label == label));
+                for (label, target) in &interface.bindings {
+                    names.insert(*target);
+                    let site = module.declaring(label);
+                    let mut held = revised.exports.get(target).cloned().unwrap_or_default();
+                    held.retain(|held| *held != site);
                     if now {
-                        held.push((*module, label.clone()));
+                        held.push(site);
                     }
                     match held.is_empty() {
                         true => {
-                            revised.exports.remove(&entry.target);
+                            revised.exports.remove(target);
                         }
-                        false => revised.exports.insert(entry.target, held),
+                        false => revised.exports.insert(*target, held),
                     }
                 }
             }
@@ -334,7 +312,7 @@ impl Audiences {
         for table in [earlier_table, table] {
             for module in changed {
                 if let Some(info) = table.get(module) {
-                    names.extend(info.bindings().map(|(label, _)| module.with(label)));
+                    names.extend(info.bindings().map(|(label, _)| module.declaring(label)));
                 }
             }
         }
@@ -346,22 +324,21 @@ impl Audiences {
     }
 
     /// The audience and the relays of `name` read again of `table` and the index of exports, every module's audience standing: as [`Audiences::of`] reads them.
-    fn read_again(&mut self, name: &Qualifier, table: &Table<ModuleInfo>) {
-        let module = name.without_last();
+    fn read_again(&mut self, name: &Authored, table: &Table<ModuleInfo>) {
+        let module = name.scope();
         let declared = table
             .get(&module)
-            .and_then(|info| info.get_binding(name.last()));
+            .and_then(|info| info.get_binding(name.label()));
         let mut audience = Vec::new();
         if declared == Some(false) {
             widen_one(&mut audience, module);
         }
         let mut relays = Vec::new();
-        for (exporter, label) in self.exports.get(name).into_iter().flatten() {
-            let exposure = self.modules.get(exporter).cloned().unwrap_or_default();
-            let site = exporter.with(label);
-            if site != *name {
+        for site in self.exports.get(name).into_iter().flatten() {
+            let exposure = self.modules.get(&site.scope()).cloned().unwrap_or_default();
+            if site != name {
                 relays.push(Relay {
-                    site,
+                    site: *site,
                     exposure: exposure.clone(),
                 });
             }
@@ -388,13 +365,13 @@ impl Audiences {
     }
 
     /// Whether `name` is seen in `other` as in these: by the same audience, through the same exports.
-    pub(super) fn same_as(&self, other: &Audiences, name: &Qualifier) -> bool {
+    pub(super) fn same_as(&self, other: &Audiences, name: &Authored) -> bool {
         self.bindings.get(name) == other.bindings.get(name)
             && self.relayed.get(name) == other.relayed.get(name)
     }
 
-    /// Every module and label the unit's export view exports `name` as a binding under.
-    pub(super) fn exported_at(&self, name: &Qualifier) -> Vec<(Qualifier, String)> {
+    /// Every name the unit's export view exports `name` as a binding under, its own among them.
+    pub(super) fn exported_at(&self, name: &Authored) -> Vec<Authored> {
         self.exports.get(name).cloned().unwrap_or_default()
     }
 
@@ -407,11 +384,11 @@ impl Audiences {
         }
     }
 
-    /// The audience of the binding `qualifier` names, one of the unit's, falling back to its namespace for compiler-built bindings the interface never registered.
-    pub(super) fn binding(&self, qualifier: &Qualifier) -> Vec<Qualifier> {
-        match self.bindings.get(qualifier) {
+    /// The audience of the binding `name`, one of the unit's, falling back to its scope's for compiler-built bindings the interface never registered.
+    pub(super) fn binding(&self, name: &Authored) -> Vec<Qualifier> {
+        match self.bindings.get(name) {
             Some(audience) => audience.clone(),
-            None => self.module(&qualifier.without_last()),
+            None => self.module(&name.scope()),
         }
     }
 
@@ -423,11 +400,8 @@ impl Audiences {
     }
 }
 
-/// Each module above `name` from which a walk down `name`'s own labels through `public` reaches it — every hop a public child, the last a public binding standing for `name` — beside those labels: what an export of that module shows of `name` ([`AudienceScope::seen`]).
-fn shown_through(
-    public: &Table<PublicInterface>,
-    name: &Qualifier,
-) -> Vec<(Qualifier, Vec<String>)> {
+/// Each module above `name` from which a walk down `name`'s own labels through `public` reaches it — every hop a public child, the last a public binding standing for `name`: the ones an export of which shows `name` ([`AudienceScope::seen`]).
+fn shown_through(public: &Table<PublicInterface>, name: &Authored) -> Vec<Qualifier> {
     let segments = name.segments();
     (1..segments.len())
         .filter_map(|depth| {
@@ -438,9 +412,9 @@ fn shown_through(
             let (last, hops) = below.split_last()?;
             let mut at = module;
             for hop in hops {
-                at = public.get(&at)?.children.get(hop)?.target;
+                at = *public.get(&at)?.children.get(hop)?;
             }
-            (public.get(&at)?.bindings.get(last)?.target == *name).then(|| (module, below.to_vec()))
+            (public.get(&at)?.bindings.get(last)? == name).then_some(module)
         })
         .collect()
 }
@@ -473,14 +447,9 @@ impl<'a> AudienceScope<'a> {
         }
     }
 
-    /// Who can see the binding `qualifier` names where `item`'s signature names it, beside the paths of the exports that show it, which a refusal reads the keeping module off. A name is seen by its own audience, except one under an internal root named outside that root: no reader but a unit that may name the root reaches it by its own path, so it is seen within those units and wherever an export shows it, whichever unit's export that is. An item under the root shares its readers, so what it names is seen as its own unit decided.
-    pub fn seen(
-        &self,
-        qualifier: &Qualifier,
-        item: &Qualifier,
-    ) -> (Vec<Qualifier>, Vec<Qualifier>) {
-        // Each is told by the module it stands in: a program's own `struct sys` is at the very prefix of the root `/sys`, and is none of it.
-        let module = qualifier.without_last();
+    /// Who can see the binding `name` where `item`'s signature names it, beside the paths of the exports that show it, which a refusal reads the keeping module off. A name is seen by its own audience, except one under an internal root named outside that root: no reader but a unit that may name the root reaches it by its own path, so it is seen within those units and wherever an export shows it, whichever unit's export that is. An item under the root shares its readers, so what it names is seen as its own unit decided.
+    pub fn seen(&self, name: &Authored, item: &Authored) -> (Vec<Qualifier>, Vec<Authored>) {
+        let module = name.scope();
         let mut mounts = self
             .own_mounts
             .iter()
@@ -488,15 +457,15 @@ impl<'a> AudienceScope<'a> {
         let Some(root) = mounts
             .find(|mount| mount.kind == RootKind::Internal && module.is_within(&mount.prefix))
             .map(|mount| mount.prefix)
-            .filter(|root| !item.without_last().is_within(root))
+            .filter(|root| !item.scope().is_within(root))
         else {
-            return (self.binding(qualifier), Vec::new());
+            return (self.binding(name), Vec::new());
         };
 
         // A module an export shows carries its public members with it, as resolution walks into them: the modules above the name its declaring unit's export view reaches it from.
         let carried = self
             .declaring(&module)
-            .map_or_else(Vec::new, |unit| shown_through(&unit.public, qualifier));
+            .map_or_else(Vec::new, |unit| shown_through(&unit.public, name));
         let units = self
             .earlier
             .iter()
@@ -519,20 +488,16 @@ impl<'a> AudienceScope<'a> {
                 );
             }
             // An export inside the root shows the name to nobody the root does not.
-            let relays = audiences.relayed.get(qualifier).into_iter().flatten();
-            for relay in relays.filter(|relay| !relay.site.is_within(&root)) {
+            let relays = audiences.relayed.get(name).into_iter().flatten();
+            for relay in relays.filter(|relay| !relay.site.scope().is_within(&root)) {
                 audience.extend(relay.exposure.iter().copied());
                 sites.push(relay.site);
             }
-            for (module, below) in &carried {
+            for module in &carried {
                 let relays = audiences.relayed_modules.get(module).into_iter().flatten();
                 for relay in relays.filter(|relay| !relay.site.is_within(&root)) {
                     audience.extend(relay.exposure.iter().copied());
-                    sites.push(
-                        below
-                            .iter()
-                            .fold(relay.site, |site, label| site.with(label)),
-                    );
+                    sites.extend(name.shown_at(module, &relay.site));
                 }
             }
         }
@@ -557,11 +522,11 @@ impl<'a> AudienceScope<'a> {
         }
     }
 
-    /// The audience of the binding `qualifier` names — see [`Audiences::binding`].
-    pub fn binding(&self, qualifier: &Qualifier) -> Vec<Qualifier> {
-        match self.declaring(&qualifier.without_last()) {
-            Some(unit) => unit.audiences().binding(qualifier),
-            None => self.own.binding(qualifier),
+    /// The audience of the binding `name` — see [`Audiences::binding`].
+    pub fn binding(&self, name: &Authored) -> Vec<Qualifier> {
+        match self.declaring(&name.scope()) {
+            Some(unit) => unit.audiences().binding(name),
+            None => self.own.binding(name),
         }
     }
 
@@ -569,16 +534,15 @@ impl<'a> AudienceScope<'a> {
     pub fn widens_nothing(&self, public: &Table<PublicInterface>) -> bool {
         public.iter().all(|(module, interface)| {
             let exposure = self.own.module(module);
-            let children = interface.children.values().all(|entry| {
-                self.declaring(&entry.target).is_none_or(|unit| {
-                    Audiences::covers(&exposure, &unit.audiences().module(&entry.target))
+            let children = interface.children.values().all(|target| {
+                self.declaring(target).is_none_or(|unit| {
+                    Audiences::covers(&exposure, &unit.audiences().module(target))
                 })
             });
-            let bindings = interface.bindings.values().all(|entry| {
-                self.declaring(&entry.target.without_last())
-                    .is_none_or(|unit| {
-                        Audiences::covers(&exposure, &unit.audiences().binding(&entry.target))
-                    })
+            let bindings = interface.bindings.values().all(|target| {
+                self.declaring(&target.scope()).is_none_or(|unit| {
+                    Audiences::covers(&exposure, &unit.audiences().binding(target))
+                })
             });
 
             children && bindings
@@ -587,7 +551,7 @@ impl<'a> AudienceScope<'a> {
 }
 
 /// `map`, persistent.
-fn persistent<V: Clone>(map: HashMap<Qualifier, V>) -> Persistent<Qualifier, V> {
+fn persistent<K: Clone + Eq + Ord + Hash, V: Clone>(map: HashMap<K, V>) -> Persistent<K, V> {
     let mut persistent = Persistent::new();
     #[expect(
         clippy::iter_over_hash_type,
@@ -610,9 +574,9 @@ fn widen_one(audience: &mut Vec<Qualifier>, root: Qualifier) {
 }
 
 // Add `root` to `key`'s audience unless an existing root already contains it, dropping any it subsumes so the set stays an antichain and the fixed point terminates. Returns whether the audience grew.
-fn widen(
-    audiences: &mut HashMap<Qualifier, Vec<Qualifier>>,
-    key: Qualifier,
+fn widen<T: Eq + Hash>(
+    audiences: &mut HashMap<T, Vec<Qualifier>>,
+    key: T,
     root: Qualifier,
 ) -> bool {
     let audience = audiences.entry(key).or_default();
@@ -626,37 +590,27 @@ fn widen(
     true
 }
 
-/// What a module holds under one label in one namespace, a child module where `binding` is false: what its export view shows of it and how its direct interface declares it. Everything a step of a path reads of the label, and what an edit compares of it ([`moved_between`]), so what an edit moves is what a step read.
+/// What a module holds under one label in one namespace, its children's or its bindings', as `T` says ([`Target`]): what its export view shows of it and how its direct interface declares it. Everything a step of a path reads of the label, and what an edit compares of it ([`moved_between`]), so what an edit moves is what a step read.
 #[derive(Clone, Copy, PartialEq)]
-pub struct Held<'a> {
-    pub exported: Option<&'a Entry>,
-    pub declared: Option<Declares>,
+pub struct Held<T: Target> {
+    pub exported: Option<T>,
+    pub declared: Option<T::Declares>,
 }
 
-impl<'a> Held<'a> {
+impl<T: Target> Held<T> {
     /// What a module whose direct interface is `table` and whose export view is `public` holds under `label`.
-    pub fn of(
-        table: Option<&'a ModuleInfo>,
-        public: Option<&'a PublicInterface>,
-        label: &str,
-        binding: bool,
-    ) -> Self {
+    pub fn of(table: Option<&ModuleInfo>, public: Option<&PublicInterface>, label: &str) -> Self {
         Self {
-            exported: public.and_then(|interface| match binding {
-                true => interface.bindings.get(label),
-                false => interface.children.get(label),
-            }),
-            declared: table.and_then(|info| info.declares(label, binding)),
+            exported: public.and_then(|interface| T::exports(interface).get(label).copied()),
+            declared: table.and_then(|info| T::declares(info, label)),
         }
     }
 
     /// The target `consumer` reaches through the label `parent` holds this under: an export's wherever the consumer stands, and the declaration's own where it lies within `parent`.
-    pub fn seen(&self, consumer: &Qualifier, parent: &Qualifier, label: &str) -> Option<Qualifier> {
-        if let Some(entry) = self.exported {
-            return Some(entry.target);
-        }
-
-        (consumer.is_within(parent) && self.declared.is_some()).then(|| parent.with(label))
+    pub fn seen(&self, consumer: &Qualifier, parent: &Qualifier, label: &str) -> Option<T> {
+        self.exported.or_else(|| {
+            (consumer.is_within(parent) && self.declared.is_some()).then(|| T::below(parent, label))
+        })
     }
 
     /// The name an item the parser could not read may have declared under the label in `parent`, where nothing read holds the label there: what a step that finds nothing resolves to, so that what reads it is withheld as what reads a broken item's own name is. No part of what an edit compares, which is what was read.
@@ -665,32 +619,21 @@ impl<'a> Held<'a> {
         public: &Scoped<'_, PublicInterface>,
         parent: &Qualifier,
         label: &str,
-    ) -> Option<Qualifier> {
+    ) -> Option<T> {
         (self.exported.is_none() && self.declared.is_none() && lost(public, parent))
-            .then(|| parent.with(label))
+            .then(|| T::below(parent, label))
     }
 }
 
-/// The target of `parent`'s child module `label` as seen from `consumer`, or `None` when it is absent or out of view.
-pub fn visible_child(
+/// The target of `parent`'s child module or its binding `label`, as `T` says, as seen from `consumer`, or `None` when it is absent or out of view.
+pub fn visible<T: Target>(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
     consumer: &Qualifier,
     parent: &Qualifier,
     label: &str,
-) -> Option<Qualifier> {
-    Held::of(table.get(parent), public.get(parent), label, false).seen(consumer, parent, label)
-}
-
-/// The target of `parent`'s binding `label` as seen from `consumer`, or `None` when it is absent or out of view.
-pub fn visible_binding(
-    public: &Scoped<'_, PublicInterface>,
-    table: &Scoped<'_, ModuleInfo>,
-    consumer: &Qualifier,
-    parent: &Qualifier,
-    label: &str,
-) -> Option<Qualifier> {
-    Held::of(table.get(parent), public.get(parent), label, true).seen(consumer, parent, label)
+) -> Option<T> {
+    Held::of(table.get(parent), public.get(parent), label).seen(consumer, parent, label)
 }
 
 /// The declaration `segments` reach from the module `start` as seen from `consumer`: each but the last a child module of the one before, and the last a binding of the module they reach — the walk a written path takes. `None` where a step is absent or out of view.
@@ -700,14 +643,14 @@ pub fn visible_path(
     consumer: &Qualifier,
     start: Qualifier,
     segments: &[&str],
-) -> Option<Qualifier> {
+) -> Option<Authored> {
     let (last, parents) = segments.split_last()?;
     let mut current = start;
     for segment in parents {
-        current = visible_child(public, table, consumer, &current, segment)?;
+        current = visible(public, table, consumer, &current, segment)?;
     }
 
-    visible_binding(public, table, consumer, &current, last)
+    visible(public, table, consumer, &current, last)
 }
 
 /// Why `consumer` cannot step from `parent` to `label`, sought as `sought`: the one value every resolution that stops in a module raises, the lowering's and the export view's alike. Private where `parent` declares the label out of the consumer's view, since a consumer inside `parent` would have been answered; absent otherwise. The nearest name is chosen among what the consumer may write there: what `parent` exports, and what it declares where the consumer lies within it.
@@ -757,8 +700,10 @@ pub fn unresolved(
         .map(|mount| mount.prefix)
         .filter(|_| parent.is_root() && !private)
         .filter(|prefix| {
-            (modules && visible_child(public, table, consumer, prefix, label).is_some())
-                || (bindings && visible_binding(public, table, consumer, prefix, label).is_some())
+            let module = visible::<Qualifier>(public, table, consumer, prefix, label);
+            let binding = visible::<Authored>(public, table, consumer, prefix, label);
+
+            (modules && module.is_some()) || (bindings && binding.is_some())
         })
         .map(|prefix| prefix.with(label));
 
@@ -870,7 +815,7 @@ fn reachable(
     let mut parent = Qualifier::empty();
 
     module.segments().iter().all(|segment| {
-        match visible_child(public, table, consumer, &parent, segment) {
+        match visible(public, table, consumer, &parent, segment) {
             Some(child) => {
                 parent = child;
                 true
@@ -1123,42 +1068,38 @@ pub fn moved_between<'m>(
             public_now.map(|now| &**now),
             public_then.map(|then| &**then),
         );
-        let labels = |table: Option<&ModuleInfo>, public: Option<&PublicInterface>| {
-            let children = table
-                .into_iter()
-                .flat_map(|info| info.children().map(|(label, _)| (label.to_string(), false)))
-                .chain(public.into_iter().flat_map(|interface| {
-                    interface
-                        .children
-                        .keys()
-                        .map(|label| (label.clone(), false))
-                }));
-            let bindings = table
-                .into_iter()
-                .flat_map(|info| info.bindings().map(|(label, _)| (label.to_string(), true)))
-                .chain(public.into_iter().flat_map(|interface| {
-                    interface.bindings.keys().map(|label| (label.clone(), true))
-                }));
-            children.chain(bindings).collect::<BTreeSet<_>>()
-        };
-        let mut all = labels(table_now, public_now);
-        all.extend(labels(table_then, public_then));
-        for (label, binding) in all {
-            if Held::of(table_now, public_now, &label, binding)
-                != Held::of(table_then, public_then, &label, binding)
-            {
-                moved.insert(Consulted::Member {
-                    at: module.with(&label),
-                    binding,
-                });
-            }
-        }
+        let (now, then) = ((table_now, public_now), (table_then, public_then));
+        moved.extend(moved_labels::<Qualifier>(&module, now, then));
+        moved.extend(moved_labels::<Authored>(&module, now, then));
         if exported(public_now) != exported(public_then) {
             moved.insert(Consulted::Members(module));
         }
     }
 
     (moved, changed)
+}
+
+/// The labels of one namespace of `module` whose entries are not in one of its two states what they are in the other, each state being what the module declares and what it exports.
+fn moved_labels<T: Target>(
+    module: &Qualifier,
+    now: (Option<&ModuleInfo>, Option<&PublicInterface>),
+    then: (Option<&ModuleInfo>, Option<&PublicInterface>),
+) -> Vec<Consulted> {
+    let labels = [now, then].into_iter().flat_map(|(table, public)| {
+        let declared = table.into_iter().flat_map(T::labels);
+        let exported = public
+            .into_iter()
+            .flat_map(|interface| T::exports(interface).keys().map(String::as_str));
+
+        declared.chain(exported)
+    });
+
+    labels
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter(|label| Held::<T>::of(now.0, now.1, label) != Held::of(then.0, then.1, label))
+        .map(|label| T::below(module, label).in_module())
+        .collect()
 }
 
 /// The labels `public` exports, children and bindings, and whether it may hold a name nothing says: what a glob reads of a module.
@@ -1231,12 +1172,12 @@ fn seed_module(
 
     for label in info.public_children() {
         let target = prefix.with(&label);
-        interface.children.insert(label, Entry { target });
+        interface.children.insert(label, target);
     }
 
     for label in info.public_bindings() {
-        let target = prefix.with(&label);
-        interface.bindings.insert(label, Entry { target });
+        let target = prefix.declaring(&label);
+        interface.bindings.insert(label, target);
     }
 
     interface.lost = heads
@@ -1266,10 +1207,8 @@ fn seed_module(
 
                 let mut interface = PublicInterface::new();
                 for case in &induct.cases {
-                    let target = ctor.with(case);
-                    interface
-                        .bindings
-                        .insert(case.to_string(), Entry { target });
+                    let target = ctor.declaring(case);
+                    interface.bindings.insert(case.to_string(), target);
                 }
                 public.insert(ctor, interface);
             }
@@ -1287,10 +1226,8 @@ fn seed_module(
 
                 let mut interface = PublicInterface::new();
                 for label in &concept.fields {
-                    let target = namespace.with(label);
-                    interface
-                        .bindings
-                        .insert(label.to_string(), Entry { target });
+                    let target = namespace.declaring(label);
+                    interface.bindings.insert(label.to_string(), target);
                 }
                 public.insert(namespace, interface);
             }
@@ -1326,10 +1263,12 @@ fn fixed_point(
         let mut changed = false;
 
         for use_ in pub_uses {
-            for (ns, label, target) in resolvable(public, table, reach, use_) {
-                let entry = Entry { target };
-                changed |= insert(public, table, &use_.module, ns, label, entry)
-                    .map_err(|error| use_.placed(error))?;
+            for (label, selected) in resolvable(public, table, reach, use_) {
+                changed |= match selected {
+                    Selected::Module(target) => insert(public, table, &use_.module, label, target),
+                    Selected::Binding(target) => insert(public, table, &use_.module, label, target),
+                }
+                .map_err(|error| use_.placed(error))?;
             }
         }
 
@@ -1364,10 +1303,13 @@ fn suppose(
             UseGroup::Named(items) => {
                 for item in items {
                     let label = item.label().to_string();
-                    for ns in supposed(public, table, &provider, item) {
-                        let target = provider.with(&label);
-                        let entry = Entry { target };
-                        changed |= insert(public, table, &use_.module, *ns, label.clone(), entry)
+                    let (module, binding) = supposed(public, table, &provider, item);
+                    if let Some(target) = module {
+                        changed |= insert(public, table, &use_.module, label.clone(), target)
+                            .map_err(|error| use_.placed(error))?;
+                    }
+                    if let Some(target) = binding {
+                        changed |= insert(public, table, &use_.module, label, target)
                             .map_err(|error| use_.placed(error))?;
                     }
                 }
@@ -1378,30 +1320,38 @@ fn suppose(
     Ok(changed)
 }
 
-// The namespaces `item` selects of `provider` what an item the parser could not read may have declared in: each it asks for where nothing read holds its label in any of them, and none otherwise.
+// What `item` selects of `provider` that an item the parser could not read may have declared, a module and a binding: each it asks for where nothing read holds its label in any namespace it asks, and neither otherwise.
 fn supposed(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
     provider: &Qualifier,
     item: &GroupItem,
-) -> &'static [Ns] {
-    let asked: &[Ns] = match item {
-        GroupItem::Mod(_) => &[Ns::Module],
-        GroupItem::Def(_) => &[Ns::Binding],
-        GroupItem::Both(_) => &[Ns::Module, Ns::Binding],
-    };
+) -> (Option<Qualifier>, Option<Authored>) {
     let label = item.label().as_str();
-    let missed = asked.iter().all(|ns| {
-        let binding = matches!(ns, Ns::Binding);
-        Held::of(table.get(provider), public.get(provider), label, binding)
-            .supposed(public, provider, label)
-            .is_some()
-    });
+    let module = missed(public, table, provider, label);
+    let binding = missed(public, table, provider, label);
 
-    match missed {
-        true => asked,
-        false => &[],
+    match item {
+        GroupItem::Mod(_) => (module, None),
+        GroupItem::Def(_) => (None, binding),
+        GroupItem::Both(_) => module.zip(binding).unzip(),
     }
+}
+
+// What an item the parser could not read may have declared under `label` in `provider`, in the namespace `T` says ([`Held::supposed`]).
+fn missed<T: Target>(
+    public: &Scoped<'_, PublicInterface>,
+    table: &Scoped<'_, ModuleInfo>,
+    provider: &Qualifier,
+    label: &str,
+) -> Option<T> {
+    Held::of(table.get(provider), public.get(provider), label).supposed(public, provider, label)
+}
+
+// What a selector of a `pub use` leads to.
+enum Selected {
+    Module(Qualifier),
+    Binding(Authored),
 }
 
 // The selectors of one `pub use` that resolve against the interfaces *as they currently stand*. Anything not yet present is skipped (deferred to a later round). Never errors — dead entries are classified after the fixed point.
@@ -1410,7 +1360,7 @@ fn resolvable(
     table: &Scoped<'_, ModuleInfo>,
     reach: Reach<'_>,
     use_: &PubUse,
-) -> Vec<(Ns, String, Qualifier)> {
+) -> Vec<(String, Selected)> {
     let Some(provider) = provider(public, table, reach, &use_.module, &use_.name) else {
         return Vec::new();
     };
@@ -1425,47 +1375,27 @@ fn resolvable(
 
     match &use_.group {
         UseGroup::Glob => {
-            // By label, so the selector a round refuses first is the first the names give.
-            let mut children = interface
-                .children
-                .iter()
-                .filter(|(label, _)| !unit(label))
-                .collect::<Vec<_>>();
-            children.sort_by(|left, right| left.0.cmp(right.0));
-            for (label, entry) in children {
-                out.push((Ns::Module, label.clone(), entry.target));
+            // By label, as the interface holds them, so the selector a round refuses first is the first the names give.
+            for (label, target) in interface.children.iter().filter(|(label, _)| !unit(label)) {
+                out.push((label.clone(), Selected::Module(*target)));
             }
-            let mut bindings = interface.bindings.iter().collect::<Vec<_>>();
-            bindings.sort_by(|left, right| left.0.cmp(right.0));
-            for (label, entry) in bindings {
-                out.push((Ns::Binding, label.clone(), entry.target));
+            for (label, target) in &interface.bindings {
+                out.push((label.clone(), Selected::Binding(*target)));
             }
         }
         UseGroup::Named(items) => {
             for item in items {
-                match item {
-                    GroupItem::Mod(label) => {
-                        if let Some(entry) = interface.children.get(label.as_str())
-                            && unnameable(reach, &provider, label.as_str()).is_none()
-                        {
-                            out.push((Ns::Module, label.to_string(), entry.target));
-                        }
-                    }
-                    GroupItem::Def(label) => {
-                        if let Some(entry) = interface.bindings.get(label.as_str()) {
-                            out.push((Ns::Binding, label.to_string(), entry.target));
-                        }
-                    }
-                    GroupItem::Both(label) => {
-                        if let Some(entry) = interface.children.get(label.as_str())
-                            && unnameable(reach, &provider, label.as_str()).is_none()
-                        {
-                            out.push((Ns::Module, label.to_string(), entry.target));
-                        }
-                        if let Some(entry) = interface.bindings.get(label.as_str()) {
-                            out.push((Ns::Binding, label.to_string(), entry.target));
-                        }
-                    }
+                let label = item.label().as_str();
+                if !matches!(item, GroupItem::Def(_))
+                    && let Some(target) = interface.children.get(label)
+                    && unnameable(reach, &provider, label).is_none()
+                {
+                    out.push((label.to_string(), Selected::Module(*target)));
+                }
+                if !matches!(item, GroupItem::Mod(_))
+                    && let Some(target) = interface.bindings.get(label)
+                {
+                    out.push((label.to_string(), Selected::Binding(*target)));
                 }
             }
         }
@@ -1494,33 +1424,23 @@ fn provider(
 }
 
 // Insert one resolved entry into a slot. Returns whether the map changed.
-fn insert(
+fn insert<T: Target>(
     public: &mut Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
     module: &Qualifier,
-    ns: Ns,
     label: String,
-    entry: Entry,
+    target: T,
 ) -> Result<bool, Error> {
-    let slots = public.get(module).expect("seeded module");
-    let slot = match ns {
-        Ns::Module => &slots.children,
-        Ns::Binding => &slots.bindings,
-    };
+    let slot = T::exports(public.get(module).expect("seeded module"));
 
     // Conflict is about *what* a slot exports, not which `pub use` claimed it: two selectors (a glob and a named item, or two paths through different re-export chains) that land on the same declaration agree, so re-deriving one is idempotent. Only genuinely divergent targets are ambiguous, and a target nothing read declares diverges from none: what it re-exports is not known, so the slot keeps what it holds.
-    let read = |entry: &Entry| declared(table, &entry.target, matches!(ns, Ns::Binding));
     match slot.get(&label) {
-        Some(existing) if existing.target == entry.target => Ok(false),
-        Some(existing) if !read(existing) || !read(&entry) => Ok(false),
+        Some(existing) if *existing == target => Ok(false),
+        Some(existing) if !existing.is_declared(table) || !target.is_declared(table) => Ok(false),
         Some(_) => Err(Error::ExportConflict { label }),
         None => {
             public.update(module, |interface| {
-                match ns {
-                    Ns::Module => &mut interface.children,
-                    Ns::Binding => &mut interface.bindings,
-                }
-                .insert(label, entry);
+                T::exports_mut(interface).insert(label, target);
             });
             Ok(true)
         }
@@ -1575,9 +1495,13 @@ fn classify_dead(
                         GroupItem::Def(_) => binding_ok,
                     };
 
-                    if !resolved && supposed(public, table, &provider, item).is_empty() {
-                        let ns = if in_binding { Ns::Binding } else { Ns::Module };
-                        let cyclic = cycles(public, table, reach, pub_uses, &provider, ns, label);
+                    if !resolved && supposed(public, table, &provider, item) == (None, None) {
+                        let selects = match item {
+                            GroupItem::Mod(_) => selects_module,
+                            GroupItem::Def(_) | GroupItem::Both(_) => selects_binding,
+                        };
+                        let cyclic =
+                            cycles(public, table, reach, pub_uses, &provider, selects, label);
                         let sought = match item {
                             GroupItem::Mod(_) => curios_core::Sought::Module,
                             GroupItem::Def(_) => curios_core::Sought::Binding,
@@ -1623,14 +1547,23 @@ fn classify_dead(
     Ok(())
 }
 
-// Walk the re-export chain for an unresolved `(module, ns, label)` to decide whether it is a cycle or a genuine miss: whether the chain comes back to a module it has passed.
+// Whether a selector takes a module of its label, and whether it takes a binding.
+fn selects_module(item: &GroupItem) -> bool {
+    !matches!(item, GroupItem::Def(_))
+}
+
+fn selects_binding(item: &GroupItem) -> bool {
+    !matches!(item, GroupItem::Mod(_))
+}
+
+// Walk the re-export chain for a `label` unresolved in `module`, in the namespace `selects` tells the selectors of, to decide whether it is a cycle or a genuine miss: whether the chain comes back to a module it has passed.
 fn cycles(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
     reach: Reach<'_>,
     pub_uses: &[PubUse],
     module: &Qualifier,
-    ns: Ns,
+    selects: fn(&GroupItem) -> bool,
     label: &str,
 ) -> bool {
     let mut visited = HashSet::new();
@@ -1641,21 +1574,21 @@ fn cycles(
             return true;
         }
 
-        match producer(public, table, reach, pub_uses, &current, ns, label) {
+        match producer(public, table, reach, pub_uses, &current, selects, label) {
             Some(next) => current = next,
             None => return false,
         }
     }
 }
 
-// The provider module of a `pub use` in `module` that would supply `label` in namespace `ns`, if any (named selector match, or a glob whose source is reachable). Used only by chain classification.
+// The provider module of a `pub use` in `module` that would supply `label` by a selector `selects` tells, if any (named selector match, or a glob whose source is reachable). Used only by chain classification.
 fn producer(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
     reach: Reach<'_>,
     pub_uses: &[PubUse],
     module: &Qualifier,
-    ns: Ns,
+    selects: fn(&GroupItem) -> bool,
     label: &str,
 ) -> Option<Qualifier> {
     for use_ in pub_uses {
@@ -1665,11 +1598,9 @@ fn producer(
 
         let names = match &use_.group {
             UseGroup::Glob => true,
-            UseGroup::Named(items) => items.iter().any(|item| match item {
-                GroupItem::Mod(l) => matches!(ns, Ns::Module) && l == label,
-                GroupItem::Def(l) => matches!(ns, Ns::Binding) && l == label,
-                GroupItem::Both(l) => l == label,
-            }),
+            UseGroup::Named(items) => items
+                .iter()
+                .any(|item| selects(item) && item.label() == label),
         };
 
         if names && let Some(provider) = provider(public, table, reach, module, &use_.name) {
@@ -1680,7 +1611,7 @@ fn producer(
     None
 }
 
-// Walk a `use` source path to its provider module, following re-export targets. Each segment is a child its parent shows this module ([`visible_child`]): a public one, or one of any visibility where the module stands within that parent, as it does within itself for a relative path's first; where nothing read is, it is the one an item the parser could not read may have declared there ([`Held::supposed`]). The root an absolute path names is its head, and is guarded as every written path's is; a re-export the walk passes through past it is the facade's to give. On failure, returns the precise error at the offending segment, using the direct-interface table to tell private from absent; `provider` is the `Option` view for callers where that is benign.
+// Walk a `use` source path to its provider module, following re-export targets. Each segment is a child its parent shows this module ([`visible`]): a public one, or one of any visibility where the module stands within that parent, as it does within itself for a relative path's first; where nothing read is, it is the one an item the parser could not read may have declared there ([`Held::supposed`]). The root an absolute path names is its head, and is guarded as every written path's is; a re-export the walk passes through past it is the facade's to give. On failure, returns the precise error at the offending segment, using the direct-interface table to tell private from absent; `provider` is the `Option` view for callers where that is benign.
 fn resolve_provider(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
@@ -1690,7 +1621,7 @@ fn resolve_provider(
 ) -> Result<Qualifier, Error> {
     let segments = name.qualifier().segments();
     let child = |parent: &Qualifier, segment: &str| {
-        let held = Held::of(table.get(parent), public.get(parent), segment, false);
+        let held = Held::<Qualifier>::of(table.get(parent), public.get(parent), segment);
         held.seen(module, parent, segment)
             .or_else(|| held.supposed(public, parent, segment))
     };

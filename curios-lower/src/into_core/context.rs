@@ -1,10 +1,10 @@
 use {
     super::{
         Consulted, Found, Held, Lookup, PublicInterface, Reach, Reached, Scoped, Shared, carriers,
-        lost, out_of_reach, unresolved, visible_binding, visible_child,
+        lost, out_of_reach, unresolved, visible,
     },
     crate::{Error, OrderedMap},
-    curios_common::{Entropy, Mount, Qualifier, Span, nearest},
+    curios_common::{Authored, Entropy, Mount, Qualifier, Span, nearest},
     curios_core::Shaped,
     curios_surface::{
         Anchors, Hiding, HoleKey, Import, InScope, Label, LineName, LineNamed, LineRole, Lint,
@@ -17,6 +17,9 @@ use {
         rc::Rc,
     },
 };
+
+mod target;
+pub use target::{Labels, Target};
 
 #[cfg(any(test, feature = "test-support"))]
 mod test_support;
@@ -309,7 +312,7 @@ impl FlatItem {
             declaration
                 .constructors()
                 .iter()
-                .map(|(tag, _)| curios_core::Global::Authored(owner.with(tag.as_str())))
+                .map(|(tag, _)| curios_core::Global::Authored(owner.member(tag.as_str())))
                 .collect()
         });
 
@@ -445,7 +448,7 @@ fn group(items: Vec<FlatDef>, floor: u64) -> curios_core::RecItem<Lowered> {
             .into_iter()
             .zip(floor..)
             .map(|(def, index)| {
-                let hint = def.name.qualifier().map(Qualifier::last);
+                let hint = def.name.authored().map(Authored::label);
                 (curios_core::Free::local(index, hint), def.into_core())
             })
             .collect(),
@@ -480,6 +483,11 @@ impl ChildInfo {
         }
     }
 
+    /// Whether this is a concept's namespace, whose bindings are its methods.
+    fn is_concept_methods(self) -> bool {
+        matches!(self, ChildInfo::ConceptMethods { .. })
+    }
+
     fn is_opaque_constructor_namespace(self) -> bool {
         matches!(self, ChildInfo::InductConstructors { rep_pub: false, .. })
     }
@@ -499,30 +507,15 @@ pub struct ModuleInfo {
 
 /// The concept `target` is a method of, where it is one: a binding of the namespace the concept's module declares for it ([`ChildInfo::ConceptMethods`]), the module's table read through `module`.
 pub fn concept_method<'t>(
-    target: &Qualifier,
+    target: &Authored,
     module: impl Fn(&Qualifier) -> Option<&'t ModuleInfo>,
-) -> Option<Qualifier> {
-    // The root is no name, and a name of the root's own is no method: a method stands in its concept's namespace, below the module declaring it.
-    if target.is_root() || target.is_single() {
-        return None;
-    }
-    let namespace = target.without_last();
+) -> Option<Authored> {
+    // A name of the root's own is no method: a method stands in its concept's namespace, below the module declaring it.
+    let concept = target.owner()?;
 
-    module(&namespace.without_last())?
-        .is_concept_child(namespace.last())
-        .then_some(namespace)
-}
-
-/// Whether what was read of the units in scope declares `target`, a binding where `binding` and a module otherwise, one a unit is mounted at among them, which no line declares: a name nothing declares is one an item the parser could not read may have ([`Held::supposed`]).
-pub fn declared(table: &Scoped<'_, ModuleInfo>, target: &Qualifier, binding: bool) -> bool {
-    if !binding && table.get(target).is_some() {
-        return true;
-    }
-
-    !target.is_root()
-        && table
-            .get(&target.without_last())
-            .is_some_and(|info| info.declares(target.last(), binding).is_some())
+    module(&concept.scope())?
+        .is_concept_child(concept.label())
+        .then_some(concept)
 }
 
 /// Whether every `mod` line from `root` down to `module`, a module within it, is written `pub`, each module's table read through `info`: whether whoever may name `root` reaches the module, which is what a documentation page is made for.
@@ -543,27 +536,10 @@ pub fn reached_from<'t>(
         })
 }
 
-/// How a module declares a label, as a step of a path reads it: a child module, or a binding, each with its visibility.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Declares {
-    Child(ChildInfo),
-    Binding(bool),
-}
-
-impl Declares {
-    /// Whether this is a concept's namespace, whose bindings are its methods.
-    pub(super) fn is_concept_methods(self) -> bool {
-        matches!(self, Declares::Child(ChildInfo::ConceptMethods { .. }))
-    }
-}
-
 impl ModuleInfo {
-    /// How this module declares `label`: a binding where `binding`, and a child module otherwise.
-    pub(super) fn declares(&self, label: &str, binding: bool) -> Option<Declares> {
-        match binding {
-            true => self.bindings.get(label).copied().map(Declares::Binding),
-            false => self.children.get(label).copied().map(Declares::Child),
-        }
+    /// How this module declares its child `label`.
+    pub(super) fn child(&self, label: &str) -> Option<ChildInfo> {
+        self.children.get(label).copied()
     }
 
     pub(super) fn new() -> Self {
@@ -651,8 +627,7 @@ impl ModuleInfo {
 
     /// Whether the child `label` is a concept's namespace, whose bindings are its methods.
     pub(super) fn is_concept_child(&self, label: &str) -> bool {
-        self.declares(label, false)
-            .is_some_and(Declares::is_concept_methods)
+        self.child(label).is_some_and(ChildInfo::is_concept_methods)
     }
 
     pub(crate) fn get_child(&self, label: &str) -> Option<bool> {
@@ -704,7 +679,7 @@ impl ModuleInfo {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UseResolved {
     module: Option<Qualifier>,
-    binding: Option<Qualifier>,
+    binding: Option<Authored>,
 }
 
 /// What the declaration being lowered mints from and has written: its binders, the keys of its holes and sorts, and its sites — everything that begins afresh where a source declaration does ([`Context::begin_declaration`]). No term in scope carries a local — a stored unit is refused one — so no binder minted here can alias an identity already there, and what a declaration mints depends on nothing compiled or written before it.
@@ -853,28 +828,23 @@ impl Shared {
     }
 }
 
-/// What the lowering of one module body reads and writes. `table` and `public` are frozen interface views every nested context shares. `qualifiers` and `bindings` are the body's lexical scope: every name it declares, put in before its first item is lowered, and what each `use` imports, from where the line stands.
+/// What the lowering of one module body reads and writes. `table` and `public` are frozen interface views every nested context shares. `modules` and `bindings` are the body's lexical scope: every name it declares, put in before its first item is lowered, and what each `use` imports, from where the line stands.
 pub struct Context<'a> {
     prefix: Qualifier,
     // Every prefix this compilation mounts and which of them this unit may name — see `super::Reach`. Shared read-only by every nested context, like `table`/`public`: which mount owns a module is `Mount::owning` over its qualifier, so nesting carries nothing about roots and nothing re-derives one from a string.
     reach: Reach<'a>,
     table: &'a Scoped<'a, ModuleInfo>,
     public: &'a Scoped<'a, PublicInterface>,
-    qualifiers: HashMap<String, Qualifier>,
-    bindings: HashMap<String, Qualifier>,
+    modules: Labels<Qualifier>,
+    bindings: Labels<Authored>,
     // What the unit's lowering writes and mints from, shared with every nested context — see `Shared`.
     shared: &'a Shared,
     // The scope is this body's alone: `use` binds from its position to the end of the body it is written in, and a nested body starts empty, so `in_scope` is per context, and an item records how much of it stands before it.
     in_scope: Vec<Import>,
     // What this body's `use` and `mod` lines name, where they write it, in the order they are written: the body's alone, as its scope is.
     lines: Vec<LineName>,
-    // Per lexical scope, the site each imported label came through — a reference resolving through a label marks its site used. Declarations enter `bindings` and `qualifiers` without a site, so nothing marks for them.
+    // The `use` site the labels being imported came through ([`Labels::sites`]).
     current_site: Option<usize>,
-    binding_sites: HashMap<String, usize>,
-    qualifier_sites: HashMap<String, usize>,
-    // Where each qualifier and each binding of this scope was claimed, for the claims a place was written for: what a second claim of the label is shown.
-    qualifier_claims: HashMap<String, Span>,
-    binding_claims: HashMap<String, Span>,
     // Whether this scope may hold a name nothing says: its module may ([`lost`]), or a `use` above globs a module that may.
     lost: bool,
     syntax: &'a SyntaxRegistry,
@@ -894,16 +864,12 @@ impl<'a> Context<'a> {
             reach,
             table,
             public,
-            qualifiers: HashMap::new(),
-            bindings: HashMap::new(),
+            modules: Labels::new(),
+            bindings: Labels::new(),
             shared,
             in_scope: Vec::new(),
             lines: Vec::new(),
             current_site: None,
-            binding_sites: HashMap::new(),
-            qualifier_sites: HashMap::new(),
-            qualifier_claims: HashMap::new(),
-            binding_claims: HashMap::new(),
             syntax,
         }
     }
@@ -915,16 +881,12 @@ impl<'a> Context<'a> {
             reach: self.reach,
             table: self.table,
             public: self.public,
-            qualifiers: HashMap::new(),
-            bindings: HashMap::new(),
+            modules: Labels::new(),
+            bindings: Labels::new(),
             shared: self.shared,
             in_scope: Vec::new(),
             lines: Vec::new(),
             current_site: None,
-            binding_sites: HashMap::new(),
-            qualifier_sites: HashMap::new(),
-            qualifier_claims: HashMap::new(),
-            binding_claims: HashMap::new(),
             syntax: self.syntax,
         }
     }
@@ -990,10 +952,10 @@ impl<'a> Context<'a> {
         self.current_site = None;
     }
 
-    /// A reference resolved through the binding `label` brought into this scope: its `use`, if one did, is used.
-    pub fn note_binding_use(&self, label: &str) {
-        if let Some(&site) = self.binding_sites.get(label) {
-            self.shared.sites.borrow_mut()[site].used = true;
+    /// A reference resolved through what `label` is bound to in this scope, in the namespace `T` says: its `use`, if one brought it in, is used.
+    pub fn note_use<T: Target>(&self, label: &str) {
+        if let Some(site) = self.site_of::<T>(label) {
+            self.use_site(site);
         }
     }
 
@@ -1007,12 +969,6 @@ impl<'a> Context<'a> {
             if !bare.contains(&at) {
                 bare.push(at);
             }
-        }
-    }
-
-    fn note_qualifier_use(&self, label: &str) {
-        if let Some(&site) = self.qualifier_sites.get(label) {
-            self.shared.sites.borrow_mut()[site].used = true;
         }
     }
 
@@ -1059,35 +1015,25 @@ impl<'a> Context<'a> {
         resolved
     }
 
-    // What `parent` holds under `label`, a binding where `binding` and a child module otherwise, read as an edit compares it ([`Held`]), the read recorded: the one way resolution reads a module's label.
-    fn held(&self, parent: &Qualifier, label: &str, binding: bool) -> Held<'a> {
-        self.consult(|| Consulted::Member {
-            at: parent.with(label),
-            binding,
-        });
+    // What `parent` holds under `label` in the namespace `T` says, read as an edit compares it ([`Held`]), the read recorded: the one way resolution reads a module's label.
+    fn held<T: Target>(&self, parent: &Qualifier, label: &str) -> Held<T> {
+        self.consult(|| T::below(parent, label).in_module());
 
-        Held::of(
-            self.table.get(parent),
-            self.public.get(parent),
-            label,
-            binding,
-        )
+        Held::of(self.table.get(parent), self.public.get(parent), label)
     }
 
     // The target this module reaches through what `parent` holds under `label`, read through [`Context::held`]: where nothing read holds the label, the name an item the parser could not read may have declared there.
-    fn step(&self, parent: &Qualifier, label: &str, binding: bool) -> Option<Qualifier> {
-        let held = self.held(parent, label, binding);
+    fn step<T: Target>(&self, parent: &Qualifier, label: &str) -> Option<T> {
+        let held = self.held::<T>(parent, label);
 
         held.seen(&self.prefix, parent, label)
             .or_else(|| held.supposed(self.public, parent, label))
     }
 
     // The child module and the binding this module reaches through what `parent` holds under `label`: what is read there of either, and only where neither is, what an item the parser could not read may have declared, which may be both.
-    fn steps(&self, parent: &Qualifier, label: &str) -> (Option<Qualifier>, Option<Qualifier>) {
-        let (module, binding) = (
-            self.held(parent, label, false),
-            self.held(parent, label, true),
-        );
+    fn steps(&self, parent: &Qualifier, label: &str) -> (Option<Qualifier>, Option<Authored>) {
+        let module = self.held::<Qualifier>(parent, label);
+        let binding = self.held::<Authored>(parent, label);
         let read = (
             module.seen(&self.prefix, parent, label),
             binding.seen(&self.prefix, parent, label),
@@ -1095,26 +1041,22 @@ impl<'a> Context<'a> {
         if read.0.is_some() || read.1.is_some() {
             return read;
         }
-        let supposed = module
-            .supposed(self.public, parent, label)
-            .and(binding.supposed(self.public, parent, label));
 
-        (supposed, supposed)
+        module
+            .supposed(self.public, parent, label)
+            .zip(binding.supposed(self.public, parent, label))
+            .unzip()
     }
 
-    // What this body's scope binds `label` to, a binding where `binding` and a module otherwise, the read recorded: the one way resolution reads its body's scope. Where it binds the label to nothing and may hold a name nothing says, the name is the one its module would have.
-    fn bound(&self, label: &str, binding: bool) -> Option<Qualifier> {
-        self.consult(|| Consulted::Scope {
-            at: self.prefix.with(label),
-            binding,
-        });
+    // What this body's scope binds `label` to in the namespace `T` says, the read recorded: the one way resolution reads its body's scope. Where it binds the label to nothing and may hold a name nothing says, the name is the one its module would have.
+    fn bound<T: Target>(&self, label: &str) -> Option<T> {
+        self.consult(|| T::below(&self.prefix, label).in_scope());
 
-        match binding {
-            true => self.bindings.get(label),
-            false => self.qualifiers.get(label),
-        }
-        .copied()
-        .or_else(|| self.lost.then(|| self.prefix.with(label)))
+        T::scope(self)
+            .held
+            .get(label)
+            .copied()
+            .or_else(|| self.lost.then(|| T::below(&self.prefix, label)))
     }
 
     // What `module` exports, as a glob reads it, the read recorded.
@@ -1124,24 +1066,22 @@ impl<'a> Context<'a> {
         self.public.get(module)
     }
 
-    /// The `use` site of this scope that brought in the binding `label`, where one did: a binding where `binding`, and a module otherwise.
-    pub fn site_of(&self, label: &str, binding: bool) -> Option<usize> {
-        match binding {
-            true => self.binding_sites.get(label).copied(),
-            false => self.qualifier_sites.get(label).copied(),
-        }
+    /// The `use` site of this scope that brought in what `label` is bound to in the namespace `T` says, where one did.
+    fn site_of<T: Target>(&self, label: &str) -> Option<usize> {
+        T::scope(self).sites.get(label).copied()
     }
 
-    /// Every label of this scope a `use` brought in, with whether it is a binding: what a `use` site is used by.
-    pub fn imported(&self) -> impl Iterator<Item = (&str, bool)> {
-        self.binding_sites
-            .keys()
-            .map(|label| (label.as_str(), true))
-            .chain(
-                self.qualifier_sites
-                    .keys()
-                    .map(|label| (label.as_str(), false)),
-            )
+    /// Every `use` site of this scope, once for each label it brought in, with the read of the label a reference through it records.
+    pub fn imported(&self) -> impl Iterator<Item = (Consulted, usize)> {
+        self.imported_as::<Authored>()
+            .chain(self.imported_as::<Qualifier>())
+    }
+
+    fn imported_as<T: Target + 'static>(&self) -> impl Iterator<Item = (Consulted, usize)> {
+        T::scope(self)
+            .sites
+            .iter()
+            .map(|(label, site)| (T::below(&self.prefix, label).in_scope(), *site))
     }
 
     /// Mark the `use` site `site` used.
@@ -1347,8 +1287,9 @@ impl<'a> Context<'a> {
         *self.syntax
     }
 
-    pub fn prefixed(&self, label: &str) -> Qualifier {
-        self.prefix.with(label)
+    /// The declaration this body declares as `label`.
+    pub fn declared(&self, label: &str) -> Authored {
+        self.prefix.declaring(label)
     }
 
     /// The exact source module declarations lowered in this context belong to.
@@ -1404,52 +1345,41 @@ impl<'a> Context<'a> {
         sought: curios_core::Sought,
         locals: impl Iterator<Item = &'l str>,
     ) -> curios_core::Unresolved {
-        let scope = locals.chain(self.bindings.keys().map(String::as_str));
+        let scope = locals.chain(self.bindings.held.keys().map(String::as_str));
 
-        self.unresolved_here(label, sought, nearest(label, scope), true)
+        self.unresolved_here::<Authored>(label, sought, nearest(label, scope))
     }
 
     // Why the head `label` of a relative path names no module of this scope: [`Context::unresolved_bare`] for the qualifiers it holds.
     fn unresolved_head(&self, label: &str) -> curios_core::Unresolved {
-        let scope = self.qualifiers.keys().map(String::as_str);
+        let scope = self.modules.held.keys().map(String::as_str);
 
-        self.unresolved_here(
-            label,
-            curios_core::Sought::Module,
-            nearest(label, scope),
-            false,
-        )
+        self.unresolved_here::<Qualifier>(label, curios_core::Sought::Module, nearest(label, scope))
     }
 
-    // Why `label`, sought as `sought` in this scope, resolved to nothing: `near`, the name of the scope nearest to it, and each way to one that carries the label, a binding where `binding` and a module otherwise. The ways through a module declared or imported there are what a reader writes there, and each public one elsewhere ([`carriers`]), which takes an import or the absolute path, is told beside them, save one that comes to what they do.
-    fn unresolved_here(
+    // Why `label`, sought as `sought` in this scope, resolved to nothing: `near`, the name of the scope nearest to it, and each way to one that carries the label in the namespace `T` says. The ways through a module declared or imported there are what a reader writes there, and each public one elsewhere ([`carriers`]), which takes an import or the absolute path, is told beside them, save one that comes to what they do.
+    fn unresolved_here<T: Target>(
         &self,
         label: &str,
         sought: curios_core::Sought,
         near: Option<&str>,
-        binding: bool,
     ) -> curios_core::Unresolved {
-        let held = |module: &Qualifier| match binding {
-            true => visible_binding(self.public, self.table, &self.prefix, module, label),
-            false => visible_child(self.public, self.table, &self.prefix, module, label),
-        };
+        let held =
+            |module: &Qualifier| visible::<T>(self.public, self.table, &self.prefix, module, label);
         let through = self
-            .qualifiers
+            .modules
+            .held
             .iter()
             .filter_map(|(name, module)| Some((format!("{name}/{label}"), held(module)?)))
             .collect::<BTreeMap<_, _>>();
 
-        let carried = match binding {
-            true => curios_core::Sought::Binding,
-            false => curios_core::Sought::Module,
-        };
         let elsewhere = carriers(
             self.public,
             self.table,
             self.reach,
             &self.prefix,
             label,
-            carried,
+            T::SOUGHT,
         )
         .into_iter()
         .filter(|path| {
@@ -1464,11 +1394,12 @@ impl<'a> Context<'a> {
             sought,
             within: None,
             missing: curios_core::Missing::Absent,
-            unlinked: match binding {
-                true => None,
-                false => self
-                    .reach
-                    .unlinked(self.table, &self.prefix, &self.prefix, label),
+            unlinked: match T::SOUGHT {
+                curios_core::Sought::Module => {
+                    self.reach
+                        .unlinked(self.table, &self.prefix, &self.prefix, label)
+                }
+                _ => None,
             },
             meant: near
                 .map(str::to_string)
@@ -1501,44 +1432,39 @@ impl<'a> Context<'a> {
         )
     }
 
-    /// Bring the module `name` into this scope as `qualifier`, claimed at `at` where the claim was written. A label claimed twice is refused with where it was claimed first.
-    pub fn insert_scope(
-        &mut self,
-        qualifier: String,
-        at: Option<&Span>,
-        name: Qualifier,
-    ) -> Result<(), Error> {
-        if self.qualifiers.contains_key(&qualifier) {
-            let first = self.qualifier_claims.get(&qualifier).cloned();
-
-            return Err(Error::QualifierConflict { qualifier, first });
-        }
-
-        if let Some(at) = at {
-            self.qualifier_claims.insert(qualifier.clone(), at.clone());
-        }
-        self.qualifiers.insert(qualifier, name);
-        Ok(())
-    }
-
-    /// Bring the binding `name` into this scope as `label`, as [`Context::insert_scope`] brings a module.
-    pub fn insert_binding(
+    /// Bring `target` into this scope as `label`, claimed at `at` where the claim was written. A label claimed twice in one namespace is refused with where it was claimed first.
+    pub fn bind<T: Target>(
         &mut self,
         label: String,
         at: Option<&Span>,
-        name: Qualifier,
+        target: T,
     ) -> Result<(), Error> {
-        if self.bindings.contains_key(&label) {
-            let first = self.binding_claims.get(&label).cloned();
+        let labels = T::scope_mut(self);
+        if labels.held.contains_key(&label) {
+            let first = labels.claims.get(&label).cloned();
 
-            return Err(Error::BindingConflict { label, first });
+            return Err(T::claimed_twice(label, first));
         }
 
         if let Some(at) = at {
-            self.binding_claims.insert(label.clone(), at.clone());
+            labels.claims.insert(label.clone(), at.clone());
         }
-        self.bindings.insert(label, name);
+        labels.held.insert(label, target);
         Ok(())
+    }
+
+    /// Bring the module this body declares as `label` into its scope.
+    pub fn declare_module(&mut self, label: &Label) -> Result<(), Error> {
+        self.bind(label.to_string(), label.span(), self.prefix.with(label))
+    }
+
+    /// Bring the binding this body declares as `label` into its scope.
+    pub fn declare_binding(&mut self, label: &Label) -> Result<(), Error> {
+        self.bind(
+            label.to_string(),
+            label.span(),
+            self.prefix.declaring(label),
+        )
     }
 
     // Where the `use` being resolved wrote the selector or the glob it is resolving.
@@ -1556,7 +1482,7 @@ impl<'a> Context<'a> {
         let mut reached = Vec::with_capacity(segments.len());
 
         for segment in segments {
-            match self.step(&current, segment, false) {
+            match self.step::<Qualifier>(&current, segment) {
                 Some(target) => {
                     current = target;
                     reached.push(target);
@@ -1594,9 +1520,9 @@ impl<'a> Context<'a> {
         } else {
             let head = name.head();
             let start = self
-                .bound(head, false)
+                .bound::<Qualifier>(head)
                 .ok_or_else(|| Error::unresolved(self.unresolved_head(head), false))?;
-            self.note_qualifier_use(head);
+            self.note_use::<Qualifier>(head);
 
             let mut reached = vec![start];
             reached.extend(self.walk_children(start, &segments[1..upto])?);
@@ -1654,29 +1580,14 @@ impl<'a> Context<'a> {
         Ok((reached, name.last().to_string()))
     }
 
-    // Import the module child `label` out of `parent`, registering it as a qualifier in the current lexical scope.
-    fn import_module_label(&mut self, parent: &Qualifier, label: &str) -> Result<Qualifier, Error> {
-        match self.step(parent, label, false) {
+    // Import `label` out of `parent` in the namespace `T` says, bringing what it leads to into the current lexical scope.
+    fn import_label<T: Target>(&mut self, parent: &Qualifier, label: &str) -> Result<T, Error> {
+        match self.step::<T>(parent, label) {
             Some(target) => {
-                self.bring_module(target, label)?;
+                self.bring(target, label)?;
                 Ok(target)
             }
-            None => Err(self.unresolved_step(parent, label, curios_core::Sought::Module, true)),
-        }
-    }
-
-    // Import the binding `label` out of `parent`, registering it in the current lexical scope.
-    fn import_binding_label(
-        &mut self,
-        parent: &Qualifier,
-        label: &str,
-    ) -> Result<Qualifier, Error> {
-        match self.step(parent, label, true) {
-            Some(target) => {
-                self.bring_binding(target, label)?;
-                Ok(target)
-            }
-            None => Err(self.unresolved_step(parent, label, curios_core::Sought::Binding, true)),
+            None => Err(self.unresolved_step(parent, label, T::SOUGHT, true)),
         }
     }
 
@@ -1696,101 +1607,54 @@ impl<'a> Context<'a> {
         };
 
         if let Some(target) = module {
-            self.bring_module(target, label)?;
+            self.bring(target, label)?;
             result.module = Some(target);
         }
 
         if let Some(target) = binding {
-            self.bring_binding(target, label)?;
+            self.bring(target, label)?;
             result.binding = Some(target);
         }
 
         Ok(result)
     }
 
-    // Bring the module `target` into this scope as `label` for the `use` being resolved, where the scope takes it ([`Context::takes`]).
-    fn bring_module(&mut self, target: Qualifier, label: &str) -> Result<(), Error> {
-        if !self.takes(&target, label, false) {
+    // Bring `target` into this scope as `label` for the `use` being resolved, where the scope takes it ([`Context::takes`]), and record that it is in scope of this body from here on, as it was written: which of two spellings of one binding a reader is shown is decided where one is spelled (`spell`). A module's public bindings are in scope with it, each spelled through the label — `Eq/cong` for `use /std/{Eq}` — and which they are is the module's interface to say, read where the unit is assembled (`module_members`), never here.
+    fn bring<T: Target>(&mut self, target: T, label: &str) -> Result<(), Error> {
+        if !self.takes(&target, label) {
             return Ok(());
         }
-        self.insert_scope(label.to_string(), self.site_span().as_ref(), target)?;
+        self.bind(label.to_string(), self.site_span().as_ref(), target)?;
         if let Some(site) = self.current_site {
-            self.qualifier_sites.insert(label.to_string(), site);
+            T::scope_mut(self).sites.insert(label.to_string(), site);
         }
-        self.record_module_import(&target, label);
+        self.in_scope.push(target.imported(label));
 
         Ok(())
     }
 
-    // Bring the binding `target` into this scope as `label`, as [`Context::bring_module`] brings a module.
-    fn bring_binding(&mut self, target: Qualifier, label: &str) -> Result<(), Error> {
-        if !self.takes(&target, label, true) {
-            return Ok(());
-        }
-        self.insert_binding(label.to_string(), self.site_span().as_ref(), target)?;
-        if let Some(site) = self.current_site {
-            self.binding_sites.insert(label.to_string(), site);
-        }
-        self.record_import(&target, label.to_string());
-
-        Ok(())
-    }
-
-    // Whether this scope takes `target` as `label` from the `use` being resolved, a binding where `binding` and a module otherwise. A name an item the parser could not read may have declared conflicts with none, as an export of one does: what that item declares is not known, so the label is the other claim's, whichever was written first. What reads the label may have meant either, so the line that gave way is told as used.
-    fn takes(&mut self, target: &Qualifier, label: &str, binding: bool) -> bool {
-        let (claims, sites) = match binding {
-            true => (&self.bindings, &self.binding_sites),
-            false => (&self.qualifiers, &self.qualifier_sites),
-        };
-        let Some(held) = claims.get(label) else {
+    // Whether this scope takes `target` as `label` from the `use` being resolved. A name an item the parser could not read may have declared conflicts with none, as an export of one does: what that item declares is not known, so the label is the other claim's, whichever was written first. What reads the label may have meant either, so the line that gave way is told as used.
+    fn takes<T: Target>(&mut self, target: &T, label: &str) -> bool {
+        let Some(held) = T::scope(self).held.get(label) else {
             return true;
         };
-        let (taken, gave_way) = match (
-            declared(self.table, held, binding),
-            declared(self.table, target, binding),
-        ) {
+        let (taken, gave_way) = match (held.is_declared(self.table), target.is_declared(self.table))
+        {
             (true, true) => return true,
             (_, false) => (false, self.current_site),
-            (false, true) => (true, sites.get(label).copied()),
+            (false, true) => (true, self.site_of::<T>(label)),
         };
 
         if let Some(site) = gave_way {
             self.use_site(site);
         }
         if taken {
-            match binding {
-                true => {
-                    self.bindings.remove(label);
-                    self.binding_claims.remove(label);
-                }
-                false => {
-                    self.qualifiers.remove(label);
-                    self.qualifier_claims.remove(label);
-                }
-            }
+            let labels = T::scope_mut(self);
+            labels.held.remove(label);
+            labels.claims.remove(label);
         }
 
         taken
-    }
-
-    // Record that the binding `target` is in scope of this body under `spelling`, from here on, as it was written: which of two spellings of one binding a reader is shown is decided where one is spelled (`spell`).
-    fn record_import(&mut self, target: &Qualifier, spelling: String) {
-        self.record(Import::Binding {
-            global: curios_core::Global::Authored(*target),
-            spelling,
-        });
-    }
-
-    // Record that the module imported under `label` is in scope of this body, from here on: its public bindings are, each spelled through the label — `Eq/cong` for `use /std/{Eq}` — and which they are is the module's interface to say, read where the unit is assembled (`module_members`), never here. Its direct bindings are listed for what a goal may be offered; a member further down is spelled through the same label, from the paths the units give it (`spell`), so nothing is recorded of it here.
-    fn record_module_import(&mut self, module: &Qualifier, label: &str) {
-        self.record(Import::Module {
-            module: *module,
-            label: label.to_string(),
-        });
-    }
-
-    fn record(&mut self, import: Import) {
-        self.in_scope.push(import);
     }
 
     /// Record what this body's `use` declarations brought into scope, once every item of it is lowered.
@@ -1808,7 +1672,7 @@ impl<'a> Context<'a> {
 
     /// Snapshot the imports in scope of this body as the view of the declaration `owner` — what a goal inside it may be offered, and what a page resolves the names in its signature through. `None` is the entrypoint tail, which closes the root body.
     ///
-    /// Keyed by `Global` rather than by `Qualifier`, because a `satisfy` is anonymous: its identity is a `Global::Witness` and there is no name to hand over. Every other declaration wraps its own qualifier at the call site.
+    /// Keyed by `Global` rather than by `Authored`, because a `satisfy` is anonymous: its identity is a `Global::Witness` and there is no name to hand over. Every other declaration wraps its own name at the call site.
     pub fn record_import_scope(&self, owner: Option<&curios_core::Global>) {
         let mut imports = self.shared.imports.borrow_mut();
         let in_scope = InScope {
@@ -1836,7 +1700,7 @@ impl<'a> Context<'a> {
             let (reached, label) = self.resolve_parent_steps(name)?;
             let parent = reached.last().copied().unwrap_or_else(Qualifier::empty);
             self.selected(&parent, name)?;
-            let target = self.import_module_label(&parent, &label)?;
+            let target = self.import_label::<Qualifier>(&parent, &label)?;
             self.note_written(name);
             Ok((reached, target))
         })();
@@ -1847,12 +1711,12 @@ impl<'a> Context<'a> {
         Ok(target)
     }
 
-    pub fn resolve_binding_use(&mut self, name: &Name) -> Result<Qualifier, Error> {
+    pub fn resolve_binding_use(&mut self, name: &Name) -> Result<Authored, Error> {
         let from = self.in_scope.len();
         let result = (|| {
             let (reached, label) = self.resolve_parent_steps(name)?;
             let parent = reached.last().copied().unwrap_or_else(Qualifier::empty);
-            let target = self.import_binding_label(&parent, &label)?;
+            let target = self.import_label::<Authored>(&parent, &label)?;
             self.note_written(name);
             Ok((reached, target))
         })();
@@ -2011,7 +1875,7 @@ impl<'a> Context<'a> {
 
     /// Record that this body's `mod` line written `label` declares the module of that name, where the line writes it.
     pub fn note_mod_line(&mut self, label: &Label) {
-        let module = self.prefixed(label);
+        let module = self.prefix.with(label);
         let Some(at) = label
             .span()
             .and_then(|span| self.shared.anchoring.line(self.prefix, span, span))
@@ -2052,8 +1916,8 @@ impl<'a> Context<'a> {
                 continue;
             };
             match kind {
-                Reached::Namespace(module) => {
-                    self.named(at, curios_core::Global::Authored(module));
+                Reached::Namespace(declaration) => {
+                    self.named(at, curios_core::Global::Authored(declaration));
                 }
                 Reached::Module(module) => {
                     self.shared
@@ -2071,14 +1935,15 @@ impl<'a> Context<'a> {
         if module.is_root() {
             return Some(Reached::Module(module));
         }
-        let held = self.held(&module.without_last(), module.last(), false);
+        let (parent, label) = (module.without_last(), module.last());
+        let held = self.held::<Qualifier>(&parent, label);
 
         match held.declared? {
-            Declares::Child(
-                ChildInfo::InductConstructors { .. } | ChildInfo::ConceptMethods { .. },
-            ) => Some(Reached::Namespace(module)),
-            Declares::Child(ChildInfo::Ordinary { .. }) => Some(Reached::Module(module)),
-            Declares::Child(ChildInfo::Broken) | Declares::Binding(_) => None,
+            ChildInfo::InductConstructors { .. } | ChildInfo::ConceptMethods { .. } => {
+                Some(Reached::Namespace(parent.declaring(label)))
+            }
+            ChildInfo::Ordinary { .. } => Some(Reached::Module(module)),
+            ChildInfo::Broken => None,
         }
     }
 
@@ -2097,20 +1962,19 @@ impl<'a> Context<'a> {
     }
 
     // What the lowering reads of a name resolved to `target`: a concept's method where `target` is a binding of the namespace a concept declares ([`concept_method`]), and the declaration it is otherwise. Read off what the module holding the namespace holds under its label, through the reading every step takes, so an edit making the namespace another kind's reaches the declaration, and asking it again compares the answer. A target nothing read declares is recorded as one an item that was not read may have, for what reads it to be withheld.
-    fn found(&self, target: Qualifier) -> Found {
-        if !declared(self.table, &target, true) {
+    fn found(&self, target: Authored) -> Found {
+        if !target.is_declared(self.table) {
             self.shared.supposed.borrow_mut().insert(target);
         }
-        // A name of the root's own stands in no namespace.
-        if target.is_single() {
+        // A name of the root's own stands in no declaration's scope.
+        let Some(owner) = target.owner() else {
             return Found::Declaration(target);
-        }
-        let namespace = target.without_last();
-        let held = self.held(&namespace.without_last(), namespace.last(), false);
+        };
+        let held = self.held::<Qualifier>(&owner.scope(), owner.label());
 
-        match held.declared.is_some_and(Declares::is_concept_methods) {
+        match held.declared.is_some_and(ChildInfo::is_concept_methods) {
             true => Found::Method {
-                concept: namespace,
+                concept: owner,
                 method: target,
             },
             false => Found::Declaration(target),
@@ -2124,7 +1988,7 @@ impl<'a> Context<'a> {
             let reached = self.resolve_module_steps(name, last)?;
             let parent = reached.last().copied().unwrap_or_else(Qualifier::empty);
             let label = name.last();
-            match self.step(&parent, label, true) {
+            match self.step::<Authored>(&parent, label) {
                 Some(target) => {
                     self.note_written(name);
                     self.note_segments(name, &reached);
@@ -2161,15 +2025,15 @@ impl<'a> Context<'a> {
 
     // What the module's scope binds under `label`, as the lowering reads it. The scope is the body's, whose every declaration is asked again where it moved, so its read is not recorded; what the module holding the target says of it is.
     fn beneath(&self, label: &str) -> Option<Found> {
-        let target = self.bindings.get(label).copied()?;
+        let target = self.bindings.held.get(label).copied()?;
 
         Some(self.found(target))
     }
 
     /// What the bare name `name` is bound to in this module's scope, where it is — a declaration of the module or a label a `use` brought in, whose `use` is then used — as the lowering reads it ([`Found`]). A binder of the declaration itself is the lowerer's to find first.
     pub fn resolve_bare(&self, name: &Name) -> Option<Found> {
-        let target = self.bound(name.head(), true)?;
-        self.note_binding_use(name.head());
+        let target = self.bound::<Authored>(name.head())?;
+        self.note_use::<Authored>(name.head());
         self.note_bare(name);
         let found = self.found(target);
         self.asked(name, found);
