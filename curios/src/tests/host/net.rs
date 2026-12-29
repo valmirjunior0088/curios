@@ -1116,3 +1116,91 @@ fn a_list_element_past_the_wire_is_refused() {
         "stopped, but not on the wire:\n{refusal}"
     );
 }
+
+/// The last number the wire carries crosses whole, out and back, and the next is refused by the sentence that names its type, alone, in a list and in an option alike: a `Nat` up to `2⁶⁴ - 1`, and an `Int` from `-2⁶³` to `2⁶³ - 1`. The program is handed no argument, or one that makes the number the next, and two more for each way it crosses.
+#[test]
+fn the_last_number_the_wire_carries_crosses_whole_and_the_next_is_refused() {
+    for (type_, edge, refused) in [
+        (
+            "Nat",
+            "18446744073709551615 + past",
+            "a foreign function takes a Nat below 2^64 only",
+        ),
+        (
+            "Int",
+            "+9223372036854775807 + Int/of_nat(past)",
+            "a foreign function takes an Int from -2^63 to 2^63 - 1 only",
+        ),
+        (
+            "Int",
+            "-9223372036854775808 - Int/of_nat(past)",
+            "a foreign function takes an Int from -2^63 to 2^63 - 1 only",
+        ),
+    ] {
+        let compiled = compile(&fill!(
+            r#"
+            use /std/{Nat, Int, List, Option, Io, Proc, print}
+            foreign alone(${type_}) -> ${type_};
+            foreign listed(List(${type_})) -> List(${type_});
+            foreign held(Option(${type_})) -> Option(${type_});
+            def entry() -> Io({}) =>
+                let given = List/length(Proc/args()!);
+                let past = given % 2;
+                let edge = ${edge};
+                let same =
+                    (match given / 2
+                    | 0 =>
+                        let back = alone(edge)!;
+                        Io/pure(back == edge)
+                    | 1 =>
+                        let back = listed([edge])!;
+                        Io/pure(back == [edge])
+                    | _ =>
+                        let back = held(Option/some(edge))!;
+                        Io/pure(match back | some(number) => number == edge | none() => false end)
+                    end)!;
+                print(match same | true => "whole" | false => "changed" end);
+            entry()
+            "#,
+            type_,
+            edge
+        ))
+        .expect("the crossings compile");
+
+        for given in 0..6 {
+            let mut bindings = ForeignBindings::empty();
+            match type_ {
+                "Nat" => {
+                    bindings.define("/alone", |n: u64| n);
+                    bindings.define("/listed", |ns: Vec<u64>| ns);
+                    bindings.define("/held", |n: Option<u64>| n);
+                }
+                _ => {
+                    bindings.define("/alone", |n: i64| n);
+                    bindings.define("/listed", |ns: Vec<i64>| ns);
+                    bindings.define("/held", |n: Option<i64>| n);
+                }
+            }
+            let (system, io) = MockHost::builder()
+                .args(named(&vec!["argument"; given]))
+                .build();
+            let ran = compiled
+                .run(system, bindings)
+                .map_err(|stop| stop.to_string());
+
+            match given % 2 {
+                0 => {
+                    assert_eq!(ran, Ok(0), "{edge}, handed {given}");
+                    assert_eq!(io.output(), b"whole", "{edge}, handed {given}");
+                }
+                _ => {
+                    let refusal = ran.expect_err("the number is past the wire");
+                    assert!(
+                        refusal.contains(refused),
+                        "{edge}, handed {given}: {refusal}"
+                    );
+                }
+            }
+        }
+    }
+}

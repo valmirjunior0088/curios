@@ -1,6 +1,9 @@
 //! Every operation that rounds, executed against the model: Wasm's own instructions, the emitted conversion of a large number and `/std`'s own rounding, held to `curios_num::Floating` bit for bit.
+//!
+//! And the operations put to both checkers over a smaller grid, each answer the model's by every way it is come to.
 
 use {
+    super::test_support::*,
     crate::test_support::*,
     curios_common::fill,
     curios_num::{Floating, Integer, Natural, Whole, test_support::*},
@@ -239,4 +242,103 @@ fn the_exact_rounding_executes_as_the_model_rounds() {
     for (index, (a, e)) in actual.iter().zip(&expected).enumerate() {
         assert_eq!(a, e, "case {index}: executed {a:#018x}, model {e:#018x}");
     }
+}
+
+/// Every operation that rounds answers one way however its answer is come to, the checkers' evaluation among them, over fewer operands than the grid above runs: both zeros, a tenth and three, whose results are inexact, the least subnormal and the least normal number, a step above one, the largest number of either sign, an infinity and a signaling NaN; and for an operation of one float, the halves either side of nought, the largest number below a half, and the last halves a float holds.
+#[test]
+fn every_operation_that_rounds_answers_alike_evaluated_and_run() {
+    fn pattern(f: Floating) -> Integer {
+        Integer::from(f.to_bits())
+    }
+    let pairs = [
+        0x0000_0000_0000_0000,
+        0x8000_0000_0000_0000,
+        0x3fb9_9999_9999_999a,
+        0xc008_0000_0000_0000,
+        0x0000_0000_0000_0001,
+        0x0010_0000_0000_0000,
+        0x3ff0_0000_0000_0001,
+        0x7fef_ffff_ffff_ffff,
+        0xffef_ffff_ffff_ffff,
+        0x7ff0_0000_0000_0000,
+        0x7ff0_0000_0000_0001,
+    ]
+    .map(Floating::from_bits);
+    let halves = [
+        0.5,
+        -0.5,
+        1.5,
+        -1.5,
+        2.5,
+        -2.5,
+        0.5f64.next_down(),
+        -0.0,
+        -1.0,
+        2f64.powi(51) + 0.5,
+        2f64.powi(51) + 1.5,
+        2f64.powi(52) + 1.0,
+        f64::MAX,
+        f64::from_bits(1),
+        f64::NEG_INFINITY,
+        f64::NAN,
+    ]
+    .map(floating);
+
+    // An operation of one float reads nothing of the second operand, which is one nought.
+    answer_alike(&[
+        grid(
+            "flt_rounded",
+            &pairs,
+            &pairs,
+            &[
+                (
+                    |x, y| format!("Int/of_nat(bits(Flt/add({x}, {y})))"),
+                    |x, y| pattern(*x + *y),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(bits(Flt/sub({x}, {y})))"),
+                    |x, y| pattern(*x - *y),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(bits(Flt/mul({x}, {y})))"),
+                    |x, y| pattern(*x * *y),
+                ),
+                (
+                    |x, y| format!("Int/of_nat(bits(Flt/div({x}, {y})))"),
+                    |x, y| pattern(*x / *y),
+                ),
+            ],
+        ),
+        grid(
+            "flt_whole",
+            &halves,
+            &[Natural::zero()],
+            &[
+                (
+                    |x, _| format!("Int/of_nat(bits(Flt/sqrt({x})))"),
+                    |x, _| pattern(x.sqrt()),
+                ),
+                (
+                    |x, _| format!("Int/of_nat(bits(Flt/nearest({x})))"),
+                    |x, _| pattern(x.round_integral(Whole::Nearest)),
+                ),
+                (
+                    |x, _| format!("Int/of_nat(bits(Flt/floor({x})))"),
+                    |x, _| pattern(x.round_integral(Whole::Floor)),
+                ),
+                (
+                    |x, _| format!("Int/of_nat(bits(Flt/ceil({x})))"),
+                    |x, _| pattern(x.round_integral(Whole::Ceil)),
+                ),
+                (
+                    |x, _| format!("Int/of_nat(bits(Flt/trunc({x})))"),
+                    |x, _| pattern(x.round_integral(Whole::Trunc)),
+                ),
+                (
+                    |x, _| format!("Int/of_nat(bits(Flt/round({x})))"),
+                    |x, _| pattern(rounded_away(*x)),
+                ),
+            ],
+        ),
+    ]);
 }
