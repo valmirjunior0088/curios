@@ -44,9 +44,10 @@ run = [
 
 [prelude]
 what = "Make the standard library's images by this tree's front end, where the ones filed are of another state of its sources, and file them where `curios-prelude` embeds them; alone fails where a checker refuses a declaration of `/std`"
-# A program of the workspace's one build, so the front end that makes the images is the one the compiler is linked from, compiled once for both. It is told where to file them. `curios-prelude`'s build script refuses to compile on any images but the ones of the sources as they stand, so every step that builds that crate consumes these, the release's among them, whose compiler embeds the same bytes.
+# A program of the workspace's one build, so the front end that makes the images is the one the compiler is linked from, compiled once for both. It is built and then run, which builds it again where a source was saved while the first build compiled it: Cargo takes such a file as one it did not read. It is told where to file the images. `curios-prelude`'s build script refuses to compile on any images but the ones of the sources as they stand, so every step that builds that crate consumes these, the release's among them, whose compiler embeds the same bytes.
 produces.images = "curios-prelude/.artifacts"
 run = [
+    ["cargo", "build", "--bin", "curios-prelude-build", "--all-features"],
     ["cargo", "run", "--bin", "curios-prelude-build", "--all-features", "--", "{.compiler.prelude.produces.images}"],
 ]
 

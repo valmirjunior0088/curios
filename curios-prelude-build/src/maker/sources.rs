@@ -7,7 +7,6 @@ use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    time::SystemTime,
 };
 
 /// The files at the workspace's root that every crate's build reads: the manifest, the lock, and the toolchain file naming the compiler.
@@ -31,26 +30,6 @@ pub fn sources(workspace: &Path, program: &Path) -> Result<Vec<PathBuf>, String>
     }
 
     Ok(sources.into_iter().collect())
-}
-
-/// The first file `program` was compiled from that was written after it was built, where one was. The program read it as it was before, so what it makes is not of that file as it stands.
-///
-/// **Only what Cargo lists is asked**, which it holds by the time each was written, so the next build compiles the program again and the answer ends. A manifest it holds by what it says, and one written since may leave the program as it is for good. A file written while Cargo was compiling is older than the program, and is not told. Nor is one whose time is ahead of the clock, which a program built now would still be older than.
-pub fn written_since(program: &Path) -> Result<Option<PathBuf>, String> {
-    let written = |path: &Path| {
-        fs::metadata(path)
-            .and_then(|metadata| metadata.modified())
-            .map_err(|error| format!("{}: {error}", path.display()))
-    };
-    let (built, now) = (written(program)?, SystemTime::now());
-    for source in listed(program)? {
-        let at = written(&source)?;
-        if at > built && at <= now {
-            return Ok(Some(source));
-        }
-    }
-
-    Ok(None)
 }
 
 /// The files Cargo lists in the dep-info beside `program`, but for what a build script generated.
