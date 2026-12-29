@@ -4997,6 +4997,45 @@ fn an_equation_between_calls_of_two_values_is_read_one_way() {
     }
 }
 
+/// Two sides are ordered in the size of their graphs where nothing the order reads tells them apart: thirty pairs, each of the one before it twice, over a sum and over the product of the same two numbers, and over two floats. The control's are told apart at the first truth value.
+#[test]
+fn two_sides_that_differ_in_nothing_an_order_reads_are_ordered_in_their_size() {
+    for (of, one, two) in [
+        ("Nat", "z + z", "z * z"),
+        ("Flt", "+1.0", "+2.0"),
+        ("Bool", "true", "false"),
+    ] {
+        let paired = |name: &str, leaf: &str| {
+            let pairs = (0..30)
+                .map(|at| format!("let {name}{} = P/two({name}{at}, {name}{at}); ", at + 1))
+                .collect::<String>();
+
+            format!("let {name}0 = P/at({leaf}); {pairs}")
+        };
+        let refusal = error(&fill!(
+            r#"
+            use /std/{Nat, Bool, Flt, Eq, Io, prove}
+            use /std/Bool/{Holds}
+            induct P: Type | at(${of}) | two(P, P) end
+            def f(z: Nat, g: (P) -> Nat, h: (p: P, q: P) -> Eq()(g(p), g(q))) -> Nat =>
+                ${these}
+                ${those}
+                let e: Eq()(g(a30), g(b30)) = h(a30, b30);
+                let _: Holds(z <= 3) = prove();
+                z;
+            Io/pure(())
+            "#,
+            of,
+            these = paired("a", one),
+            those = paired("b", two)
+        ));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "over `{of}`: {refusal}"
+        );
+    }
+}
+
 /// An equation that leads back to what it replaces ends, read the way that makes it smaller, and two that lead round to each other are one.
 #[test]
 fn an_equation_that_leads_back_to_itself_is_read_to_an_end() {

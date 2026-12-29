@@ -420,64 +420,76 @@ fn turned(left: &Term, right: &Term) -> Option<bool> {
 ///
 /// The order of Knuth and Bendix, over terms with no variable to put anything for: a local is a name here.
 ///
-/// **It is read off what a program writes**, never off how a term is held or numbered beyond that, so an edit elsewhere turns no equation round; and what stands around two terms keeps it, `f(a)` coming after `f(b)` where `a` does after `b`, so two equations do not rewrite a statement back and forth. Two that differ in nothing it reads are left the way they are written.
+/// **It is read off what a program writes**, never off how a term is held or numbered beyond that, so an edit elsewhere turns no equation round; and what stands around two terms keeps it, `f(a)` coming after `f(b)` where `a` does after `b`, so two equations do not rewrite a statement back and forth. Two that differ in nothing it reads it tells nothing between.
+///
+/// **A pair of nodes is read once.** The first difference ends the walk, so a pair it comes to again is one that told nothing. Without it, two graphs that differ in nothing the order reads would be walked as the trees they stand for.
 fn order(this: &Term, that: &Term) -> Ordering {
-    let sizes = [this, that].map(size);
-    if sizes[0] != sizes[1] {
-        return sizes[0].cmp(&sizes[1]);
-    }
-    match (&**this, &**that) {
-        (Subterm::Var(this), Subterm::Var(that)) => return this.as_free().cmp(&that.as_free()),
-        (Subterm::Instance(this), Subterm::Instance(that)) => return this.name.cmp(&that.name),
-        _ => {}
-    }
-    let (mine, theirs) = (children(this), children(that));
-    let parts = mine
-        .iter()
-        .zip(&theirs)
-        .filter(|(this, that)| this.hash_up_to_universes() != that.hash_up_to_universes())
-        .map(|(this, that)| recurse(|| order(this, that)))
-        .find(|order| order.is_ne());
-    if let Some(order) = parts {
-        return order;
+    fn ordered(
+        this: &Term,
+        that: &Term,
+        sizes: &mut HashMap<usize, u64>,
+        read: &mut HashSet<(usize, usize)>,
+    ) -> Ordering {
+        if !read.insert((this.identity(), that.identity())) {
+            return Ordering::Equal;
+        }
+        let [mine, theirs] = [this, that].map(|term| size(term, sizes));
+        if mine != theirs {
+            return mine.cmp(&theirs);
+        }
+        match (&**this, &**that) {
+            (Subterm::Var(this), Subterm::Var(that)) => return this.as_free().cmp(&that.as_free()),
+            (Subterm::Instance(this), Subterm::Instance(that)) => return this.name.cmp(&that.name),
+            _ => {}
+        }
+        let (mine, theirs) = (children(this), children(that));
+        for (this, that) in mine.iter().zip(&theirs) {
+            if this.hash_up_to_universes() == that.hash_up_to_universes() {
+                continue;
+            }
+            let order = recurse(|| ordered(this, that, sizes, read));
+            if order.is_ne() {
+                return order;
+            }
+        }
+
+        mine.len()
+            .cmp(&theirs.len())
+            .then_with(|| match (&**this, &**that) {
+                (Subterm::Proj(this), Subterm::Proj(that)) => {
+                    this.field.slot().cmp(&that.field.slot())
+                }
+                (Subterm::Variant(this), Subterm::Variant(that)) => {
+                    this.tag.as_string().cmp(&that.tag.as_string())
+                }
+                (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => match (this, that) {
+                    (Intrinsic::Bool(this), Intrinsic::Bool(that)) => this.cmp(that),
+                    (Intrinsic::Byte(this), Intrinsic::Byte(that)) => this.cmp(that),
+                    (Intrinsic::Int(this), Intrinsic::Int(that)) => this.cmp(that),
+                    (Intrinsic::Bytes(this), Intrinsic::Bytes(that)) => this.cmp(that),
+                    (Intrinsic::Nat(Nat::Succ(this, _)), Intrinsic::Nat(Nat::Succ(that, _))) => {
+                        this.cmp(that)
+                    }
+                    _ => Ordering::Equal,
+                },
+                _ => Ordering::Equal,
+            })
     }
 
-    mine.len()
-        .cmp(&theirs.len())
-        .then_with(|| match (&**this, &**that) {
-            (Subterm::Proj(this), Subterm::Proj(that)) => this.field.slot().cmp(&that.field.slot()),
-            (Subterm::Variant(this), Subterm::Variant(that)) => {
-                this.tag.as_string().cmp(&that.tag.as_string())
-            }
-            (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => match (this, that) {
-                (Intrinsic::Bool(this), Intrinsic::Bool(that)) => this.cmp(that),
-                (Intrinsic::Byte(this), Intrinsic::Byte(that)) => this.cmp(that),
-                (Intrinsic::Int(this), Intrinsic::Int(that)) => this.cmp(that),
-                (Intrinsic::Bytes(this), Intrinsic::Bytes(that)) => this.cmp(that),
-                (Intrinsic::Nat(Nat::Succ(this, _)), Intrinsic::Nat(Nat::Succ(that, _))) => {
-                    this.cmp(that)
-                }
-                _ => Ordering::Equal,
-            },
-            _ => Ordering::Equal,
-        })
+    ordered(this, that, &mut HashMap::new(), &mut HashSet::new())
 }
 
-/// How many nodes `term` is written with, each counted where it stands: a node two places share is written twice.
-fn size(term: &Term) -> u64 {
-    fn sized(term: &Term, known: &mut HashMap<usize, u64>) -> u64 {
-        if let Some(size) = known.get(&term.identity()) {
-            return *size;
-        }
-        let size = children(term).iter().fold(1, |size: u64, child| {
-            size.saturating_add(recurse(|| sized(child, known)))
-        });
-        known.insert(term.identity(), size);
-
-        size
+/// How many nodes `term` is written with, each counted where it stands: a node two places share is written twice. `known` keeps what each came to, by its identity, so a node is counted once.
+fn size(term: &Term, known: &mut HashMap<usize, u64>) -> u64 {
+    if let Some(size) = known.get(&term.identity()) {
+        return *size;
     }
+    let counted = children(term).iter().fold(1, |counted: u64, child| {
+        counted.saturating_add(recurse(|| size(child, known)))
+    });
+    known.insert(term.identity(), counted);
 
-    sized(term, &mut HashMap::new())
+    counted
 }
 
 /// Whether `part` stands in `term` as it is written, universe levels apart.
