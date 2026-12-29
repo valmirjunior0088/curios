@@ -63,9 +63,9 @@ mod tests;
 
 use {
     crate::{
-        Atoms, Context, Error, Expectation, LinearForm, Mode, Monomial, Reported, convert,
-        elaborate, is_prop, one_once_joined, reduce_with, resolves, unfolded_to, unfolded_with,
-        zonk_solved_term_metas,
+        Atoms, Context, Error, Expectation, LinearForm, Mode, Monomial, Reported, called_at,
+        convert, elaborate, expect, is_prop, one_once_joined, reduce_with, resolves, unfolded_to,
+        unfolded_with, zonk_solved_term_metas,
     },
     curios_analysis::WeakHeadHost,
     curios_common::{InfixOp, Plicity, Said, recurse},
@@ -729,31 +729,28 @@ fn conjoined(
             if !in_scope(context, &[both]) {
                 return Ok(Entailed::Refused(Refusal::default()));
             }
-            let mut proofs = Vec::with_capacity(2);
+            let mut halves = Vec::with_capacity(2);
             for (half, conjunct) in [(Half::First, first), (Half::Second, second)] {
                 let stated = match holding(context, bound, conjunct)? {
                     Some(stated) => stated,
                     None => over(reduced, conjunct),
                 };
                 // A conjunct is a bound of its own, asked of the fill first as every bound is: conversion may decide it, as it decides `9216 <= 9216 + c`, where the conjunction it stands in was decided by neither.
-                let reduct = match trivially_inhabited(context, &stated)? {
-                    Trivial::Proof(proof) => {
-                        proofs.push(proof);
-                        continue;
-                    }
-                    Trivial::Reduct(reduct) => reduct,
+                let proof = match trivially_inhabited(context, &stated)? {
+                    Trivial::Proof(proof) => proof,
+                    Trivial::Reduct(reduct) => match entail(context, &stated, &reduct)? {
+                        Entailed::Proved(proof) => proof,
+                        Entailed::Refused(refusal) => {
+                            let conjunct = zonk_solved_term_metas(context, conjunct);
+                            return Ok(Entailed::Refused(refusal.of_conjunct(half, &conjunct)));
+                        }
+                    },
                 };
-                match entail(context, &stated, &reduct)? {
-                    Entailed::Proved(proof) => proofs.push(proof),
-                    Entailed::Refused(refusal) => {
-                        let conjunct = zonk_solved_term_metas(context, conjunct);
-                        return Ok(Entailed::Refused(refusal.of_conjunct(half, &conjunct)));
-                    }
-                }
+                halves.push((stated, proof));
             }
-            let joined = [first.clone(), second.clone()].into_iter().chain(proofs);
-            let joined = joined.map(|part| embed(&part)).collect::<Vec<_>>();
-            match check(context, &Lowered::apply(global(both), joined), bound)? {
+            let decision = Term::intrinsic(Intrinsic::BoolType);
+            let conjuncts = [first, second].map(|conjunct| (decision.clone(), conjunct.clone()));
+            match applied(context, both, conjuncts.into_iter().chain(halves), bound)? {
                 Ok(proof) => proof,
                 Err(checked) => return Ok(Entailed::Refused(Refusal::rejected(checked))),
             }
@@ -1645,9 +1642,33 @@ fn arms_of(splits: &[Split]) -> Vec<Arms> {
         .collect()
 }
 
-/// Elaborate `candidate` against `bound` as written code is, under the refinements live now, keeping what it solved when it checks and undoing it when it does not: the proof, or what its check said, and an exhausted budget propagated.
+/// `law` applied to `parts`, each judged already at the type beside it, as a proof of `bound` ([`answered`]).
 ///
-/// **A refusal is said where the attempt stands, in Curios/Core proper.** The procedure wrote the candidate, so its refusal is the compiler's fault and the one account of what did not convert, read about the compiler as a certifier refusal is: said before what the attempt solved is undone, and with core's own names, every universe shown ([`Error::faithfully_said`]).
+/// **No part is read again.** What is asked is that each part's type is the one the law's parameter states, and that what the law answers of them is `bound`. Elaborated with its parts in it, as [`check`] elaborates a candidate, a proof that joins others would be read again by each that joins it.
+fn applied(
+    context: &mut Context,
+    law: SyntaxName,
+    parts: impl IntoIterator<Item = (Term, Term)>,
+    bound: &Term,
+) -> Result<Result<Term, Said>, Error> {
+    answered(context, |context| {
+        let named = global(law);
+        let (head, signature) = elaborate(context, &named, Mode::Infer)?;
+        let signature = called_at(context, &head, &signature)?;
+        let mut asked = signature.telescope.cursor();
+        for (stated, part) in parts {
+            let parameter = asked.entry().expect("a law takes every part").domain;
+            expect(context, &named, &stated, &parameter)?;
+            asked.advance(part);
+        }
+        let answered = asked.body().expect("a law is handed every part");
+        expect(context, &named, &answered, bound)?;
+
+        Ok(Term::apply(head, asked.into_args()))
+    })
+}
+
+/// Elaborate `candidate` against `bound` as written code is, under the refinements live now ([`judged`]).
 ///
 /// Asked as an oracle ([`Context::with_oracle`]), so a candidate that leaves something waiting is refused and leaves none of it behind, and representation privacy is not re-adjudicated for the operands a candidate carries over from the bound and the facts, which elaboration already judged. The fields a fact projects are read only where the item may open them ([`Reader`]).
 fn check(
@@ -1704,10 +1725,23 @@ fn judged(
     written: &Lowered,
     mode: Mode,
 ) -> Result<Result<Term, Said>, Error> {
+    answered(context, |context| {
+        let (proof, _) = elaborate(context, written, mode)?;
+
+        Ok(proof)
+    })
+}
+
+/// The proof `question` answers, asked as an oracle, keeping what it solved where it answers and undoing it where it does not: the proof, or what its refusal said, and an exhausted budget propagated.
+///
+/// **A refusal is said where the attempt stands, in Curios/Core proper.** The procedure wrote the proof, so its refusal is the compiler's fault and the one account of what did not convert, read about the compiler as a certifier refusal is: said before what the attempt solved is undone, and with core's own names, every universe shown ([`Error::faithfully_said`]).
+fn answered(
+    context: &mut Context,
+    question: impl FnOnce(&mut Context) -> Result<Term, Error>,
+) -> Result<Result<Term, Said>, Error> {
     let mark = context.solution_mark();
-    let checked = context.with_oracle(|context| elaborate(context, written, mode));
-    let verdict = match checked {
-        Ok((proof, _)) => Ok(Ok(proof)),
+    let verdict = match context.with_oracle(question) {
+        Ok(proof) => Ok(Ok(proof)),
         Err(refusal) if refusal.is_exhausted() => Err(refusal),
         Err(refusal) => Ok(Err(refusal
             .shown(context)

@@ -3131,7 +3131,7 @@ fn decided(context: &mut Context, decision: &Term) -> Result<Option<bool>, Error
 ///
 /// **So the first is asked only where it is no part of `stated` as that is written.** The first of `a && b && c` is `a && b`, an argument the statement hands on as it stands, and asked again it would be elaborated once at every `&&` after it.
 ///
-/// **And apart from the declaration's budget**, on what a guard may spend the first time it is read: it is asked of each fact in scope, whether or not a proof needs it. One that takes more ([`Context::within_first_allowance`]) is read as one that stands, since only a proof of it that is written tells, and that proof is checked.
+/// **And apart from the declaration's budget**, on what a guard may spend the first time it is read: it is asked of each fact in scope, whether or not a proof needs it. One that takes more ([`Context::within_first_allowance`]) is read as one that stands, since only a proof that names it tells, and that proof is checked: a fact's as it is written, and the one that joins a bound's two halves by the certifier alone, the law being handed each half unread ([`applied`](super::applied)).
 fn each_stands(
     context: &mut Context,
     stated: &Term,

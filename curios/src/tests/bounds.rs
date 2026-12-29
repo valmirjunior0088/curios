@@ -2828,10 +2828,10 @@ fn a_recursive_predicate_states_its_conjuncts_past_an_arm_whatever_joins_them() 
     );
 }
 
-/// So does the search for a bound of as many conjuncts, each half of which is a bound of its own. It ends on the budget here, each half's proof being checked with all it joins.
+/// So does the search for a bound of as many conjuncts, each half of which is a bound of its own. It ends proved or on the budget.
 #[test]
 fn a_bound_of_many_conjuncts_overruns_no_stack() {
-    let refusal = typecheck_within(
+    let ended = typecheck_within(
         2_000_000,
         &fill!(
             r#"${HEADER}
@@ -2840,9 +2840,10 @@ fn a_bound_of_many_conjuncts_overruns_no_stack() {
             Io/pure(())"#,
             HEADER,
         ),
-    )
-    .expect_err("the bound takes more than its budget");
-    assert!(refusal.contains("budget spent"), "{refusal}");
+    );
+    if let Err(refusal) = ended {
+        assert!(refusal.contains("budget spent"), "{refusal}");
+    }
 }
 
 /// A fact is read whatever number of conjuncts it comes to, each within the last: the walk asks for stack as it goes. At this many it overran the segment a stage starts on.
