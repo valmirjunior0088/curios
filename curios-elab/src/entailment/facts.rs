@@ -20,7 +20,7 @@
 //!
 //! A local definition and a variable a match refined need no reading of their own: every statement is read reduced, so a fact stated over a `let` meets a goal stated over its value, and one over `k` meets one over the successor an arm refined `k` to.
 //!
-//! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads, or, where no statement read so is the bound and the search finds no proof, holds as its reduct ([`conjuncts`], [`stated_by_a_guard`], [`StatedBy`]), which the fact that states a bound outright puts to it by conversion.
+//! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads, or, where no statement read so is the bound and the search finds no proof, holds as its reduct, and then what a guard in its false arm negates as well ([`conjuncts`], [`stated_by_a_guard`], [`StatedBy`]), which the fact that states a bound outright puts to it by conversion.
 //!
 //! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the table of atoms reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`Atoms::read`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
 //!
@@ -2764,7 +2764,9 @@ fn conjuncts_from(
     Ok(found)
 }
 
-/// The first conjunct a live guard's true arm states ([`conjuncts_of_guard`]) that `states` answers for, each guard read and asked on the allowance `guards` gives it: `None` where none does, or none that was read.
+/// The first statement of a live guard that `states` answers for, a conjunct its true arm states ([`conjuncts_of_guard`]) or what its false arm says of a negation ([`negated_by_guard`]), each guard read and asked on the allowance `guards` gives it: `None` where none does, or none that was read.
+///
+/// **A false arm is read by its reduct alone**, so once the search has found no proof: a scope holds many, and most are no negation.
 pub fn stated_by_a_guard(
     context: &mut Context,
     stated_by: StatedBy,
@@ -2779,11 +2781,18 @@ pub fn stated_by_a_guard(
         .map(|(name, entry)| (name, entry.original.clone(), entry.value.clone()))
         .collect::<Vec<_>>();
     for (name, original, value) in entries {
-        if !matches!(&*value, Subterm::Intrinsic(Intrinsic::Bool(true))) || guards.passes(&name) {
+        let Some(case) = value.as_bool() else {
+            continue;
+        };
+        if !case && stated_by == StatedBy::Heads || guards.passes(&name) {
             continue;
         }
         let stated = guards.read(context, &name, &original, |context| {
-            for statement in conjuncts_of_guard(context, &name, &original, stated_by)? {
+            let statements = match case {
+                true => conjuncts_of_guard(context, &name, &original, stated_by)?,
+                false => negated_by_guard(context, &name, &original)?,
+            };
+            for statement in statements {
                 if states(context, &statement)? {
                     return Ok(Some(statement));
                 }
@@ -2863,6 +2872,34 @@ fn conjuncts_of_guard(
         found.push(part);
         found.extend(further);
     }
+
+    Ok(found)
+}
+
+/// What the false arm of the guard `name` names states where the guard is a negation, `original` as its arm wrote it: what that negates, proved by the split [`undone`] writes, and each conjunct of it. Nothing of any other guard.
+fn negated_by_guard(
+    context: &mut Context,
+    name: &EntryName,
+    original: &Term,
+) -> Result<Vec<Statement>, Error> {
+    let written = arm_spelling(context, original);
+    let own = GuardRead::own(context, name, &written, false)?;
+    let Some(negated) = negation_of(&own.reduct) else {
+        return Ok(Vec::new());
+    };
+    let proof = qed(context);
+    let whole = Statement {
+        stated: held_as(context, negated),
+        proof: undone(context, negated, proof),
+        origin: Origin::Guard {
+            written: original.clone().into(),
+            case: false,
+            reduct: written.into(),
+        },
+    };
+    let further = conjuncts(context, &whole, StatedBy::Reduct)?;
+    let mut found = vec![whole];
+    found.extend(further);
 
     Ok(found)
 }

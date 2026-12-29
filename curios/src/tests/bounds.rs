@@ -2319,6 +2319,55 @@ fn a_guard_passed_over_for_one_bound_still_proves_the_next() {
     );
 }
 
+/// The false arm of a guard that is a negation states what it negates, at any type and whatever that is, and each conjunct of it; its true arm states none of it, nor does the false arm of a guard that negates nothing.
+#[test]
+fn a_negations_false_arm_states_what_it_negates() {
+    let program = |guard: &str, arm: &str, bound: &str| {
+        let [taken, left] = match arm {
+            "false" => ["true", "false"],
+            _ => ["false", "true"],
+        };
+        fill!(
+            r#"
+            use /std/{Nat, Str, Bool, print, prove}
+            use /std/Bool/{Holds}
+            def f(s: Str, t: Str, p: Bool, q: Bool) -> Nat =>
+                match ${guard}
+                | ${taken} => 1
+                | ${left} => let _: Holds(${bound}) = prove(); 0
+                end;
+            print("ok")
+            "#,
+            guard,
+            taken,
+            left,
+            bound
+        )
+    };
+
+    for (guard, bound) in [
+        ("s != t", "s == t"),
+        ("Bool/not(p)", "p"),
+        ("Bool/not(p && q)", "p"),
+        ("Bool/not(p && q)", "q"),
+        ("Bool/not(p && q)", "p && q"),
+    ] {
+        assert_eq!(
+            typecheck(&program(guard, "false", bound)),
+            Ok(()),
+            "{guard}"
+        );
+        let refused = typecheck(&program(guard, "true", bound))
+            .expect_err("what a negation negates fails where the negation holds");
+        assert!(refused.contains("undischarged bound"), "{refused}");
+    }
+    for (guard, bound) in [("p && q", "p"), ("p", "p"), ("Bool/not(p || q)", "p")] {
+        let refused = typecheck(&program(guard, "false", bound))
+            .expect_err("the guard's false arm does not state the bound");
+        assert!(refused.contains("undischarged bound"), "{refused}");
+    }
+}
+
 /// A guard past the first reading that states a bound outright proves it as one within it does: beside a hypothesis too long to compute, which the bound does not need, and of an equation at `Bool`, whose own decision nothing proves. The controls' guard ends within the first reading.
 #[test]
 fn a_guard_past_the_first_reading_still_states_its_bound() {
