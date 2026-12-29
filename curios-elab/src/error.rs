@@ -1070,6 +1070,8 @@ pub enum Given {
     Action,
     /// What an action answers, where the `Io` was expected: a `Nat` in the seat of an `Io(Nat)`. The declaration is the operation that makes the one of the other, `/sys/Io/pure`.
     Answer(Global),
+    /// A function, where what a call of it answers was expected: `Map/empty` in the seat of a `Map(K, V)`. The function, where its caller writes no argument of it, and nothing where a parameter is theirs to write.
+    Uncalled(Option<Box<Reported>>),
     /// A string literal, where a character was expected: `"a"` in the seat of `'a'`.
     Text,
     /// A value of a family, where what one constructor of it holds was expected: an `Option(Nat)` in a number's seat. The constructor's tag, `some`.
@@ -1094,11 +1096,12 @@ pub struct Unasked {
 }
 
 impl Given {
-    /// The one term what is said of it shows: what the function answers, or the local an arm is on.
+    /// The one term what is said of it shows: what the function answers, the function to call, or the local an arm is on.
     fn terms(&self) -> impl Iterator<Item = &Reported> {
         match self {
             Self::Made(passage) => Some(&passage.answer),
             Self::AtItsCase(local) => Some(&**local),
+            Self::Uncalled(function) => function.as_deref(),
             Self::Proposition
             | Self::Type
             | Self::Action
@@ -1116,6 +1119,7 @@ impl Given {
         match self {
             Self::Made(passage) => Some(&mut passage.answer),
             Self::AtItsCase(local) => Some(&mut **local),
+            Self::Uncalled(function) => function.as_deref_mut(),
             Self::Proposition
             | Self::Type
             | Self::Action

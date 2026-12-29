@@ -54,6 +54,16 @@ fn given_said(f: &mut Said, given: &Given, spelling: &Rc<Spelling>) {
             f.stating("a value was given where an action with that result was expected");
             f.stating(format_args!("make it one with `{}`", spelling.symbol(pure)));
         }
+        Given::Uncalled(function) => {
+            f.stating("a function was given where what it returns was expected");
+            match function {
+                Some(function) => f.stating(format_args!(
+                    "call it: {}",
+                    Code(format_args!("{}()", function.spelled(spelling)))
+                )),
+                None => f.stating("call it with what it takes"),
+            }
+        }
         Given::Text => {
             f.stating("a string was given where a character was expected");
             f.stating("write a character between single quotes, `'a'`");

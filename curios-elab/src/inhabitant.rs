@@ -1034,7 +1034,7 @@ fn taken_apart(context: &mut Context, head: &Term) -> Result<Option<InductType>,
 }
 
 /// A hole for each entry of `telescope`, and what it ends in at them.
-fn holes<B: Bound>(context: &mut Context, telescope: &Telescope<B>) -> (Vec<Term>, B) {
+pub fn holes<B: Bound>(context: &mut Context, telescope: &Telescope<B>) -> (Vec<Term>, B) {
     let mut holes = Vec::new();
     let mut cursor = telescope.cursor();
     while let Some(Entry { domain, .. }) = cursor.entry() {

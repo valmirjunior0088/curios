@@ -158,6 +158,77 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
     }
 }
 
+/// A function given where what a call of it returns belongs is told of the call, written out where its caller writes no argument: a definition's, one whose parameters are all hidden, a method's, a parameter's, a field's, and one a `!` was put on. One that takes something is told so. Where a function belongs and another was given, and where the call would answer something else, the two types are told alone; and `Io/pure` is said of a function only where the `Io` due answers one.
+#[test]
+fn a_function_given_for_what_it_returns_is_told_to_be_called() {
+    let refused = |item: &str| {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Str, Map, Proc, Io}
+
+            concept Zero(A: Type): pub Type { zero() -> A }
+            satisfy Zero(Nat) { zero() => 0 }
+            struct Counter: pub Type { next: () -> Nat }
+            def zero() -> Nat => 0;
+
+            ${item}
+
+            Io/pure(())
+            "#,
+            item,
+        );
+
+        compile(&source).map(|_| ()).unwrap_err()
+    };
+    let given = "a function was given where what it returns was expected";
+    let pure = "make it one with `Io/pure`";
+
+    for (item, call) in [
+        ("def _n: Nat = zero;", "call it: `zero()`"),
+        (
+            "def _m: Map(Str, Nat) = Map/empty;",
+            "call it: `Map/empty()`",
+        ),
+        ("def _n: Nat = Zero/zero;", "call it: `Zero/zero()`"),
+        (
+            "def _f(next: () -> Nat) -> Nat => next;",
+            "call it: `next()`",
+        ),
+        (
+            "def _f(c: Counter) -> Nat => c.next;",
+            "call it: `c.next()`",
+        ),
+        (
+            "def _f() -> Io({}) => let _a = Proc/args!; Io/pure(());",
+            "call it: `Proc/args()`",
+        ),
+        ("def _s: Str = Nat/to_str;", "call it with what it takes"),
+    ] {
+        let error = refused(item);
+        assert!(
+            error.contains("type mismatch")
+                && error.contains(&format!("{given}\n│  {call}"))
+                && !error.contains(pure),
+            "unexpected report of `{item}`: {error}"
+        );
+    }
+
+    for (item, made) in [
+        ("def _f: (Nat) -> Nat = zero;", false),
+        ("def _s: Str = zero;", false),
+        ("def _f() -> Io({}) => let _a = zero!; Io/pure(());", false),
+        ("def _f(next: () -> Nat) -> Io(() -> Nat) => next;", true),
+    ] {
+        let error = refused(item);
+        assert!(
+            error.contains("type mismatch")
+                && !error.contains(given)
+                && error.contains(pure) == made,
+            "unexpected report of `{item}`: {error}"
+        );
+    }
+}
+
 /// A value of a family is told of its one constructor that holds what was expected, at a parameter of the family, and of the `match` that takes it out: an `Option`'s, either of a `Result`'s, one of a program's own, an action held by one, and one whose parameter a numeral's default gives. Nothing is said where two constructors hold it or none does, where the part stands beside another or is of a type the declaration writes, where the parameter is open, and where a `match` may take nothing out: a list, a family that takes an index, and one whose constructors are not its reader's.
 #[test]
 fn a_value_one_constructor_holds_is_told_to_be_taken_out_with_a_match() {

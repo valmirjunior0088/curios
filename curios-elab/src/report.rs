@@ -14,11 +14,11 @@ use {
         Answer, Beside, Context, CycleMember, Error, Escaping, Expectation, Given, HeldFrames,
         LINT_ALLOWANCE, Look, Mode, MonadHead, Parted, Passage, Problem, Rejected, Relation,
         Reported, RouteStep, Sides, Unasked, answered, applied_head, contracted_at_head,
-        contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law, is_action, is_prop,
-        locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
-        numeral_default, parted, passages, quality_of, read_outside_spines, reduce_forced,
-        settle_qualities, slot_of, stuck_on_metavar, takes_alone, unfolded_with, watched,
-        writes_operation, written, written_monad, zonk_solved_term_metas,
+        contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law, holes, is_action,
+        is_prop, locals_outside_spines, may_embed, monad_of, monads_differ, normalize,
+        normalize_for, numeral_default, parted, passages, quality_of, read_outside_spines,
+        reduce_forced, settle_qualities, slot_of, stuck_on_metavar, takes_alone, unfolded_with,
+        watched, writes_operation, written, written_monad, zonk_solved_term_metas,
     },
     curios_analysis::{By, Undescended},
     curios_common::{Plicity, Qualifier},
@@ -278,7 +278,7 @@ fn at_its_case(
 
 /// What `term` is in the place of what was expected ([`Given`]), `inferred` and `expected` being the two types a comparison told apart, `shown` the first as the report shows it, and `elaborated` what the term came to where its caller had it in hand.
 ///
-/// The type expected of a term is itself what was given where `inferred` is a sort, an action's answer is of it where `inferred` is its monad at `expected`, a value is what the action due answers where `expected` is an `Io` at `inferred`, and a constructor holds one of it where `inferred` is a family at `expected` ([`holding`]). Each is so where the two are not apart, whatever is still open ([`differ`]): `Eq()(a, b)` against an `Eq` whose arguments nothing has solved is not. A comparison the budget refuses tells nothing.
+/// The type expected of a term is itself what was given where `inferred` is a sort, an action's answer is of it where `inferred` is its monad at `expected`, a value is what the action due answers where `expected` is an `Io` at `inferred`, a call answers one where `inferred` is a function's ([`uncalled`]), and a constructor holds one of it where `inferred` is a family at `expected` ([`holding`]). Each is so where the two are not apart, whatever is still open ([`differ`]): `Eq()(a, b)` against an `Eq` whose arguments nothing has solved is not. A comparison the budget refuses tells nothing.
 fn given_instead(
     reporting: &mut Reporting,
     term: &Lowered,
@@ -310,6 +310,11 @@ fn given_instead(
             .then_some(Given::Text);
     }
 
+    let called = uncalled(reporting, elaborated, [inferred, expected]);
+    if called.is_some() {
+        return called;
+    }
+
     if reporting.holds_an_io(inferred) {
         return answers(reporting, inferred, expected).then_some(Given::Action);
     }
@@ -323,7 +328,11 @@ fn given_instead(
 
     // The operation of the language that makes an `Io` of a value, where its reader has a name for it: a library's own actions are made by what the library states.
     let due = reduce_forced(reporting, expected.clone()).ok()?;
-    if HeadKey::of_whnf(&due) != Some(HeadKey::Io) {
+    let Subterm::Intrinsic(Intrinsic::IoType(answer)) = &*due else {
+        return None;
+    };
+    // A function is a value to make an `Io` of only where the `Io` due answers one: anywhere else it is a call not finished, which the operation would leave as it was. The `Io` a `!` asks for says nothing of its answer.
+    if is_function(reporting, inferred) && !is_function(reporting, answer) {
         return None;
     }
     let pure = Intrinsic::io_pure(inferred.clone(), inferred.clone());
@@ -331,6 +340,46 @@ fn given_instead(
         .filter(|pure| reporting.reader_writes(pure))?;
 
     answers(reporting, expected, inferred).then_some(Given::Answer(pure))
+}
+
+/// That what was given is a function, and what was expected is what a call of it answers, each parameter filled by a hole ([`Given::Uncalled`]): with the function, whose call is then written out, where its caller writes no argument of it.
+///
+/// Nothing is said where a function was expected, which the two types tell better, nor where the type expected is open at its head, since a call of any function answers one of those.
+fn uncalled(
+    reporting: &mut Reporting,
+    elaborated: Option<&Term>,
+    [inferred, expected]: [&Term; 2],
+) -> Option<Given> {
+    let function = elaborated?;
+    let given = reduce_forced(reporting, inferred.clone()).ok()?;
+    let Subterm::FuncType(FuncType { telescope }) = &*given else {
+        return None;
+    };
+    let due = reduce_forced(reporting, expected.clone()).ok()?;
+    if matches!(&*due, Subterm::FuncType(_)) || stuck_on_metavar(reporting, &due) {
+        return None;
+    }
+    let apart = reporting.asking_comparison(|context| {
+        let (_, answer) = holes(context, telescope);
+
+        differ(context, &Term::type_ground(), &answer, expected)
+    });
+    if apart != Ok(false) {
+        return None;
+    }
+    let takes_written = telescope.marks().contains(&Plicity::Explicit);
+
+    Some(Given::Uncalled(
+        (!takes_written).then(|| Box::new(Reported::from(function.clone()))),
+    ))
+}
+
+/// Whether `type_` is a function's, reduced.
+fn is_function(reporting: &mut Reporting, type_: &Term) -> bool {
+    matches!(
+        reduce_forced(reporting, type_.clone()).as_deref(),
+        Ok(Subterm::FuncType(_))
+    )
 }
 
 /// Whether nothing tells the types `this` and `that` apart, whatever is still open ([`differ`]). A comparison the budget refuses tells nothing, so it is no.
