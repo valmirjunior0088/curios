@@ -174,6 +174,34 @@ fn a_function_type_is_not_a_key() {
     }
 }
 
+// A type constructor is spelled at what its body applies, former or definition, which nothing here tells apart: so the function has no key of its own to be mistaken for one.
+#[test]
+fn a_function_has_no_key_and_is_spelled_at_what_its_body_applies() {
+    let [family, value] = [(0, "S"), (1, "A")].map(|(index, name)| Free::local(index, Some(name)));
+    let applied = Global::Authored(Qualifier::from(["std", "State"]));
+    let body = Term::apply(
+        Term::instance(applied, Universes::default()),
+        [&family, &value].map(Term::free_var),
+    );
+    let function = Term::func([(value, Term::type_ground())], body.clone());
+
+    assert_eq!(HeadKey::of_whnf(&function), None);
+    assert_eq!(
+        HeadKey::spelled_beneath(&function),
+        Some(HeadKey::Nominal(applied))
+    );
+    // An application that is no function's body is stuck, and is spelled at nothing.
+    assert_eq!(HeadKey::spelled_beneath(&body), None);
+
+    let shape = Term::func([(value, Term::type_ground())], tuple_type([None, None]));
+
+    assert_eq!(HeadKey::of_whnf(&shape), None);
+    assert_eq!(
+        HeadKey::spelled_beneath(&shape),
+        HeadKey::of_whnf(&tuple_type([None, None]))
+    );
+}
+
 // A shape stands for a type whose field types it does not carry, so it displays them elided rather than inventing a spelling for them.
 #[test]
 fn a_shape_displays_its_field_types_elided() {

@@ -1,6 +1,6 @@
 //! The key a witness's signature is spelled at, read off how the declaration is written, before anything elaborates: what lets the lowering name a witness, and a question about a concept be answered the same whichever witnesses have elaborated.
 //!
-//! Registration reads the key again off the elaborated signature ([`HeadKey::of_whnf`]) and refuses a witness the two disagree on, so the reading decides only what it is certain of, and everything else is no key at all.
+//! Registration reads the key again off the elaborated signature ([`HeadKey::spelled_beneath`]) and refuses a witness the two disagree on, so the reading decides only what it is certain of, and everything else is no key at all.
 
 #[cfg(test)]
 mod tests;

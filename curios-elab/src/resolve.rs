@@ -1212,7 +1212,7 @@ pub fn resolve_witness(
     // The key as the goal spells it: where a witness stands at it, nothing more is read.
     let spelled = reduced
         .iter()
-        .map(HeadKey::of_whnf)
+        .map(HeadKey::spelled_beneath)
         .collect::<Option<Vec<_>>>()
         .filter(|heads| !heads.is_empty())
         .map(WitnessKey::from);
@@ -1298,7 +1298,7 @@ enum KeyedBy {
 
 /// The key of a goal's parameter at its weak-head form `head`, a function read beneath its binders.
 ///
-/// [`HeadKey::of_whnf`] reads a function's body as it stands, since weak-head reduction stops at a binder, and the body spells its former only where it was written as one. One that reaches the former through a definition, `(A) => f(Nat, A)`, names the definition; and one a closed run built, which evaluates what it substitutes, applies the former's value and names nothing, where the same function built by substitution names the former. Read at its own weak-head form beneath the binders, the body gives the key conversion holds the goal to, whichever reduction spelled the function.
+/// [`HeadKey::spelled_beneath`] reads a function's body as it stands, since weak-head reduction stops at a binder, and the body spells its former only where it was written as one. One that reaches the former through a definition, `(A) => f(Nat, A)`, names the definition; and one a closed run built, which evaluates what it substitutes, applies the former's value and names nothing, where the same function built by substitution names the former. Read at its own weak-head form beneath the binders, the body gives the key conversion holds the goal to, whichever reduction spelled the function.
 ///
 /// A type of the item being declared is the item's local there, which spells no key, and is keyed as the declaration it will be ([`member_applied`]): a witness declared at it is found unfinished, and the two are told as the cycle they are. A definition of its group is keyed so as well, and no witness is declared at one.
 ///
@@ -2017,7 +2017,7 @@ fn read_witness_signature(
     for (position, param) in read {
         let head = reduce_with(context, param)?;
         // A function's body names whatever global heads its application, and reduction does not read a definition through under a binder: a nominal key is one only where it names a declared type, which is the key every goal at it reaches.
-        let Some(head) = HeadKey::of_whnf(&head).filter(|key| match key {
+        let Some(head) = HeadKey::spelled_beneath(&head).filter(|key| match key {
             HeadKey::Nominal(name) => {
                 context.induct_decl(name).is_some() || context.struct_decl(name).is_some()
             }

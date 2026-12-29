@@ -2,7 +2,7 @@
 //!
 //! **A witness is named by what it witnesses, never by where it sits.** A `satisfy` declaration is anonymous, so its name is an identity the compiler gives it; the one no edit elsewhere can move is the module declaring it, the concept its signature applies, and the key that signature is spelled at ([`WitnessId`]). Its place among its module's witnesses is no part of it: a witness moved past another is the same declaration, and so is every declaration that resolves through it.
 //!
-//! **The key is read off how the declaration is written**, by the lowering, before anything elaborates, so the lowering can name a witness and a question about a concept is answered the same whichever witnesses have elaborated. Registration reads the key again off the elaborated signature ([`HeadKey::of_whnf`]) and refuses a witness the two disagree on, so the reading decides only what it is certain of, and everything else is no key at all.
+//! **The key is read off how the declaration is written**, by the lowering, before anything elaborates, so the lowering can name a witness and a question about a concept is answered the same whichever witnesses have elaborated. Registration reads the key again off the elaborated signature ([`HeadKey::spelled_beneath`]) and refuses a witness the two disagree on, so the reading decides only what it is certain of, and everything else is no key at all.
 //!
 //! **A key is a copyable identity** ([`WitnessKey`]), interned once per process as a path is, so a name stays `Copy`: every free variable of every term holds one.
 
@@ -159,7 +159,7 @@ pub enum HeadKey {
 }
 
 impl HeadKey {
-    /// The key of a term already in weak-head normal form, if its head is rigid and nominal, intrinsic or a tuple shape. A `Func` head is the higher-kinded case (a type constructor like `Option` reduces to `λA. Option-normal-form`): its *body* supplies the key, so `Monad(Option)` keys on `Option`. `None` for anything else — variables, metavariables, `Type`/`Prop` — which are not keyable.
+    /// The key of a type already in weak-head normal form, if its head is rigid and nominal, intrinsic or a tuple shape. `None` for anything else — variables, metavariables, `Type`/`Prop` — which are not keyable, and for a function: what a type constructor is of is read beneath its binders, where a definition its body applies has unfolded, and [`HeadKey::spelled_beneath`] reads what the body spells as it stands.
     pub fn of_whnf(term: &Term) -> Option<HeadKey> {
         match &**term {
             Subterm::InductType(induct_decl) => Some(HeadKey::Nominal(induct_decl.name)),
@@ -167,31 +167,35 @@ impl HeadKey {
             Subterm::Intrinsic(intrinsic) => Self::of_intrinsic(intrinsic),
             // The weak-head form of a tuple type is the node itself and its labels are structural, so keying costs a walk down the spine and reduces no field type.
             Subterm::TupleType(tuple_type) => Some(Self::of_tuple_type(tuple_type)),
-            // The higher-kinded head: the type-constructor function's body is the normal form the applied constructor would reduce to (`λA. InductType(Option, [A])`, or `λT. ListType(T)` for an intrinsic former like `/sys/List`) — through a second function where an indexed family takes its indices in a call of their own (`λT. λn. InductType(Vec, [T], [n])`). The binders need not be opened — the name/former sits on the node.
-            Subterm::Func(func) => {
-                let mut body = func.telescope.terminal();
-                while let Subterm::Func(inner) = &**body {
-                    body = inner.telescope.terminal();
-                }
-                match &**body {
-                    Subterm::InductType(induct_decl) => Some(HeadKey::Nominal(induct_decl.name)),
-                    Subterm::StructType(struct_decl) => Some(HeadKey::Nominal(struct_decl.name)),
-                    Subterm::Intrinsic(intrinsic) => Self::of_intrinsic(intrinsic),
-                    // A constructor whose body is an anonymous product — `def Pair(A: Type) -> Type => {Nat, A};` reduces to `(A: Type) => {Nat, A}` — keys on that body's shape, so `Functor(Pair)` registers where `Monad(Option)` does. Symmetry with the nominal case, not a consumer's demand; it does not extend imitation, since `?M(?A) ≡ {Nat, Nat}` has no unique solution.
-                    Subterm::TupleType(tuple_type) => Some(Self::of_tuple_type(tuple_type)),
-                    // A *partially applied* family: `(A : Type) => State(S, A)` leaves the body a stuck application under the binder, since weak-head reduction never descends into a `Func`. The head of its application spine names the former — through a curried family's calls, `(n : Nat) => Sized(T)(n)` names `Sized` — a registry entry and its type-former definition share one finalized context, so where the head is a former the reference's global *is* the declaration's key. Where it is a definition, not read through under the binder, the key names the definition, which no declaration has; the elaborator refuses a witness keyed there, and a goal is keyed beneath its binders, where the definition has unfolded. The universes riding an `Instance` wrapper are irrelevant to keying, which reads names alone. Arguments below the head stay unification's job at resolution time, exactly as for a saturated node.
-                    Subterm::Apply(_) => match body.head_name()? {
-                        Mention::Declaration(global) => Some(HeadKey::Nominal(global)),
-                        Mention::Local(_) => None,
-                    },
-                    _ => None,
-                }
-            }
             _ => None,
         }
     }
 
-    /// The key of a tuple type, shared by the first-order and higher-kinded (`Func`-body) positions of [`of_whnf`](Self::of_whnf). `labels` walks the spine without opening a binder, which is the same read `TupleType`'s own `Eq` performs.
+    /// The key a parameter of a concept is spelled at, `whnf` its weak-head normal form: a type's own ([`HeadKey::of_whnf`]), and for a function, the higher-kinded case, what its body spells as it stands, so `Monad(Option)` is spelled at `Option`, which reduces to `λA. Option-normal-form`.
+    ///
+    /// **A spelling, and no more.** Weak-head reduction stops at a binder, so a body that applies a definition, `(A) => Held(A)`, spells the definition, at which nothing is declared: a witness spelled there is refused, and a goal is keyed beneath its binders instead.
+    pub fn spelled_beneath(whnf: &Term) -> Option<HeadKey> {
+        let Subterm::Func(func) = &**whnf else {
+            return Self::of_whnf(whnf);
+        };
+        // Through a second function where an indexed family takes its indices in a call of their own (`λT. λn. InductType(Vec, [T], [n])`). The binders need not be opened — the name/former sits on the node.
+        let mut body = func.telescope.terminal();
+        while let Subterm::Func(inner) = &**body {
+            body = inner.telescope.terminal();
+        }
+
+        match &**body {
+            // A *partially applied* family: `(A : Type) => State(S, A)` leaves the body a stuck application under the binder, since weak-head reduction never descends into a `Func`. The head of its application spine names the former — through a curried family's calls, `(n : Nat) => Sized(T)(n)` names `Sized` — a registry entry and its type-former definition share one finalized context, so where the head is a former the reference's global *is* the declaration's key. The universes riding an `Instance` wrapper are irrelevant to keying, which reads names alone. Arguments below the head stay unification's job at resolution time, exactly as for a saturated node.
+            Subterm::Apply(_) => match body.head_name()? {
+                Mention::Declaration(global) => Some(HeadKey::Nominal(global)),
+                Mention::Local(_) => None,
+            },
+            // The normal form the applied constructor would reduce to (`λA. InductType(Option, [A])`, or `λT. ListType(T)` for an intrinsic former like `/sys/List`). One whose body is an anonymous product — `def Pair(A: Type) -> Type => {Nat, A};` reduces to `(A: Type) => {Nat, A}` — keys on that body's shape, so `Functor(Pair)` registers where `Monad(Option)` does. Symmetry with the nominal case, not a consumer's demand; it does not extend imitation, since `?M(?A) ≡ {Nat, Nat}` has no unique solution.
+            _ => Self::of_whnf(body),
+        }
+    }
+
+    /// The key of a tuple type. `labels` walks the spine without opening a binder, which is the same read `TupleType`'s own `Eq` performs.
     pub fn of_tuple_type<T: Shaped>(tuple_type: &TupleType<T>) -> HeadKey {
         HeadKey::TupleType(
             tuple_type
@@ -203,7 +207,7 @@ impl HeadKey {
         )
     }
 
-    /// The key of an intrinsic type former, shared by the first-order and higher-kinded (`Func`-body) positions of [`of_whnf`](Self::of_whnf).
+    /// The key of an intrinsic type former.
     pub fn of_intrinsic<T>(intrinsic: &Intrinsic<T>) -> Option<HeadKey> {
         match intrinsic {
             Intrinsic::NatType => Some(HeadKey::Nat),
