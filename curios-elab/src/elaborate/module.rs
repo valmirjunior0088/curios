@@ -636,23 +636,27 @@ fn elaborate_module_def(
         ),
         None => Item::Def(Box::new(definition)),
     };
-    if context.holds_goals() {
-        let types = (!context.is_witness_declaration(&def.name))
-            .then(|| vec![(def.name, type_, universe_context)]);
-        return Ok(Reached::Holding { item, types });
-    }
-
     // What the witness recorded while its own name was its local names it by its declaration from here on, as what a group stores outside itself does.
     if let Some(own) = own {
         let instance = universe_context.identity_instance();
         let declared = Term::instance(def.name, instance.clone());
-        Outside {
-            owned: &BTreeSet::from([def.name]),
+        let owned = BTreeSet::from([def.name]);
+        let outside = Outside {
+            owned: &owned,
             instance: &instance,
             locals: &[&own],
             declared: &[&declared],
+        };
+        match context.holds_goals() {
+            true => outside.restate_places(context, checked_from),
+            false => outside.restate_recorded(context, solved_from, checked_from)?,
         }
-        .restate_recorded(context, solved_from, checked_from)?;
+    }
+
+    if context.holds_goals() {
+        let types = (!context.is_witness_declaration(&def.name))
+            .then(|| vec![(def.name, type_, universe_context)]);
+        return Ok(Reached::Holding { item, types });
     }
 
     if let Item::Rec(rec) = &item {
@@ -778,7 +782,25 @@ fn elaborate_module_nominal(
         }
     };
 
+    let formers = names
+        .iter()
+        .zip(&entries)
+        .map(|(name, entry)| Made::former(*name, entry).body)
+        .collect::<Vec<_>>();
+    let (local_refs, former_refs) = (
+        locals.iter().collect::<Vec<_>>(),
+        formers.iter().collect::<Vec<_>>(),
+    );
+
     if context.holds_goals() {
+        // A place names a member by its former, as a finished item's does. No level is closed yet, so none is stamped.
+        Outside {
+            owned: &BTreeSet::new(),
+            instance: &Universes::default(),
+            locals: &local_refs,
+            declared: &former_refs,
+        }
+        .restate_places(context, checked_from);
         return Ok(Reached::Holding {
             item: of_entries(&names, &entries),
             types: None,
@@ -792,15 +814,6 @@ fn elaborate_module_nominal(
     }
 
     // The item is whole: each member's local gives way to its former as its entry spells it, whose domains name no member, and the entries are registered as the declarations they are from here on.
-    let formers = names
-        .iter()
-        .zip(&entries)
-        .map(|(name, entry)| Made::former(*name, entry).body)
-        .collect::<Vec<_>>();
-    let (local_refs, former_refs) = (
-        locals.iter().collect::<Vec<_>>(),
-        formers.iter().collect::<Vec<_>>(),
-    );
     for (name, entry) in names.iter().zip(entries) {
         match entry {
             Nominal::Inductive(family) => {
@@ -1157,12 +1170,10 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
         let witness = names
             .iter()
             .any(|name| context.is_witness_declaration(name));
+        outside.restate_places(context, checked_from);
         let types = match witness {
             true => None,
-            false => {
-                outside.restate_places(context, checked_from);
-                Some(outside.declared_types(context, &rec)?)
-            }
+            false => Some(outside.declared_types(context, &rec)?),
         };
         return Ok(Reached::Holding {
             item: Item::Rec(rec),
@@ -1716,14 +1727,9 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
                     .map_err(|error| error.in_declaration(declared.iter().copied()))?,
                 None => false,
             };
-            // What is taken out answers nothing, and what stands answers around its goals.
-            match published {
-                true => {
-                    context.restore_budget();
-                    file_places_around_goals(context, recorded);
-                }
-                false => context.truncate_checked(recorded),
-            }
+            // What stands answers around its goals, and so does what is taken out: its text is read whatever may read the declaration.
+            context.restore_budget();
+            file_places_around_goals(context, recorded);
 
             return Ok(Elaborated::Held {
                 item: held,

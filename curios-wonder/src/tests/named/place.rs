@@ -403,6 +403,31 @@ fn the_places_around_a_goal_answer_their_types() {
     assert_eq!(type_("open", 0), None);
 }
 
+/// A witness, a family and a definition whose own type holds a goal answer at the places around it as they do once it is filled, though nothing reads the declaration until then.
+#[test]
+fn the_places_around_a_goal_answer_where_its_declaration_is_taken_out() {
+    const WITNESS: &str = "concept Painted(A: Type): pub Type { paint(A) -> /std/Str, twice(A) -> /std/Str }\nsatisfy Painted(/std/Nat) { paint(shown) => ?, twice(again) => \"twice\" }\n/std/print(\"\")";
+    const FAMILY: &str = "induct Tree: Type | leaf(k: ?) | node(n: /std/Nat, trees: /std/List/Sized(Tree, n)) end\n/std/print(\"\")";
+    const DEFINITION: &str = "def f(n: /std/Nat) -> ? => n;\n/std/print(\"\")";
+    let type_ = |program: &str, written: &str| match at(program, written, 0, 0)
+        .map(|answer| answer.stands)
+    {
+        Some(Stands::Local { type_, .. }) => type_,
+        stands => panic!("no local stands at `{written}`: {stands:?}"),
+    };
+
+    for (program, filled, written) in [
+        (WITNESS, "\"\"", "shown)"),
+        (WITNESS, "\"\"", "again)"),
+        (FAMILY, "/std/Nat", "n))"),
+        (DEFINITION, "/std/Nat", "n:"),
+    ] {
+        let told = type_(program, written);
+        assert!(told.is_some(), "`{written}`");
+        assert_eq!(told, type_(&program.replace('?', filled), written));
+    }
+}
+
 /// A recursion that holds a goal names its members as a finished one does, by the paths their reader finds them by, where a binder is bound and where it is read: here one across two modules, since a member of the reader's own module is spelled as its bare name is.
 #[test]
 fn a_recursion_that_holds_a_goal_names_its_members_by_path() {

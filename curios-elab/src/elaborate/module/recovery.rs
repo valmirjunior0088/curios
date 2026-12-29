@@ -111,16 +111,28 @@ impl ItemMark {
 
     /// What a refusal and a void attempt alike take back before their declarations: the terms recorded with what each settled at, the words resolved, what it states that opens a kept representation, the places settled, the binders its proofs read, the rows of matches of one arm watched, the written sites opened, and the parked work.
     fn unwind(self, context: &mut Context) {
-        context.truncate_checked(self.checked);
         context.truncate_resolved(self.resolved);
-        context.truncate_exposed(self.exposed);
         context.truncate_settled(self.settled);
+        context.truncate_sites(self.sites);
+        self.release(context);
+    }
+
+    /// What [`ItemMark::unwind`] takes back beside what the item's text says: the terms recorded, what it states that opens a kept representation, the binders its proofs read, the rows watched and the parked work.
+    fn release(self, context: &mut Context) {
+        context.truncate_checked(self.checked);
+        context.truncate_exposed(self.exposed);
         context.truncate_credited(self.credited);
         context.truncate_lone_arms(self.lone_arms);
-        context.truncate_sites(self.sites);
         context.take_parked();
         // The wake signals the item's solutions raised, now that nothing is parked to wake.
         context.wake_parked();
+    }
+
+    /// Take out an item that wrote a goal and cannot be published by its types alone: undone as a refused one is, but for what its text says, which its record answers with.
+    pub fn take_out(self, context: &mut Context, declared: &[Global]) {
+        self.release(context);
+        withdraw(context, declared);
+        Self::close(context);
     }
 
     /// Close the universe stores as a successful boundary closes them, then abandon every speculative scope the unwinding left open: the brackets on the resolution cycle release by hand on their success paths, and an error unwinds past every one of them, so this is the one place a scope can be closed with no rollback pending.

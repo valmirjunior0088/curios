@@ -2010,7 +2010,7 @@ fn came_to(
         }) => {
             // An item that could not be published by its types alone is taken out as a refused one is, and what reaches it is withheld.
             if !published && context.needs_nothing() {
-                mark.undo(context, names);
+                mark.take_out(context, names);
             }
             Outcome::Held {
                 item,
