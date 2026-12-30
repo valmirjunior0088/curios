@@ -514,6 +514,7 @@ impl EntailmentSyntax {
             equality.family,
             equality.refl,
             equality.sym,
+            equality.cong,
             or_first,
             or_second,
             prove,
