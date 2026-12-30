@@ -56,7 +56,7 @@ A stuck form is compared with every fact in force that it could be, and with no 
 - **One round for each arm.** A spelling worked out again reads the others as they stood before that arm.
 - **The lookup narrows and never answers.** A guard is found by its head and then its parts. A head that a checker may unfold, an operation that may collapse to an operand, a part that is or may be a proof, and an unsolved hole each match anything. What is found is put to conversion.
 - **That a part is a proof is told by where it stands, and never by working out its proposition at a form.** An operation's signature says which operand is its proof, so `List/get(xs, i, @g)` is found by the list and the index. Of a call the head's declared type says it, read once for a head; an argument it does not settle may be one, whether it is a local or written out: `w(3, @h)` is `w(3)`, whose proof is `Eq/refl()`.
-- **What ends a circle of facts** is [Facts that lead round come to an end wherever the circle runs](204-facts-that-lead-round-come-to-an-end.md)'s.
+- **What ends a circle of facts** is an entry of [this area's findings](000-findings.md).
 
 ## Open
 
