@@ -153,6 +153,8 @@ const STATED: Stated = Stated {
         (Growth::ListMatchPatterns, "elaborate", MATCHES_NEST),
         (Growth::ListMatchPatterns, "certify", MATCHES_NEST),
         (Growth::ListMatchPatterns, "erase", MATCHES_NEST),
+        (Growth::GuardChain, "elaborate", GENERATED_PROGRAMS),
+        (Growth::AliasReaders, "erase", GENERATED_PROGRAMS),
     ],
 };
 
