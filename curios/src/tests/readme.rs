@@ -13,7 +13,7 @@ use {
 };
 
 /// The file the README has its reader save the error example in, which is the path `check` prints.
-const ERROR_EXAMPLE: &str = "sized.crs";
+const ERROR_EXAMPLE: &str = "average.crs";
 
 fn readme() -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../README.md");

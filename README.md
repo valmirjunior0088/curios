@@ -18,42 +18,49 @@ Curios is a dependently typed programming language that compiles to WebAssembly.
 
 ## A taste
 
-The standard library keeps a list which carries its own length around in its type. It is written in `List/Sized.crs`, so it goes by the name `List/Sized`, and it is a list beside the fact that it holds `n` elements:
+Here is the average of a list, in `average.crs`. It is one line long, and you may well have shipped it before:
 
 ```crs
-pub struct Sized(T: Type, n: Nat): pub Type {
-    list: List(T),
-    @counted: Holds(List/length(list) == n),
-}
+use /std/{Fmt, List, Nat}
+
+def average(xs: List(Nat)) -> Nat =>
+    List/fold(xs, 0, (x, sum) => x + sum) / List/length(xs);
+
+Fmt/print("%\n")(average([2, 3, 7]))
 ```
 
-That length is not a comment, and nobody has to remember to check it. Try telling the compiler that an empty list holds one element, in `sized.crs`:
-
-```crs
-use /std/{Nat, List}
-
-pub def empty: List/Sized(Nat, 0) =
-    List/Sized/nil();
-
-pub def single: List/Sized(Nat, 1) =
-    empty;
-```
-
-Then ask what it makes of that, with `curios check sized.crs`:
+Ask the compiler what it makes of that, with `curios check average.crs`:
 
 ```text
-type mismatch
-│  inferred: `List/Sized(Nat, 0)`
-│  expected: `List/Sized(Nat, 1)`
-│  `0` and `1` differ
+undischarged bound
+│  the bound of the `/` operator was not discharged
+│  nothing discharged `/std/ops/Div/Ok(List/length(xs))`
+│  it fails at `List/length(xs) = 0`
+│  an operator takes no written arguments
+│  guard the operation with `List/length(xs) != 0`
+│  or call `/std/ops/Div/div(@T, a, b, @proof)`
 │
-│  7 │     empty;
-│    │     ^^^^^
+│  4 │     List/fold(xs, 0, (x, sum) => x + sum) / List/length(xs);
+│    │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 │
-└─ [error] sized.crs:7:5
+└─ [error] average.crs:4:5
 ```
 
-`List/Sized(Nat, 0)` and `List/Sized(Nat, 1)` are simply different types, so the off-by-one never reaches the generated program — there is nothing to test for, because there is nothing to run. And the `counted` field that made that work does its thinking at compile time and then goes home: a proof weighs nothing, so a `List/Sized` in the WebAssembly is exactly the list.
+It fails for the empty list, and the compiler says so before anybody else gets to. The way out is not a proof. It is deciding what an empty list should answer:
+
+```crs
+use /std/{Fmt, List, Nat, Option}
+
+def average(xs: List(Nat)) -> Option(Nat) =>
+    match List/length(xs)
+    | 0 => Option/none()
+    | n => Option/some(List/fold(xs, 0, (x, sum) => x + sum) / n)
+    end;
+
+Fmt/print("% %\n")(average([2, 3, 7]))(average([]))
+```
+
+Now `curios run average.crs` prints `some(4) none()`: four for the first list, and nothing for the empty one. There is a proof in there that `n` is not zero, only you did not write it: the compiler found it in the arm before, did its thinking at compile time and went home, so it weighs nothing in the WebAssembly.
 
 ## What you get
 
