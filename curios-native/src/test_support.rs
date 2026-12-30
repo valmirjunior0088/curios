@@ -54,6 +54,8 @@ pub fn start_test_engine() {
 
 /// What `work` answers while the system starts this process no thread, or `None`, `work` not run, where the limit does not hold it: a system may count no thread against it, and a user may be held to none. Which is asked of the system, by a thread, and not guessed from its name and the user's, since a user who is not root may be held to none as well. The limit is the whole process's, so nothing else a test needs a thread for runs beside `work`.
 pub fn starting_no_thread<T>(work: impl FnOnce() -> T) -> Option<T> {
+    // macOS lowers a user's maximum to what it grants one, whatever limit is set, and takes no higher one back: set once as it stands, the limit read is one it takes back.
+    setrlimit(Resource::Nproc, getrlimit(Resource::Nproc)).expect("the limit is set as it stands");
     let whole = getrlimit(Resource::Nproc);
     let none = Rlimit {
         current: Some(0),
