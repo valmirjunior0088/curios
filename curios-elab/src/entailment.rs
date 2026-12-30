@@ -294,6 +294,7 @@ fn entail_part(context: &mut Context, bound: &Term, reduced: &Term) -> Result<En
 /// - **Asked only where the refusal says that the facts were not searched.** A comparison is proved by refuting its negation beside them, which finds what they refute without it.
 /// - **Asked last, once, and of the bound whole**, but of two conditions the second of which needs the first, where each asks it of itself: so what a fact proves is proved as it was, and the scope, which is one for every part of the bound, is read once more and no oftener.
 /// - **Asked once nothing the bound or its scope holds waits**, a refused bound being asked again as each metavariable is solved, and never inside an asking of the procedure's own.
+/// - **Asked by an attempt that may stand.** One that read a declaration before it finished is made again whatever it comes to ([`Context::need`]), as often as it meets another, and is refused what a value of that declaration may prove outright.
 /// - **On a budget of its own**, as large as a declaration's, since it only helps. A run out is told ([`Conclusion::Unfinished`]), and so is a bound of its own that the search stopped at ([`Refusal::leave_cut_short`]). In a case of a claim it is on what the claim's cases have, which is all they may take together.
 fn by_a_contradiction(
     context: &mut Context,
@@ -305,7 +306,7 @@ fn by_a_contradiction(
         Conclusion::Unsearched | Conclusion::Lawless(_)
     );
     let within = context.entailing() || context.asking_again() || context.is_on_hypotheses();
-    if !unsearched || within {
+    if !unsearched || within || !context.needs_nothing() {
         return Ok(Entailed::Refused(refusal));
     }
     let frames = context.hold_frames();

@@ -879,8 +879,20 @@ pub def stuck(r: Nat, n: Nat, d: from(step(Scan/cont(r)), n)) -> False =>
 
 /// What `compile` answers, beside the attempts a need made void while it ran: the elaborator's samples of them ([`DEMAND_VOID`]), counted.
 pub fn with_voids<T>(compile: impl FnOnce() -> T) -> (T, usize) {
+    let (answer, voids, _) = with_voids_and("", compile);
+
+    (answer, voids)
+}
+
+/// [`with_voids`], beside how often the span `named` was opened meanwhile.
+pub fn with_voids_and<T>(named: &str, compile: impl FnOnce() -> T) -> (T, usize, usize) {
     let capture = Capture::default();
     let answer = trace(capture.clone(), Recorded::Costs(&[]), compile);
+    let timeline = capture.timeline();
 
-    (answer, capture.timeline().observed(DEMAND_VOID).count())
+    (
+        answer,
+        timeline.observed(DEMAND_VOID).count(),
+        timeline.named(named).count(),
+    )
 }

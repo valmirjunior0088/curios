@@ -158,6 +158,11 @@ pub fn or_by_cases(
         };
     }
 
+    // An attempt that waits for a declaration is made again whatever it comes to ([`Context::need`]), so no case is opened in it.
+    if !context.needs_nothing() {
+        return Ok(Entailed::Refused(refusal));
+    }
+
     let splitting = Splitting::of(context);
     let ((proved, splitting), units) = context.on_cases(|context| {
         context.with_splitting(splitting, |context| by_cases(context, claim, &refusal))

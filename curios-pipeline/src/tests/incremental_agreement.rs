@@ -563,6 +563,42 @@ pub def limit: Nat = base + 2;
     assert_eq!(lints_of(&over), lints_of(&whole));
 }
 
+/// A claim refused in an attempt that waits for a declaration is searched no further there, neither for facts that contradict one another nor by cases: the attempt is made again for each declaration it meets, and in the one that stands each claim here computes to `true` and is searched for nothing.
+#[test]
+fn a_claim_refused_by_a_void_attempt_is_searched_no_further() {
+    let base = "use /std/{Nat, Bool, Option, prove}
+use /std/Bool/{Holds}
+
+pub def inner(n: Nat) -> Option(Nat) => match n | 0 => Option/none() | k + 1 => Option/some(k) end;
+
+pub def outer(n: Nat) -> Option(Nat) => inner(n);
+
+pub def full(o: Option(Nat)) -> Bool => match o | some(_) => true | none() => false end;
+
+pub def given(n: Nat, @_: Holds(full(outer(n)))) -> Nat => n;
+";
+    let baseline = unit_of(base);
+    let searched = |added: &str| {
+        let edited = fill!("${base}\n${added}\n", base, added);
+        let (_, voids, searches) = with_voids_and("entailment::contradiction", || {
+            recompile_over(&edited, &baseline).expect("the edit compiles over the baseline")
+        });
+
+        (voids, searches)
+    };
+
+    let (voids, searches) = searched("pub def both: Nat = given(3) + given(4);");
+    assert!(voids > 0, "a need makes an attempt of the recompile void");
+    assert_eq!(searches, 0);
+
+    // An attempt that stands makes the search, its facts contradicting one another.
+    let (voids, searches) = searched(
+        "pub def any(b: Bool, n: Nat, q: Holds(n < 3), r: Holds(5 < n)) -> Holds(b) => prove();",
+    );
+    assert_eq!(voids, 0);
+    assert!(searches > 0);
+}
+
 /// A declaration whose first attempt a need made void files each place it settled once, as the whole compile files it.
 #[test]
 fn a_declaration_a_need_made_void_files_its_settled_places_once() {
