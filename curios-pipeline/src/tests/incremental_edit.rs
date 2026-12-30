@@ -287,6 +287,29 @@ pub def measured: Nat = Measured/measure(2);
     assert_stored_alike(&unit_of(&inserted), &incremental);
 }
 
+/// What an edit adds finds a kept witness it does not name: `measured` calls the method, and only its goal says which witness the baseline holds answers it.
+#[test]
+fn an_added_declaration_finds_a_kept_witness_it_does_not_name() {
+    let base = "use /std/{Nat}
+
+pub concept Measured(A: Type): pub Type {
+    measure(A) -> Nat,
+}
+
+satisfy Measured(Nat) {
+    measure(n) => n,
+}
+";
+    let edited = fill!(
+        "${base}\npub def measured: Nat = Measured/measure(2);\n",
+        base
+    );
+
+    let incremental = recompile_over(&edited, &unit_of(base)).unwrap();
+
+    assert_stored_alike(&unit_of(&edited), &incremental);
+}
+
 /// A struct literal names its declaration in the registry rather than by a variable, so an item building one asked for the declaration's entry, and is elaborated again where the entry came out another way.
 #[test]
 fn an_edited_struct_recompiles_the_items_that_construct_it() {

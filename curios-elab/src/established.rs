@@ -12,12 +12,13 @@
 
 use {
     super::{Defined, Error, Question, laws_digest, part_digest},
-    crate::{Called, Classifications, Law},
+    crate::{Called, Classifications, Law, Traces},
     curios_common::{Authored, Mount, OnceMap, Qualifier},
     curios_core::{
         ConceptDecl, Declarations, Global, InductDecl, Item, Made, MemberDefinition, Nominal,
         Place, Places, Sharing, StructDecl, Term, Totality, WitnessKey,
     },
+    curios_rules::Graded,
     curios_surface::{Islands, island_as_named},
     std::{
         cell::RefCell,
@@ -67,6 +68,8 @@ struct Standing<'a> {
     islands: Option<&'a Islands>,
     /// Which of its items this unit answers for, where it is a baseline ([`Answering`]). `None` for a unit in scope, which answers for every name it holds.
     answering: Option<RefCell<Answering>>,
+    /// What each of its declarations asked and what was concluded of it, where it is a baseline: why a recursion it keeps is not shown to end is read off them ([`Standing::graded`]).
+    traces: Option<&'a Traces>,
     /// Whether this unit is other than the one the baseline was compiled after ([`Established::keeping`]).
     moved: bool,
     /// Whether this unit is the compiler's own ([`Established::fixed`]).
@@ -251,6 +254,19 @@ impl<'a> Standing<'a> {
         }
     }
 
+    /// The recursion `name` is of, as this unit's elaboration graded it, and its place in it, where this is a baseline that answers for it and it is not shown to end.
+    fn graded(&self, name: &Global) -> Option<(&Graded, usize)> {
+        if !self.answers(name) {
+            return None;
+        }
+        let graded = self.traces?.graded(name)?;
+        let Place::Member { member, .. } = self.places().place(name)? else {
+            unreachable!("a recursion alone is graded, and each of its names is a member's");
+        };
+
+        Some((graded, member as usize))
+    }
+
     /// The witnesses this unit answers for, in the order of their names: by concept, then by key.
     fn witnesses(&self) -> impl Iterator<Item = &Global> + '_ {
         self.places().witnesses().filter(|name| self.answers(name))
@@ -301,6 +317,7 @@ impl<'a> Established<'a> {
                     classifications,
                     islands: None,
                     answering: None,
+                    traces: None,
                     moved: false,
                     fixed: false,
                 })
@@ -323,6 +340,7 @@ impl<'a> Established<'a> {
                     classifications: unit.classifications,
                     islands: unit.islands,
                     answering: None,
+                    traces: None,
                     moved: false,
                     fixed: false,
                 })
@@ -357,6 +375,7 @@ impl<'a> Established<'a> {
         baseline: &'a Declarations,
         places: &'a Places,
         classifications: &'a Classifications,
+        traces: &'a Traces,
         moved: &[bool],
     ) -> Self {
         assert_eq!(
@@ -376,6 +395,7 @@ impl<'a> Established<'a> {
             // Never asked of a baseline: the unit being compiled answers for its own names by what its own lowering recorded.
             islands: None,
             answering: Some(RefCell::new(Answering::Kept(HashSet::new()))),
+            traces: Some(traces),
             moved: false,
             fixed: false,
         });
@@ -502,6 +522,11 @@ impl<'a> Established<'a> {
     /// The definition a unit in scope declares under `name`.
     pub(crate) fn definition(&self, name: &Global) -> Option<Defined<'_>> {
         self.find(|unit| unit.definition(name, &self.published))
+    }
+
+    /// The recursion `name` is of, as it was graded, and its place in it, where the baseline keeps it and it is not shown to end. A unit in scope says nothing of why one of its own is not: its calls are written in a text its reader does not have.
+    pub(crate) fn graded(&self, name: &Global) -> Option<(&Graded, usize)> {
+        self.find(|unit| unit.graded(name))
     }
 
     pub(crate) fn induct_decl(&self, name: &Global) -> Option<&InductDecl> {

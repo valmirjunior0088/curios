@@ -190,18 +190,21 @@ impl<'s> Program<'s> {
         }
     }
 
-    /// The witness registered under `(concept, key)`, if any: the unit's own, or the one a unit in scope declares there, made of its definition's own type and universe context and the module its unit declares it in.
+    /// The witness registered under `(concept, key)`, if any: the unit's own, or the one a unit in scope declares there, made of its definition's own type and universe context and the module its name states.
     pub fn witness(&self, concept: &Global, key: &WitnessKey) -> Option<Witness> {
         if let Some(witness) = self.witness_table.get(&(*concept, *key)) {
             return Some(witness.clone());
         }
         let scope = self.scope?;
         let name = scope.witness(concept, key)?;
+        let Global::Witness(id) = &name else {
+            unreachable!("a witness is found at a key by its name, which states it");
+        };
         let defined = scope.definition(&name)?;
 
         Some(Witness {
             name,
-            module: scope.island(&name)?,
+            module: *id.module(),
             universe_context: defined.universe_context.clone(),
             signature: defined.type_.clone(),
         })
@@ -341,11 +344,12 @@ impl<'s> Program<'s> {
             .extend(members.map(|(place, name)| (name, (Rc::clone(&graded), place))));
     }
 
-    /// The recursion of the unit `name` is of, as it was graded, and its place in it, where it is not shown to end.
+    /// The recursion of the unit `name` is of, as it was graded, and its place in it, where it is not shown to end: one made here, or one the baseline keeps ([`Established::graded`]).
     pub fn graded(&self, name: &Global) -> Option<(&Graded, usize)> {
-        self.graded
-            .get(name)
-            .map(|(graded, place)| (&**graded, *place))
+        match self.graded.get(name) {
+            Some((graded, place)) => Some((&**graded, *place)),
+            None => self.scope?.graded(name),
+        }
     }
 
     /// Take out everything recorded of the definition `name`: what an attempt that is undone leaves, since the next records nothing where it concludes nothing.

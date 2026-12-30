@@ -2023,6 +2023,7 @@ pub fn compile_lowered(
             baseline.core(),
             baseline.places(),
             baseline.classifications(),
+            baseline.traces(),
             moved,
         ),
         None => established,

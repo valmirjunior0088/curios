@@ -164,6 +164,7 @@ pub fn elaborated_over(
         std.core(),
         std.places(),
         std.classifications(),
+        std.traces(),
         &vec![false; predecessors.units().len()],
     );
     let mut context = tables.context();
