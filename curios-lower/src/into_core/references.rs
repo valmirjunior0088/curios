@@ -219,7 +219,7 @@ fn struct_references(
     globals(&struct_decl.arity.mentions()).into_iter().collect()
 }
 
-/// A definition that is a type or an alias: the declaration it stands for, where one heads its body, and, of a type, every top-level name its body mentions. A tuple type, a function type and a type a parameter heads stand for no declaration; a type a `match` answers stands for none and states none of the names its arms hold.
+/// A definition that is a type or an alias: the declaration it stands for, where one heads its body, and, of a type, every top-level name the terms it is written of mention ([`Lowered::written_of`]). A tuple type, a function type and a type a parameter heads stand for no declaration; a type a `match` answers stands for none and states none of the names its arms hold.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct AliasEdge {
@@ -229,6 +229,16 @@ pub struct AliasEdge {
     /// Whether whoever writes the alias writes whatever its target does ([`Lowered::reaches_all_of_its_target`]).
     pub whole: bool,
     pub dependencies: Option<Vec<curios_core::Global>>,
+}
+
+/// Every top-level name `terms` mention, each once, in the order of the names.
+fn names_of(terms: &[&Lowered]) -> Vec<curios_core::Global> {
+    terms
+        .iter()
+        .flat_map(|term| globals(&term.mentions()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 /// The type or the alias a definition of `type_` whose value is `body` is, where it is either.
@@ -246,7 +256,7 @@ fn alias_of(type_: &Lowered, body: &Lowered) -> Option<AliasEdge> {
         target,
         whole: body.reaches_all_of_its_target(),
         dependencies: (is_type && !body.is_answered_by_a_match())
-            .then(|| globals(&body.mentions())),
+            .then(|| names_of(&body.written_of())),
     })
 }
 

@@ -219,6 +219,26 @@ impl Lowered {
         }
     }
 
+    /// The terms a type is written of, where this value is one: what it answers under its parameters, and what the `let`s it opens with hold, each read the same way. What a parameter or such a `let` is annotated with is none of them: who reads the type meets the value alone.
+    pub fn written_of(&self) -> Vec<&Lowered> {
+        let mut written = Vec::new();
+        let mut pending = vec![self];
+        while let Some(term) = pending.pop() {
+            match &**term {
+                Node::Core(Subterm::Func(Func { telescope, .. })) => {
+                    pending.push(telescope.terminal());
+                }
+                Node::Core(Subterm::Let(block)) => {
+                    pending.push(block.tail().body());
+                    pending.extend(block.bindings().iter().map(|binding| binding.value()));
+                }
+                _ => written.push(term),
+            }
+        }
+
+        written
+    }
+
     /// What this value answers, read as it is written: itself under its parameters and past the `let`s it opens with.
     fn answer(&self) -> &Lowered {
         let mut term = self;

@@ -215,6 +215,43 @@ fn a_type_no_declaration_heads_states_what_it_names() {
     }
 }
 
+/// A public name of a private type states what that type answers, and no type its parameter is annotated with, nor one a `let` on the way is: who reads the public name meets neither.
+#[test]
+fn an_alias_states_no_type_an_annotation_names() {
+    let program = |answered: &str, beside: &str| {
+        fill!(
+            r#"
+            mod M {
+                struct Hidden : Type { Type }
+                def hidden : Hidden = Hidden(Type);
+                struct Open(A : Type) : pub Type { value : A }
+                pub struct Shown(A : Type) : pub Type { value : A }
+                def Within(_ : Hidden) -> Type => Open(${answered});
+                pub def Alias : Type = Within(hidden);
+                pub def Beside : Type = let within(_ : Hidden) -> Type => ${beside}; within(hidden);
+                pub def Held : Type = let held : Hidden = hidden; Open(Type);
+            }
+            Type
+            "#,
+            answered,
+            beside
+        )
+    };
+
+    run(&program("Type", "Shown(Type)"));
+    for (answered, beside, private) in [
+        ("Hidden", "Shown(Type)", "Hidden"),
+        ("Type", "Shown(Hidden)", "Hidden"),
+        ("Type", "Open(Type)", "Open"),
+    ] {
+        let error = run_err(&program(answered, beside));
+        assert!(
+            error.contains(&format!("names the private `{private}`")),
+            "{answered}, {beside}: {error}"
+        );
+    }
+}
+
 /// A `let` ahead of what a type answers leaves it the alias it is: the representation it exposes is audited.
 #[test]
 fn a_type_past_a_let_is_an_alias_of_what_heads_it() {
