@@ -758,6 +758,24 @@ fn an_endless_guard_is_paid_for_once_by_all_the_bounds_in_its_scope() {
     }
 }
 
+/// A refusal in an arm whose guard never ends is told for as much on any budget: that the facts of the arm rule it out is a line beside the refusal, and the guard is computed no further for it on more.
+#[test]
+fn a_refusal_under_an_endless_guard_costs_the_same_on_any_budget() {
+    let source = under_an_endless_guard("", "\"x\"");
+    // The prelude is restored once a thread, and its restore is no part of the count.
+    assert_eq!(elaborates(&grown(Growth::Matches, 1)), Ok(()));
+    let [less, more] = [1_000_000, 10_000_000].map(|budget| {
+        let before = looks();
+        let refused = elaborates_within(&source, budget).expect_err("a text is no number");
+        let looked = looks() - before;
+        assert!(refused.contains("TypeMismatch"), "{refused}");
+
+        looked
+    });
+
+    assert!(more < less * 2, "{less} on a million units, {more} on ten");
+}
+
 /// Ten thousand one hundred `+` in one function are emitted as a module the engine validates, written in one expression and as a `let` chain: each operator's value dies where the next is written, so the emitter folds their locals by liveness onto a few, where a local apiece would pass the engine's fifty thousand.
 #[test]
 fn ten_thousand_operators_in_one_function_fit_the_engine_s_locals() {

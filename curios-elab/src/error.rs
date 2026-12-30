@@ -7,9 +7,9 @@ mod tests;
 
 use {
     super::{
-        Answer, Context, CutShort, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Refuted,
-        RuledOut, Stopped, ToldConditions, asked_shown, evaluated_for_reader, goal_shown,
-        made_by_own, reduce_by_name, refuted_arm, written,
+        Answer, Context, CutShort, DEAD_ARM_ALLOWANCE, HYPOTHESES_PART, Half, Held, HeldFrames,
+        OpenedBy, Pending, Refusal, Refuted, RuledOut, Stopped, ToldConditions, asked_shown,
+        evaluated_for_reader, goal_shown, made_by_own, reduce_by_name, refuted_arm, written,
     },
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, Symbol, variants,
@@ -4232,7 +4232,12 @@ impl Error {
             );
         let dead = match told {
             true => Ok(Refuted::NotShown),
-            false => context.reporting(|context| refuted_arm(context, &frames)),
+            // On what a guard is asked the same on, and as much for the last step of the procedure, which alone reads what a matched value says of its indices and has a part of what the question has: a search reads each guard again on ten times more, as far as the budget it is asked on.
+            false => context.reporting(|context| {
+                context.aside(HYPOTHESES_PART * DEAD_ARM_ALLOWANCE, |context| {
+                    refuted_arm(context, &frames)
+                })
+            }),
         };
         let mut error = match dead {
             Ok(Refuted::Shown(told)) => error.in_dead_arm(told, &DeadArm::Facts),
