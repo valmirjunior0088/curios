@@ -429,14 +429,15 @@ fn solved(
     context.with_frame(|context| {
         let (labels, targets) = open_payload(context, payload);
         let sides = [left.clone(), right.clone()];
-        let Invert::Solved(variables) =
+        let Invert::Solved(solved) =
             solve_case_indices(context, &indices, &sides, &targets, &labels)?
         else {
             return Ok(None);
         };
-        context.refine_solved(&variables);
+        context.refine_solved(&solved.solutions);
         let apart = !are_one(context, left, right, false)?;
-        let read = variables
+        let read = solved
+            .solutions
             .iter()
             .filter(|(name, _)| !labels.contains(name))
             .map(|(name, _)| Term::free_var(name))

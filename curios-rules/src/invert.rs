@@ -112,9 +112,18 @@ pub fn pinned_instance(
 
 /// The outcome of inversion: the solution of a case's index equations, or a definite clash that makes the case unreachable.
 pub enum Invert {
-    /// The equations' most-general solution: the flexible variables it solved, as one idempotent substitution.
-    Solved(Vec<(Free, Term)>),
+    /// The equations' most-general solution.
+    Solved(Solved),
     Impossible,
+}
+
+/// The flexible variables the index equations of a case solved.
+#[derive(Debug, Default)]
+pub struct Solved {
+    /// Each variable with its value, as one idempotent substitution, a value being its side of the equation as it reduces.
+    pub solutions: Vec<(Free, Term)>,
+    /// The side each was read off, in their order, as the index was written: what a checker types in the solution's place.
+    pub written: Vec<Term>,
 }
 
 /// Open a constructor's instantiated telescope with `vars` and read the index targets it terminates in.
@@ -185,15 +194,21 @@ fn fits_its_variable<J: Judge>(judge: &mut J, name: &Free, value: &Term) -> Resu
         return Ok(false);
     };
 
-    fits_its_type(judge, &type_, value)
+    Ok(fits_its_type(judge, &type_, value)? != Some(false))
 }
 
-/// Whether `value` has `type_`, the type a variable it would be solved for is declared at, where the equation's own type does not say so. The equation is homogeneous, its two sides at one type ([`Unifier::homogeneous`]), and the variable is checked at that type by subsumption, so its own type may sit below it, while the value is typed at it. Subsumption holds a sort below another by its level, and a function type below another by its answer (`documentation/design/theory/subsumption-is-a-relation-not-a-traversal-order.md`), so: where `type_` is a sort, the value is a type whose own sort `type_` may not hold, and it fits only where the judge holds it below; where `type_` is a function type, the value is applied to its parameters, assumed beneath it ([`Judge::under_parameters`]), and fits where what it answers fits the type's answer there. Any other type is the equation's by conversion, which the value inhabits.
-fn fits_its_type<J: Judge>(judge: &mut J, type_: &Term, value: &Term) -> Result<bool, J::Error> {
+/// Whether `value` has `type_`, the type a variable it would be solved for is declared at, where the equation's own type does not say so. The equation is homogeneous, its two sides at one type, and the variable is checked at that type by subsumption, so its own type may sit below it, while the value is typed at it. Subsumption holds a sort below another by its level, and a function type below another by its answer (`documentation/design/theory/subsumption-is-a-relation-not-a-traversal-order.md`), so: where `type_` is a sort, the value is a type whose own sort `type_` may not hold, and it fits only where the judge holds it below; where `type_` is a function type, the value is applied to its parameters, assumed beneath it ([`Judge::under_parameters`]), and fits where what it answers fits the type's answer there. Any other type is the equation's by conversion, which the value inhabits.
+///
+/// `None` where `type_` is neither a sort nor a function's into one: such a variable is at the equation's own type, and nothing is asked of its value here.
+pub fn fits_its_type<J: Judge>(
+    judge: &mut J,
+    type_: &Term,
+    value: &Term,
+) -> Result<Option<bool>, J::Error> {
     let forced = judge.force(type_)?;
 
     match &*forced {
-        Subterm::Sort(_) => judge.sort_below(value, &forced),
+        Subterm::Sort(_) => judge.sort_below(value, &forced).map(Some),
         Subterm::FuncType(FuncType { telescope }) => {
             judge.under_parameters(telescope, |judge, arguments, answer| {
                 // The answer as the value writes it: a lambda's own body, unreduced.
@@ -217,7 +232,7 @@ fn fits_its_type<J: Judge>(judge: &mut J, type_: &Term, value: &Term) -> Result<
                 judge.level(&answer, |judge| fits_its_type(judge, &answer, &applied))
             })
         }
-        _ => Ok(true),
+        _ => Ok(None),
     }
 }
 
@@ -366,6 +381,7 @@ struct Unifier<'f> {
     flex: &'f [Free],
     refined: Vec<(Term, Term)>,
     solutions: Vec<(Free, Term)>,
+    written: Vec<Term>,
     equations: Vec<Equation>,
 }
 
@@ -375,6 +391,7 @@ impl<'f> Unifier<'f> {
             flex,
             refined: judge.refined(),
             solutions: Vec::new(),
+            written: Vec::new(),
             equations,
         }
     }
@@ -398,7 +415,10 @@ impl<'f> Unifier<'f> {
             }
         }
 
-        Ok(Invert::Solved(self.idempotent()))
+        Ok(Invert::Solved(Solved {
+            solutions: self.idempotent(),
+            written: self.written,
+        }))
     }
 
     /// Whether no equation the one at `position` names stands, so its two sides are at one type ([`Equation`]).
@@ -424,10 +444,15 @@ impl<'f> Unifier<'f> {
             return Ok(Step::Ok);
         }
         if self.homogeneous(position) {
-            for (variable, value) in variables.into_iter().zip([&target, &actual]) {
+            let equation = &self.equations[position];
+            let written = [equation.target.clone(), equation.actual.clone()];
+            let values = [&target, &actual].into_iter().zip(written);
+            for (variable, (value, written)) in variables.into_iter().zip(values) {
                 if let Some(name) = variable
                     && self.solve_one(judge, name, value)?
                 {
+                    self.written.push(written);
+
                     return Ok(Step::Ok);
                 }
             }
@@ -566,9 +591,9 @@ impl<'f> Unifier<'f> {
     }
 
     /// The solutions as one idempotent substitution: each round substitutes every solution into every value, so a chain of them is resolved in as many rounds as it is long, and no chain is longer than the solutions are many, none reaching its own variable.
-    fn idempotent(self) -> Vec<(Free, Term)> {
+    fn idempotent(&self) -> Vec<(Free, Term)> {
         let solved = Names::new(self.solutions.iter().map(|(name, _)| *name));
-        let mut solutions = self.solutions;
+        let mut solutions = self.solutions.clone();
         for _ in 0..solutions.len() {
             if !solutions
                 .iter()

@@ -2602,7 +2602,7 @@ pub fn enter_induct_case(
     let indices = family.indices(context)?;
     let inversion = solve_case_indices(context, &indices, family.actual_indices, &targets, labels)?;
     let (solutions, clash) = match inversion {
-        Invert::Solved(variables) => (variables, false),
+        Invert::Solved(solved) => (solved.solutions, false),
         Invert::Impossible => (Vec::new(), true),
     };
 

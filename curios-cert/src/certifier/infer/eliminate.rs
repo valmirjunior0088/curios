@@ -41,7 +41,9 @@ use {
         Atom, Bound, Build, Entry, Exhaustion, Free, GroundSort, InductArm, InductType, Probe,
         ReduceError, Reducer, Subterm, Telescope, Term, Variant,
     },
-    curios_rules::{Invert, another_case, scrutinee_solution, solve_indices, wholly_pinned},
+    curios_rules::{
+        Invert, another_case, fits_its_type, scrutinee_solution, solve_indices, wholly_pinned,
+    },
 };
 
 /// The term an elimination takes apart, as it is written, which says whether a proof has a size, and read two ways: by value, as typing reads it, and as a graded call reads it, a local an index inversion solved standing as written (`Certifier::graded`), so what an arm establishes of the scrutinee's size reaches the variable a call names. `kept` is whether a proof it is has a size at the type the elimination takes it at (`Certifier::sized_where_matched`).
@@ -268,13 +270,17 @@ pub fn assume_case_value(
     Ok(assumed)
 }
 
-/// Bind each variable the case solves to its solution, as a `let` binds a local, those `standing` has an entry for by the case's index equations and the scrutinee's own after them: the arm is checked as written, typing reads a solved variable at the type it is bound at, and every other reader reads the arm by value, the solution substituted. What the scope held of other locals that names the variable is read again where it is bound ([`Certifier::bind`]), and the enclosing `mark`/`retract` bracket retracts all of it with the arm.
+/// Bind each variable the case solves to its solution, as a `let` binds a local, the first of them by the case's index equations, each read off the side of `written` at its place, and the scrutinee's own after them: the arm is checked as written, typing reads a solved variable at the type it is bound at, and every other reader reads the arm by value, the solution substituted. What the scope held of other locals that names the variable is read again where it is bound ([`Certifier::bind`]), and the enclosing `mark`/`retract` bracket retracts all of it with the arm.
 ///
 /// **An index solution at its variable's type, the solutions substituted in it.** The unifier solves a variable only where its equation is homogeneous and the solution fits it, so the solution is checked there and the variable stays at the type it was declared at: a type inferred for the solution may be narrower, as a tuple's literal is inferred at its components' own sorts, and a call that takes the variable would refuse it.
 ///
 /// **Checked once all of it is in force.** A solution's type may name another solved variable, so each is checked after every variable is bound: `x: X`, solved to `0` where the case solves `X` to `Nat`, is checked at `Nat`.
 ///
-/// **An index of the scrutinee's type is not typed again.** It was typed as that type was formed, at its entry of the family's telescope. An arm around may since have put a case there that is at its entry only by an index equation left standing, which holds wherever that arm is reached. What is asked here is whether that entry's type is one the variable's admits (`standing`). Where it is not, as where a case holds a type in a smaller universe than its index is written in, the solution is checked itself. No type read off an entry of the item under judgment comes here, whose indices would not be typed yet: an entry that reads one is refused unjudged (`reads_itself`, `curios-cert/src/standing.rs`).
+/// **An index of the scrutinee's type is not typed again.** It was typed as that type was formed, at its entry of the family's telescope. An arm around may since have put a case there that is at its entry only by an index equation left standing, which holds wherever that arm is reached. What is asked here is whether that entry's type is one the variable's admits (`standing`). Where it is not, as where a case holds a type in a smaller universe than its index is written in, it is checked as any other. No type read off an entry of the item under judgment comes here, whose indices would not be typed yet: an entry that reads one is refused unjudged (`reads_itself`, `curios-cert/src/standing.rs`).
+///
+/// **Checked as its index was written.** A solution is that side as it reduces, which is one with it and of its type. Typed as it reduces, it would be text nobody wrote: what a call of the recursion being checked comes to is its body at a smaller argument, whose own arm solves the next, one body after another for as long as the budget lasts. Nothing in the arm is bound to the side as written, so typing it meets it in no type: a type reads the variable as the side computes, which is what the occurs check has read.
+///
+/// **A type by its level.** A variable declared at a sort, or a function into one, holds any type below it, and the side may be written at a higher one than what it comes to: `p.0`, declared a `Type` of its own level, where an arm around solved it to `List(A)`. So the solution is classified and held to that sort ([`fits_its_type`]), which types none of it.
 ///
 /// **The scrutinee at its case's type, not its own.** A case value is typed at its case's targets, and an index equation the unifier leaves standing — one between forms it does not take apart, as two calls — keeps the scrutinee's own type apart from them: over a case `at(f: (Nat) -> Nat, k: Nat): (f(k))`, `i : V(g(h))` stands for `at(f, k) : V(f(k))`. Bound at the scrutinee's type, the case would be a `let` holding a value of another type; bound at its own, each occurrence is typed as the case substituted in its place was.
 ///
@@ -286,11 +292,11 @@ pub fn assume_case_value(
 pub fn bind_solutions(
     certifier: &mut Certifier,
     solutions: &[(Free, Term)],
-    standing: &[Option<Term>],
+    (written, standing): (&[Term], &[Option<Term>]),
     entering: Entering,
     case: Option<&Term>,
 ) -> Result<(), Error> {
-    let (by_index, scrutinee) = solutions.split_at(standing.len());
+    let (by_index, scrutinee) = solutions.split_at(written.len());
     let mut declared = Vec::with_capacity(by_index.len());
     for (name, solution) in by_index {
         let type_ = certifier
@@ -313,13 +319,21 @@ pub fn bind_solutions(
     }
 
     if entering == Entering::Check {
-        for (((_, solution), type_), stands) in by_index.iter().zip(&declared).zip(standing) {
+        for ((((_, solution), side), type_), stands) in
+            by_index.iter().zip(written).zip(&declared).zip(standing)
+        {
             if let Some(stands) = stands
                 && super::subsumes(certifier, &stands.substitute(solutions), type_)?
             {
                 continue;
             }
-            certifier.unrecorded(|certifier| super::check(certifier, solution, type_))?;
+            certifier.unrecorded(|certifier| {
+                if fits_its_type(certifier, type_, solution)? == Some(true) {
+                    return Ok(());
+                }
+
+                super::check(certifier, side, type_)
+            })?;
         }
     }
 

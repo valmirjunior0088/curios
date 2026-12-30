@@ -13,7 +13,7 @@ use {
     },
     curios_num::Natural,
     curios_rules::{
-        Analyzed, EquationInView, Invert, PositivityRefusal, could_answer, group_totality,
+        Analyzed, EquationInView, Invert, PositivityRefusal, Solved, could_answer, group_totality,
         invert_indices, positivity_vectors, variance_vectors,
     },
     std::{collections::BTreeMap, slice},
@@ -669,7 +669,7 @@ fn a_binder_forced_to_a_top_level_name_is_solved_to_it() {
         ("a name at an instance", instance),
         ("a literal", literal),
     ] {
-        let Invert::Solved(solutions) = invert_indices(
+        let Invert::Solved(Solved { solutions, .. }) = invert_indices(
             &mut certifier,
             None,
             slice::from_ref(&actual),
@@ -751,7 +751,7 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
                     &[doubled(Term::free_var(&z))],
                     slice::from_ref(&z),
                 ),
-                Ok(Invert::Solved(solutions)) if solutions.is_empty()
+                Ok(Invert::Solved(Solved { solutions, .. })) if solutions.is_empty()
             ),
         ),
         (

@@ -45,8 +45,8 @@ pub use conversion::{
 mod invert;
 use invert::*;
 pub use invert::{
-    Invert, Pinned, case_target_indices, invert_indices, pinned_by_targets, pinned_instance,
-    reached, relevance, solve_indices, wholly_pinned,
+    Invert, Pinned, Solved, case_target_indices, fits_its_type, invert_indices, pinned_by_targets,
+    pinned_instance, reached, relevance, solve_indices, wholly_pinned,
 };
 
 mod specialize;

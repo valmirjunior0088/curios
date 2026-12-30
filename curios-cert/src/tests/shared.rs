@@ -35,6 +35,7 @@ const ROSTER: [&str; 66] = [
     "curios_rules::definition_applications",
     "curios_rules::entails",
     "curios_rules::first_not_an_arms_own",
+    "curios_rules::fits_its_type",
     "curios_rules::force",
     "curios_rules::grade",
     "curios_rules::group_applications",

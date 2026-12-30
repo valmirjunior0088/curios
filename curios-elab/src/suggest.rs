@@ -683,8 +683,9 @@ fn constructor_fits(
                     });
                     let mut left = None;
                     let inverted = match inverted {
-                        Ok(Invert::Solved(solutions)) => {
-                            let solutions: BTreeMap<Free, Term> = solutions.into_iter().collect();
+                        Ok(Invert::Solved(solved)) => {
+                            let solutions: BTreeMap<Free, Term> =
+                                solved.solutions.into_iter().collect();
                             // An index the constructor states as a payload alone is that payload, as the goal spells it: inversion reads it reduced, and a call of the constructor, which the later pools try, is solved to the goal's spelling.
                             let spelled = |label: &Free| {
                                 targets

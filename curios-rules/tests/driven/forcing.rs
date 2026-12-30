@@ -9,7 +9,7 @@ use {
         Subterm, Telescope, Term,
     },
     curios_num::Integer,
-    curios_rules::{Invert, another_case, invert_indices, solve_indices},
+    curios_rules::{Invert, Solved, another_case, invert_indices, solve_indices},
     std::slice,
 };
 
@@ -50,7 +50,7 @@ fn a_variable_at_a_sort_keeps_only_a_value_its_sort_holds() {
             false => ([actual], [case], Vec::new()),
             true => ([case], [actual], vec![variable]),
         };
-        let Invert::Solved(solutions) = solve_indices(
+        let Invert::Solved(Solved { solutions, .. }) = solve_indices(
             &mut certifier,
             &indexed([Term::type_at(Level::constant(5))]),
             &actuals,
@@ -99,7 +99,7 @@ fn a_variable_at_a_function_into_a_sort_keeps_only_a_value_its_answer_holds() {
         let variable = Free::local(900, Some("X"));
         certifier.assume(&variable, &into_type(assumed));
 
-        let Invert::Solved(solutions) = solve_indices(
+        let Invert::Solved(Solved { solutions, .. }) = solve_indices(
             &mut certifier,
             &indexed([into_type(5)]),
             &[Term::free_var(&variable)],
@@ -172,14 +172,18 @@ fn a_function_cut_down_to_smaller_types_solves_no_function_it_was_cut_from() {
         for (name, level) in [(f, 0), (h, 0), (g, 1), (k, 1)] {
             certifier.assume(&name, &over(level));
         }
-        let Invert::Solved(variables) = solve_indices(
+        let Invert::Solved(Solved {
+            solutions: variables,
+            ..
+        }) = solve_indices(
             &mut certifier,
             &indexed([over(0)]),
             &[actual],
             &[target],
             &binders,
         )
-        .expect("the certifier answers") else {
+        .expect("the certifier answers")
+        else {
             panic!("{label}: a reachable case was reported unreachable");
         };
         assert_eq!(variables, solved, "{label}");
@@ -193,7 +197,7 @@ fn a_variable_the_judge_holds_no_type_for_keeps_no_value() {
     let mut certifier = certifier();
     let variable = Free::local(900, Some("X"));
 
-    let Invert::Solved(solutions) = solve_indices(
+    let Invert::Solved(Solved { solutions, .. }) = solve_indices(
         &mut certifier,
         &indexed([Term::type_at(Level::constant(5))]),
         slice::from_ref(&target),
@@ -280,7 +284,7 @@ fn a_binder_forced_twice_is_one_equation_between_its_forcings() {
             (Invert::Solved(_), Verdict::Impossible) => {
                 panic!("{label}: two forcings that clash left the case reachable")
             }
-            (Invert::Solved(solutions), Verdict::Survives) => solutions,
+            (Invert::Solved(Solved { solutions, .. }), Verdict::Survives) => solutions,
         };
 
         assert_eq!(
@@ -314,7 +318,7 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
     )
     .expect("inversion is a total function of finished terms");
     assert!(
-        matches!(outcome, Invert::Solved(ref solutions) if solutions.is_empty()),
+        matches!(outcome, Invert::Solved(ref solved) if solved.solutions.is_empty()),
         "a family the registry cannot answer for was decided rather than refused",
     );
 
@@ -359,7 +363,7 @@ fn an_outer_variable_is_solved() {
             certifier.assume(&n, &Term::intrinsic(Intrinsic::NatType));
         }
 
-        let Invert::Solved(solutions) = solve_indices(
+        let Invert::Solved(Solved { solutions, .. }) = solve_indices(
             &mut certifier,
             &indexed([Term::intrinsic(Intrinsic::NatType)]),
             slice::from_ref(&actual),
@@ -391,7 +395,7 @@ fn a_case_is_solved_as_one_idempotent_substitution() {
     certifier.assume(&k, &nat_type);
 
     let actual = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), nat(1)));
-    let Invert::Solved(solutions) = solve_indices(
+    let Invert::Solved(Solved { solutions, .. }) = solve_indices(
         &mut certifier,
         &indexed([nat_type.clone(), nat_type]),
         &[actual, Term::free_var(&n)],
@@ -684,14 +688,18 @@ fn a_standing_equation_holds_back_the_ones_whose_type_names_it() {
             (),
         );
 
-        let Invert::Solved(variables) = solve_indices(
+        let Invert::Solved(Solved {
+            solutions: variables,
+            ..
+        }) = solve_indices(
             &mut certifier,
             &indices,
             &[held.clone(), Term::free_var(&m), Term::free_var(&n)],
             &[nat_type.clone(), nat(0), nat(1)],
             &[],
         )
-        .expect("the certifier answers") else {
+        .expect("the certifier answers")
+        else {
             panic!("{label}: a reachable case was reported unreachable");
         };
         assert_eq!(variables, solved, "{label}");
@@ -740,7 +748,10 @@ fn a_pair_met_again_stands_in_every_equation_that_holds_it() {
             false => (Term::tuple([held.clone()]), Term::tuple([nat_type.clone()])),
         };
 
-        let Invert::Solved(variables) = solve_indices(
+        let Invert::Solved(Solved {
+            solutions: variables,
+            ..
+        }) = solve_indices(
             &mut certifier,
             &indices,
             &[
@@ -752,7 +763,8 @@ fn a_pair_met_again_stands_in_every_equation_that_holds_it() {
             &[first_case, Term::tuple([second_case]), nat(0), nat(1)],
             &[],
         )
-        .expect("the certifier answers") else {
+        .expect("the certifier answers")
+        else {
             panic!("{label}: a reachable case was reported unreachable");
         };
         assert_eq!(variables, vec![(n, nat(1))], "{label}");
@@ -790,14 +802,18 @@ fn an_equation_held_along_many_paths_is_counted_once_a_holder() {
         ]);
     }
 
-    let Invert::Solved(variables) = solve_indices(
+    let Invert::Solved(Solved {
+        solutions: variables,
+        ..
+    }) = solve_indices(
         &mut certifier,
         &indexed([type_, nat_type]),
         &[actual, Term::free_var(&n)],
         &[target, one.clone()],
         &[],
     )
-    .expect("the certifier answers") else {
+    .expect("the certifier answers")
+    else {
         panic!("a reachable case was reported unreachable");
     };
     assert_eq!(variables, vec![(n, one)]);
@@ -872,7 +888,10 @@ fn a_variable_an_equation_held_back_leaves_is_solved_by_the_next() {
             )
             .expect("the certifier answers");
             let solved = match outcome {
-                Invert::Solved(variables) => Some(variables),
+                Invert::Solved(Solved {
+                    solutions: variables,
+                    ..
+                }) => Some(variables),
                 Invert::Impossible => None,
             };
             answers.push((is_shared, last, solved));

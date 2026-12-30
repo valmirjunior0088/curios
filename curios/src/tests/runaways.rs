@@ -52,6 +52,68 @@ fn two_calls_no_budget_runs_are_one_by_their_arguments() {
     assert!(report.contains("budget spent"), "{report}");
 }
 
+/// A match whose value is at a call of the definition it stands in is typed at that call as it is written, and what the call computes to, whose own body holds the match again, is typed by nothing: at a value of a record, at a function, at a function into types, whose level is all that is asked of it, and at a value built out of calls. A payload so solved is no smaller for it.
+#[test]
+fn a_match_at_a_call_of_its_own_definition_is_typed_inside_a_small_budget() {
+    let program = |declarations: &str, shown: &str| {
+        format!("use /std/{{Nat}}\n{declarations}\n/std/print(Nat/to_str({shown}))")
+    };
+    for (declarations, shown, answer) in [
+        (
+            "struct R: Type { a: Nat }
+            induct Held: (R) -> Type | held(k: R): (k) end
+            def g(n: Nat) -> R =>
+                R { a = match n | 0 => 0 | m + 1 => match Held/held(g(m)) | held(k) => k.a + 1 end end };",
+            "g(3).a",
+            "3",
+        ),
+        (
+            "induct Same: ((Nat) -> Nat) -> Type | same(k: (Nat) -> Nat): (k) end
+            def f(n: Nat) -> (Nat) -> Nat =>
+                (x) => match n | 0 => x | m + 1 => match Same/same(f(m)) | same(k) => k(x) end end;",
+            "f(3)(4)",
+            "4",
+        ),
+        (
+            "induct Same: ((Nat) -> Type) -> Type | same(k: (Nat) -> Type): (k) end
+            def f(n: Nat) -> (Nat) -> Type =>
+                (x) => match n | 0 => Nat | m + 1 => match Same/same(f(m)) | same(k) => k(x) end end;
+            def at(x: f(2)(0)) -> Nat => x;",
+            "at(5)",
+            "5",
+        ),
+        (
+            "induct Code: Type | nil() | cons(x: (Nat) -> Nat, r: Code) end
+            induct Held: (Code) -> Type | held(c: Code): (c) end
+            def D(m: Nat) -> Code =>
+                match m
+                | 0 => Code/nil()
+                | k + 1 =>
+                    Code/cons(
+                        (n) => match k | 0 => n | _ + 1 => match Held/held(D(k)) | held(_) => n + 1 end end,
+                        D(k))
+                end;",
+            "match D(3) | nil() => 0 | cons(x, _) => x(5) end",
+            "6",
+        ),
+    ] {
+        let source = program(declarations, shown);
+        assert_eq!(typecheck_within(25_000, &source), Ok(()), "{shown}");
+        assert_eq!(run(&source), answer.as_bytes(), "{shown}");
+    }
+
+    let refusal = typecheck_within(
+        25_000,
+        &program(
+            "induct Of: (Nat) -> Type | of(n: Nat): (n) end
+            pub def f(n: Nat) -> /std/Bool/False => match Of/of(n + 1) | of(m) => f(m) end;",
+            "1",
+        ),
+    )
+    .expect_err("a recursion at a larger number is not shown to end");
+    assert!(!refusal.contains("budget spent"), "{refusal}");
+}
+
 /// A pair of calls whose unfolding meets the pair again is told apart and not left to its budget, whatever the calls build on the way: a sum one summand longer under a binder, a sum built apart from what they differ in, a sum of calls under no binder, and nothing at all.
 #[test]
 fn a_pair_of_calls_met_again_is_told_apart_inside_a_small_budget() {

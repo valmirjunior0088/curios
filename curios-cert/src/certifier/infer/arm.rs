@@ -15,7 +15,7 @@ use {
         goal_at,
     },
     curios_num::Binary,
-    curios_rules::{Invert, catch_all_tests, solve_indices},
+    curios_rules::{Invert, Solved, catch_all_tests, solve_indices},
 };
 
 /// Which arm of an elimination is entered.
@@ -110,20 +110,16 @@ fn generated_types(carrier: &Carrier) -> Vec<Term> {
     }
 }
 
-/// What a case's index equations settled before its value is put in force: the targets its constructor aims at, the variables they solved and the type each solution stands at already ([`standing`]).
+/// What a case's index equations settled before its value is put in force: the targets its constructor aims at, what they solved and the type the side each solution was read off stands at already ([`standing`]).
 #[derive(Default)]
 struct Indexed {
     targets: Vec<Term>,
-    variables: Vec<(Free, Term)>,
+    solved: Solved,
     standing: Vec<Option<Term>>,
 }
 
-/// The type each of `solutions` stands at already, where it is one of `actuals`, the indices the scrutinee's type writes: its entry of `indices`, the family's telescope at the scrutinee's parameters, opened at the indices before it.
-fn standing(
-    indices: &Telescope<()>,
-    actuals: &[Term],
-    solutions: &[(Free, Term)],
-) -> Vec<Option<Term>> {
+/// The type each of `sides` stands at already, where it is one of `actuals`, the indices the scrutinee's type writes: its entry of `indices`, the family's telescope at the scrutinee's parameters, opened at the indices before it.
+fn standing(indices: &Telescope<()>, actuals: &[Term], sides: &[Term]) -> Vec<Option<Term>> {
     let mut cursor = indices.cursor();
     let mut entries = Vec::with_capacity(actuals.len());
     for actual in actuals {
@@ -134,10 +130,10 @@ fn standing(
         cursor.advance(actual.clone());
     }
 
-    solutions
+    sides
         .iter()
-        .map(|(_, solution)| {
-            let entry = entries.iter().find(|(actual, _)| *actual == solution);
+        .map(|side| {
+            let entry = entries.iter().find(|(actual, _)| *actual == side);
 
             entry.map(|(_, type_)| type_.clone())
         })
@@ -227,13 +223,13 @@ pub fn enter<'s, T>(
             let targets = cursor.body().expect("a cursor past every entry");
 
             // Where the index equations clash no value of the scrutinee's type is this case, so no reduction takes the arm.
-            let Invert::Solved(variables) =
+            let Invert::Solved(solved) =
                 solve_indices(certifier, &at.indices(), &family.indices, &targets, binders)?
             else {
                 return Ok(None);
             };
 
-            let standing = standing(&at.indices(), &family.indices, &variables);
+            let standing = standing(&at.indices(), &family.indices, &solved.written);
             at_case(
                 certifier,
                 scrutinee,
@@ -241,7 +237,7 @@ pub fn enter<'s, T>(
                 (arm, binders),
                 Indexed {
                     targets,
-                    variables,
+                    solved,
                     standing,
                 },
                 entering,
@@ -261,16 +257,19 @@ fn at_case<'s, T>(
     entering: Entering,
     read: impl FnOnce(&mut Certifier<'s>, &Term) -> Result<T, Error>,
 ) -> Result<Option<T>, Error> {
+    let Indexed {
+        targets,
+        solved: Solved {
+            mut solutions,
+            written,
+        },
+        standing,
+    } = indexed;
     let value = arm.value(binders).expect("an arm at a case has its value");
     if never_taken(certifier, scrutinee, &value)? {
         return Ok(None);
     }
 
-    let Indexed {
-        targets,
-        variables: mut solutions,
-        standing,
-    } = indexed;
     if entering == (Entering::Read { withdrew: true })
         && certifier.on_a_whole_budget(|certifier| {
             is_withdrawn(certifier, (scrutinee, &value), &solutions)
@@ -292,7 +291,13 @@ fn at_case<'s, T>(
     let mut assumed = Vec::new();
     let outcome = certifier.tried(|certifier| {
         assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
-        bind_solutions(certifier, &solutions, &standing, entering, case.as_ref())?;
+        bind_solutions(
+            certifier,
+            &solutions,
+            (&written, &standing),
+            entering,
+            case.as_ref(),
+        )?;
 
         read(certifier, &goal_at(goal, scrutinee, &value))
     });

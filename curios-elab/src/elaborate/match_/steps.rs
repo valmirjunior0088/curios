@@ -1579,10 +1579,10 @@ fn said_past_the_certifier(
             let (labels, targets) = open_payload(context, payload);
             let solution =
                 solve_case_indices(context, &telescope, &family.indices, &targets, &labels)?;
-            let Invert::Solved(variables) = solution else {
+            let Invert::Solved(solved) = solution else {
                 return Ok::<_, Error>((Told::Each(BTreeSet::new()), true));
             };
-            context.refine_solved(&variables);
+            context.refine_solved(&solved.solutions);
             let held =
                 value.is_some_and(|value| context.records_of(&context.certifier_spelling(value)));
 
