@@ -393,3 +393,70 @@ def val(n: Nat, v: Vect(n), s: Nat) -> Nat =>
     assert!(!proved, "`x` may be four or five");
     assert_eq!(named, 0, "askings over a name for `10 / x`");
 }
+
+/// A claim refused beside facts that each give one of two truth values is asked once more for each of them and no oftener, the first case not shown ending them all: twice the facts take fewer than three times the readings. One proved without them reads them for no such case.
+#[test]
+fn a_refused_claim_is_asked_once_more_for_each_fact_that_gives_one_of_two() {
+    let read = |count: usize, most: usize, spoken_of: bool| {
+        let facts = (0..count)
+            .map(|at| {
+                let beside = match spoken_of {
+                    true => fill!(", w${at}: (Holds(g(x + ${at}))) -> Holds(c)", at),
+                    false => String::new(),
+                };
+
+                fill!("h${at}: Holds(g(x + ${at}) || c)${beside}", at, beside)
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        recorded(
+            "entailment::open_decisions",
+            "",
+            &fill!(
+                "(x: Nat, c: Bool, g: (Nat) -> Bool, low: Holds(x <= 3), ${facts}) -> Holds(x <= ${most})",
+                facts,
+                most
+            ),
+        )
+    };
+
+    assert_eq!(read(12, 3, true), (0, true));
+    let [fewer, more] = [6, 12].map(|count| {
+        let (readings, proved) = read(count, 2, true);
+        assert!(!proved, "nothing says that `x` is no 3");
+
+        readings
+    });
+    assert!(
+        0 < fewer && more < fewer * 3,
+        "{more} readings for 12 facts and {fewer} for 6"
+    );
+
+    // Where nothing else speaks of what each fact chooses between, settling it would leave the claim as it was refused, so none is opened.
+    let [few, many] = [6, 12].map(|count| read(count, 2, false));
+    assert_eq!(few, many);
+    assert!(
+        few.0 > 0 && !few.1,
+        "the claim is asked by cases, and refused"
+    );
+
+    // Nor where each hands on a type its scope is given: a parameter of that type states no truth value, and says nothing of any.
+    let generic = |count: usize| {
+        let facts = (0..count)
+            .map(|at| fill!("h${at}: Holds(asked(T, y, ${at}, x) || c)", at))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        recorded(
+            "entailment::open_decisions",
+            "def asked(T: Type, y: T, at: Nat, n: Nat) -> Bool => match n | 0 => at == 0 | k + 1 => asked(T, y, at, k) end;",
+            &fill!(
+                "(T: Type, y: T, x: Nat, c: Bool, low: Holds(x <= 3), ${facts}) -> Holds(x <= 2)",
+                facts
+            ),
+        )
+    };
+    assert_eq!(generic(6), few);
+    assert_eq!(generic(12), few);
+}

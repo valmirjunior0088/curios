@@ -753,3 +753,132 @@ fn a_claim_is_taken_apart_by_no_field_its_author_may_not_read() {
     let refusal = error(&source(["", claim]));
     assert!(refusal.contains("undischarged bound"), "{refusal}");
 }
+
+/// A claim that waits on no match is proved by the cases of a truth value a fact gives as one of two, one fact after another, whichever of the two the others deny and however the claim is spelled. Facts that have nothing to do with it take no case from it. Where a fact it needs is left out it is refused, and told by no case its author did not write.
+#[test]
+fn a_claim_is_proved_by_the_cases_of_what_a_fact_gives_as_one_of_two() {
+    let claim = |facts: &str, answer: &str, body: &str| {
+        fill!(
+            "def f(a: Bool, b: Bool, c: Bool, x: Nat, g: (Nat) -> Bool, ${facts}) -> ${answer} => ${body};",
+            facts,
+            answer,
+            body
+        )
+    };
+    let unrelated = (0..12)
+        .map(|at| fill!("u${at}: Holds(g(${at}) || c)", at))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    for (facts, answer) in [
+        ("p: Holds(a || b), q: Holds(Bool/not(a))", "Holds(b)"),
+        ("p: Holds(a || b), q: Holds(Bool/not(b))", "Holds(a)"),
+        (
+            "p: Holds(a || b), q: Holds(Bool/not(a) || c), r: Holds(Bool/not(b) || c)",
+            "Holds(c)",
+        ),
+        (
+            "p: Holds(a || x <= 5), q: Holds(Bool/not(a) || x <= 5)",
+            "Holds(x <= 5)",
+        ),
+        ("p: Holds(x < 3 || b), q: Holds(3 <= x)", "Holds(b)"),
+        (
+            "p: Holds(a || b), q: Holds(Bool/not(a)), r: Holds(Bool/not(b))",
+            "Bool/False",
+        ),
+        (
+            &fill!(
+                "${unrelated}, p: Holds(a || b), q: Holds(Bool/not(a))",
+                unrelated
+            ),
+            "Holds(b)",
+        ),
+    ] {
+        proved(&claim(facts, answer, "prove()"));
+    }
+    proved(&claim(
+        "p: Holds(g(x) || c), q: Holds(Bool/not(c))",
+        "Holds(g(x))",
+        "let d = g(x); let r: Holds(d) = prove(); r",
+    ));
+
+    // The claim speaks of what a fact chooses between once what an arm solved, or what an equation holds, is put in the one or the other.
+    let solved = |claimed: &str| {
+        fill!(
+            "def f(g: (Nat) -> Bool, c: Bool, y: Nat, p: Holds(g(y) || c), q: Holds(Bool/not(c))) -> Nat => match y | 0 => 0 | k + 1 => let _: Holds(g(${claimed})) = prove(); 0 end;",
+            claimed
+        )
+    };
+    proved(&solved("k + 1"));
+    refused(&solved("k"));
+    let held = |claimed: &str| {
+        fill!(
+            "def f(g: (Nat) -> Bool, c: Bool, y: Nat, z: Nat, e: Eq()(y, z + 3), p: Holds(g(z + 3) || c), q: Holds(Bool/not(c))) -> Holds(g(${claimed})) => prove();",
+            claimed
+        )
+    };
+    proved(&held("y"));
+    refused(&held("z"));
+
+    // A side that is false as it stands is spoken of by nothing else, and by no need of it.
+    let alone = |side: &str| {
+        fill!(
+            "def f(x: Nat, y: Nat, c: Bool, p: Holds(${side} || c)) -> Holds(c) => prove();",
+            side
+        )
+    };
+    for side in ["(5 < x && x < 3)", "x + y < x", "5 <= x % 5"] {
+        proved(&alone(side));
+    }
+    refused(&alone("(5 < x && x < 9)"));
+    proved(
+        "struct In: Type { n: Nat, ok: Holds(n < 3) } struct Out: Type { inner: In } def f(b: Out, c: Bool, p: Holds(5 < b.inner.n || c)) -> Holds(c) => prove();",
+    );
+
+    // Neither decision stands in the other fact as it is written: one is what a call there computes to.
+    proved(
+        "def picked(x: Nat, g: (Nat) -> Bool) -> Nat => match g(x) | true => 1 | false => 2 end; def f(c: Bool, x: Nat, g: (Nat) -> Bool, p: Holds(g(x) || c), q: Holds(picked(x, g) == 2)) -> Holds(c) => prove();",
+    );
+
+    for (facts, answer) in [
+        ("p: Holds(a || b), q: Holds(Bool/not(c))", "Holds(b)"),
+        ("p: Holds(a || b), q: Holds(Bool/not(a) || c)", "Holds(c)"),
+        ("p: Holds(a || x <= 5)", "Holds(x <= 5)"),
+    ] {
+        let refusal = refused(&claim(facts, answer, "prove()"));
+        assert!(
+            !refusal.contains("it is not shown where") && !refusal.contains("taken by cases"),
+            "{refusal}"
+        );
+    }
+}
+
+/// The cases tried of what the facts give as one of two are a claim's own 64. Beside each fact here stands one that speaks of it and proves nothing, or it would take no case. Where they run out its refusal is the one it had, and says beside it what they ran out of.
+#[test]
+fn a_claim_whose_facts_give_too_many_cases_is_told_so_beside_its_refusal() {
+    let claim = |others: usize| {
+        let others = (0..others)
+            .map(|at| {
+                fill!(
+                    "u${at}: Holds(g(x + ${at}) || c), w${at}: (Holds(g(x + ${at}))) -> Holds(c)",
+                    at
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        fill!(
+            "def f(a: Bool, c: Bool, x: Nat, g: (Nat) -> Bool, ${others}, p: Holds(a || x <= 5), q: Holds(Bool/not(a) || x <= 5)) -> Holds(x <= 5) => prove();",
+            others
+        )
+    };
+
+    proved(&claim(4));
+    let refusal = refused(&claim(5));
+    assert!(
+        refusal.contains("the search was run again with the claim taken by cases\n│  that one ran out of its bound of 64 cases\n")
+            && !refusal.contains("the search for a proof ran out of its bound")
+            && !refusal.contains("it is not shown where"),
+        "{refusal}"
+    );
+}

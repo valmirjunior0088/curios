@@ -26,6 +26,15 @@ use {
     std::{collections::HashSet, iter, mem, rc::Rc, slice},
 };
 
+/// What proving a claim by cases ran out of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RanOutOf {
+    /// The units it may spend.
+    Units(u64),
+    /// The cases one claim may open.
+    Cases(usize),
+}
+
 /// Why the procedure proved nothing: what its search left, and what the report of it has yet to ask (`Asks`), which a refusal nobody shows never asks.
 #[derive(Clone, Debug, Default)]
 pub struct Refusal {
@@ -78,7 +87,7 @@ pub struct Refusal {
     /// Whether a match was left unwritten for want of cases ([`CASES`]).
     short: bool,
     /// What proving the claim by cases ran out of, where it did.
-    cases_ran_out: Option<u64>,
+    cases_ran_out: Option<RanOutOf>,
     /// The unknowns of the bound that are a call over a call, and of which no law it read says anything ([`laws()`](super::laws())).
     unsaid: Vec<Reported>,
     /// The first call standing in what was asked that is no term once it is opened, whatever is given a name, and the expression it is opened at, of which an arm can say nothing ([`from_hypotheses`](super::from_hypotheses)).
@@ -715,9 +724,9 @@ impl Refusal {
         };
     }
 
-    /// Say that proving the claim by cases ran out of its `allowance`.
-    pub(super) fn leave_cases_ran_out(&mut self, allowance: u64) {
-        self.cases_ran_out = Some(allowance);
+    /// Say what proving the claim by cases ran out of.
+    pub(super) fn leave_cases_ran_out(&mut self, ran_out: RanOutOf) {
+        self.cases_ran_out = Some(ran_out);
     }
 
     /// Say which unknowns of the bound no law was found to say anything of.
@@ -743,7 +752,7 @@ impl Refusal {
     }
 
     /// What proving the claim by cases ran out of, where it did.
-    pub fn cases_ran_out(&self) -> Option<u64> {
+    pub fn cases_ran_out(&self) -> Option<RanOutOf> {
         self.cases_ran_out
     }
 

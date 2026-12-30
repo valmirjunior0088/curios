@@ -13,8 +13,8 @@ use {
         UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
     crate::{
-        Again, Answer, Case, Conclusion, Held, MemberWanted, OpenedBy, Origin, Refusal, RuledOut,
-        Stands, Stopped, UnshownMember, Valued,
+        Again, Answer, Case, Conclusion, Held, MemberWanted, OpenedBy, Origin, RanOutOf, Refusal,
+        RuledOut, Stands, Stopped, UnshownMember, Valued,
     },
     curios_common::{
         Code, DEFECT_LINE, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style,
@@ -751,11 +751,14 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         said.stating("the search was run again with what is tested around the bound");
         said.stating(format_args!("that one ran out of its {allowance} units"));
     }
-    if let Some(allowance) = refusal.cases_ran_out()
+    if let Some(ran_out) = refusal.cases_ran_out()
         && !refusal.confirmed()
     {
         said.stating("the search was run again with the claim taken by cases");
-        said.stating(format_args!("that one ran out of its {allowance} units"));
+        said.stating(match ran_out {
+            RanOutOf::Units(allowance) => format!("that one ran out of its {allowance} units"),
+            RanOutOf::Cases(cap) => format!("that one ran out of its bound of {cap} cases"),
+        });
     }
     if let Some(checked) = refusal.unchecked()
         && !matches!(refusal.conclusion(), Conclusion::Rejected(_))

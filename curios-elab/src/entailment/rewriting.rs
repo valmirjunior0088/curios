@@ -362,6 +362,29 @@ pub fn rewritten(
     Ok((statement, made))
 }
 
+/// `statement` with what each of `equations` puts in it, over all it comes to, and no proof carried: for asking whether two statements speak of one thing, never for proving either. A side is looked for as it is written and as it computes, and no call is opened or converted for it.
+pub fn put_in(
+    context: &mut Context,
+    equations: &[Equation],
+    statement: &Term,
+) -> Result<Term, Error> {
+    let mut statement = statement.clone();
+    if equations.is_empty() {
+        return Ok(statement);
+    }
+    for _ in 0..REWRITES {
+        let standing = Standing::of(context, &statement)?;
+        let Some((by, met)) = standing.written(equations.iter().enumerate()) else {
+            break;
+        };
+        let place = context.fresh(None);
+        statement = abstract_occurrences(&statement, &[(met, place)])
+            .substitute(&[(place, equations[by].case.clone())]);
+    }
+
+    Ok(statement)
+}
+
 /// `statement` with the first call it holds that the side of one of `equations` stands in once unfolded put for what it unfolds to, or `None` where there is none ([`unfolded_where`]): `valid(p)`, whose body matches on `p.age`, says of `p.age` what a program that writes the match out would. One at a time: a recursion's call may come to several more of its own, each holding the side again, and [`REWRITES`] ends what is rewritten and not what is unfolded.
 fn opened(
     context: &mut Context,
@@ -497,18 +520,26 @@ impl Standing {
         Ok(standing)
     }
 
+    /// The first of `equations` whose side stands in the statement as it is written or as it computes, by its place, and what stands there.
+    fn written<'e>(
+        &self,
+        equations: impl IntoIterator<Item = (usize, &'e Equation)>,
+    ) -> Option<(usize, Term)> {
+        equations.into_iter().find_map(|(by, equation)| {
+            [&equation.side, &equation.computed]
+                .into_iter()
+                .find_map(|side| self.forms.get(&side.hash_up_to_universes()))
+                .map(|met| (by, met.clone()))
+        })
+    }
+
     /// The first of `equations` whose side stands in the statement, by its place, and what stands there: the side as it is written or as it computes, or, where no equation's does, a call of the same function that converts with one. Conversion is asked of every call beside every side, so it is asked last, and once of a side two equations share.
     fn first_met(
         &self,
         context: &mut Context,
         equations: &[(usize, &Equation)],
     ) -> Result<Option<(usize, Term)>, Error> {
-        let written = equations.iter().find_map(|(by, equation)| {
-            [&equation.side, &equation.computed]
-                .into_iter()
-                .find_map(|side| self.forms.get(&side.hash_up_to_universes()))
-                .map(|met| (*by, met.clone()))
-        });
+        let written = self.written(equations.iter().copied());
         if written.is_some() {
             return Ok(written);
         }

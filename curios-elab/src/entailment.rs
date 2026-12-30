@@ -27,7 +27,7 @@
 //! - A match on a truth value that is one of the operators once its arms are computed, `a == yes(0)` where `yes(0)` is `true`, as that operator, where nothing above proves it ([`by_its_arms`]).
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]). A side that is a match saying `||` or `Bool/not` is read as the operator.
 //!
-//! **A claim nothing of this proves is taken apart** ([`or_by_cases`]): the match it is stopped at is written for it, and the claim asked again in each arm; and two values it equates are shown to be one member by member.
+//! **A claim nothing of this proves is taken apart** ([`or_by_cases`]): the match it is stopped at is written for it, and the claim asked again in each arm; and two values it equates are shown to be one member by member; and last, a truth value that a fact gives as one of two is matched on.
 //!
 //! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
 //!
@@ -63,8 +63,8 @@ use proof::*;
 mod report;
 use report::*;
 pub use report::{
-    Again, Answer, Case, Conclusion, EqualCalls, Half, MemberName, MemberWanted, Noted, Refusal,
-    Stands, ToldConditions, UnshownMember, Valued, equal_by_law,
+    Again, Answer, Case, Conclusion, EqualCalls, Half, MemberName, MemberWanted, Noted, RanOutOf,
+    Refusal, Stands, ToldConditions, UnshownMember, Valued, equal_by_law,
 };
 
 mod search;
@@ -791,15 +791,8 @@ fn searched(
 pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, Error> {
     profile!("entailment::facts_in_scope");
     // Each guard on as much as the report has, so one that never ends costs the report itself alone.
-    let mut guards = Guards::once(context.budget());
-    let facts = context.with_entailing(|context| {
-        loop {
-            let mut atoms = Atoms::default();
-            if let Some(facts) = Reader::new(&mut atoms).collect(context, None, &mut guards)? {
-                break Ok::<_, Error>(facts);
-            }
-        }
-    })?;
+    let allowance = context.budget();
+    let (_, facts) = read_in_scope(context, allowance)?;
     Ok(considered(&facts)
         .into_iter()
         .map(|(from, mut statement)| {

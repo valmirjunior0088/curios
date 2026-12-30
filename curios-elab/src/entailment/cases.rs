@@ -8,15 +8,18 @@
 //!
 //! **Two values are one where their members are** ([`by_each_member`]): two of a structure or of a tuple type, each the value its fields build, and two built by one constructor. Each member whose two sides are not one already is a claim of its own. It is asked after the matches: a value that waits on a match is built of nothing yet, and its author writes that match once around the whole, where each field would write it again.
 //!
+//! **Where the claim gives nothing to match on, a fact may** ([`by_open_decision`]). From `a || b` and `Bool/not(a)`, `b` follows, and its author writes `match a | true => prove() | false => prove() end`. So that is written too, on what a fact gives as one of two and the search cannot read, after everything else.
+//!
 //! **It is asked last, and of the claim alone.** What the facts prove they prove without it, and none of the smaller bounds the search asks itself on the way is taken apart, each being asked for the claim's sake ([`Context::is_searching`]).
 //!
 //! **It ends.** A case that is not shown ends the match around it, and with it the asking: the claim fails there, or needs what is never written here. The claim's refusal is that case's own, which names the case ([`Unshown`]). A recursion's call is opened where the claim itself names it, and never where a call of the same recursion came to it ([`Waits`]), so nothing follows a recursion down its argument: `double(n) == 2 * n` is refused at `k + 1`, where its author writes the call that proves it for `k`. All the matches of one claim open no more than [`CASES`], on an allowance of its own ([`CASES_PART`](crate::CASES_PART)).
 
 use {
     super::{
-        Decision, Entailed, Half, Layout, MemberName, MemberWanted, Origin, Refusal, Unshown,
-        bound, case_of, conjoined, conjunction, converted, decision_of, eliminate, equation_of,
-        field_read, global, halved, held, in_scope, layout, open_step, qed, read_decision, stated,
+        Decision, Entailed, Half, Layout, MemberName, MemberWanted, Origin, RanOutOf, Refusal,
+        Unshown, bound, case_of, conjoined, conjunction, converted, decision_of, eliminate,
+        equation_of, field_read, global, halved, held, in_scope, layout, open_decisions, open_step,
+        qed, read_decision, stated,
     },
     crate::{
         Context, Error, Expectation, Mode, Pair, elaborate, equation, is_prop,
@@ -32,14 +35,17 @@ use {
         Arm, Lowered, LoweredElements, LoweredNumLit, LoweredPattern, LoweredSlot, Matrix, Numeral,
         Row, WrittenAt, embed,
     },
-    std::collections::{BTreeSet, HashSet},
+    std::{
+        collections::{BTreeSet, HashSet},
+        mem,
+    },
 };
 
 /// How many cases the matches written for one claim may open, all of them together: two-way matches five deep, each arm holding the next. A member asked for is one of them. A claim over more is one whose author states a lemma of it.
 pub const CASES: usize = 64;
 
 /// A claim being proved by cases, as far as it is taken apart where it stands.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Splitting {
     /// How many cases may still be opened.
     left: usize,
@@ -59,6 +65,10 @@ pub struct Splitting {
     beyond: Option<Term>,
     /// Whether a match was not taken for want of cases.
     short: bool,
+    /// Each truth value in a case of which the claim is asked, that a fact gave as one of two, the outermost first ([`by_open_decision`]).
+    tried: Vec<Term>,
+    /// What a try on one of those ran out of, which is told beside the refusal the claim had.
+    cut: Option<RanOutOf>,
     /// The refusal of the first case not shown, and that case; or of the half or the member that was under way when the cases ran out, which stands in none.
     first: Option<Box<(Refusal, Unshown)>>,
 }
@@ -85,6 +95,8 @@ impl Splitting {
             members: Vec::new(),
             beyond: None,
             short: false,
+            tried: Vec::new(),
+            cut: None,
             first: None,
         }
     }
@@ -102,6 +114,16 @@ impl Splitting {
         true
     }
 
+    /// Whether the claim is asked in the two cases of `value` from here on. Not where it stands in one of them already.
+    fn try_on(&mut self, value: &Term) -> bool {
+        if self.tried.contains(value) || !self.open(2) {
+            return false;
+        }
+        self.tried.push(value.clone());
+
+        true
+    }
+
     /// Whether so many `cases` more may be opened, counted where they may.
     fn open(&mut self, cases: usize) -> bool {
         if self.left < cases {
@@ -115,7 +137,7 @@ impl Splitting {
 
     /// Whether no case of the claim stands around what is asked.
     fn is_whole(&self) -> bool {
-        self.apart.is_empty() && self.sides.is_none()
+        self.apart.is_empty() && self.sides.is_none() && self.tried.is_empty()
     }
 
     /// Stand outside the innermost match again. The cases it opened stay counted.
@@ -186,7 +208,7 @@ pub fn or_by_cases(
                 }
                 None => refusal.name_no_half(),
             }
-            refusal.leave_cases_ran_out(context.cases_allowance());
+            refusal.leave_cases_ran_out(RanOutOf::Units(context.cases_allowance()));
         }
         Err(error) if !matches!(error.raised(), Error::CaseNotShown) => return Err(error),
         Ok(None) | Err(_) => {
@@ -196,6 +218,9 @@ pub fn or_by_cases(
             }
             if splitting.short {
                 refusal.leave_short();
+            }
+            if let Some(ran_out) = splitting.cut {
+                refusal.leave_cases_ran_out(ran_out);
             }
         }
     }
@@ -335,7 +360,7 @@ enum Asked {
     Unwritten,
 }
 
-/// A proof of `claim`, which nothing else proves: by its halves where it is a conjunction, by each side from the other where it equates two decisions, otherwise by the first match it is stopped at that may be written there, and by the members of the two values it equates where there is none. `None` where a case or a member is not shown, or it is none of these.
+/// A proof of `claim`, which nothing else proves: by its halves where it is a conjunction, by each side from the other where it equates two decisions, otherwise by the first match it is stopped at that may be written there, by the members of the two values it equates where there is none, and last by the cases of what the facts leave open ([`by_open_decision`]). `None` where a case or a member is not shown, or it is none of these.
 fn by_cases(context: &mut Context, claim: &Term, refusal: &Refusal) -> Result<Option<Term>, Error> {
     splitting(context).beyond = None;
     if let Some(proof) =
@@ -378,7 +403,56 @@ fn by_cases(context: &mut Context, claim: &Term, refusal: &Refusal) -> Result<Op
         }
     }
 
-    undone_unless_proved(context, |context| by_each_member(context, claim, refusal))
+    if let Some(proof) =
+        undone_unless_proved(context, |context| by_each_member(context, claim, refusal))?
+    {
+        return Ok(Some(proof));
+    }
+
+    by_open_decision(context, claim)
+}
+
+/// A proof of `claim`, for which no match of its own was written, by the cases of a truth value the facts in scope leave open ([`open_decisions`]): in each the fact that gave it is gone or comes to its other decision, and the claim is asked again. `None` where a case is not shown.
+///
+/// **A refused try leaves the claim as it stood, whole.** Its author wrote none of these matches, so its refusal is the one it had and names no case of them. What the try ran out of is all that is kept of it, since what was not asked to its end is no answer.
+fn by_open_decision(context: &mut Context, claim: &Term) -> Result<Option<Term>, Error> {
+    // One kept already is of a case, a half or a member of the claim, where this was asked.
+    if splitting(context).first.is_some() {
+        return Ok(None);
+    }
+    let before = splitting(context).clone();
+    let units = match undone_unless_proved(context, |context| on_open_decision(context, claim)) {
+        Ok(Some(proof)) => return Ok(Some(proof)),
+        Ok(None) => None,
+        Err(error) if error.is_exhausted() => Some(RanOutOf::Units(context.cases_allowance())),
+        Err(error) => return Err(error),
+    };
+    let after = mem::replace(splitting(context), before);
+    let stands = splitting(context);
+    let cases = (after.short && !stands.short).then_some(RanOutOf::Cases(CASES));
+    stands.cut = after.cut.or(units).or(cases);
+
+    Ok(None)
+}
+
+/// What asking `claim` in the two cases of the first open decision comes to that its author could match on there.
+fn on_open_decision(context: &mut Context, claim: &Term) -> Result<Option<Term>, Error> {
+    for value in open_decisions(context, claim)? {
+        if !splitting(context).try_on(&value) {
+            continue;
+        }
+        let ask = asking(context);
+        let arms = [true, false].map(|case| (LoweredPattern::Bool(case), ask.clone()));
+        let came = asked(context, &matching(embed(&value), arms), claim);
+        splitting(context).tried.pop();
+        match came? {
+            Asked::Proved(proof) => return Ok(Some(proof)),
+            Asked::Refused => return Ok(None),
+            Asked::Unwritten => {}
+        }
+    }
+
+    Ok(None)
 }
 
 /// What `ask` answers, with what it solved undone where that is no proof.

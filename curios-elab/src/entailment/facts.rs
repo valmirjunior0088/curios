@@ -30,8 +30,9 @@
 
 use {
     super::{
-        DIVISIONS, Goal, Rational, Undivided, Valued, comes_to, decision_of, elaborates, global,
-        goal_of, in_scope, may_apply, takes_conjunctions_apart, variables_at,
+        DIVISIONS, Equation, Goal, REWRITES, Rational, Stated, Undivided, Valued, comes_to,
+        decision_of, elaborates, global, goal_of, in_scope, may_apply, put_in,
+        takes_conjunctions_apart, unfoldings, variables_at,
     },
     crate::{
         Atom, Atoms, Binders, Comparison, Context, EntryName, Error, Height, Integral, LinearForm,
@@ -229,7 +230,7 @@ pub struct Facts {
     splits: Vec<Split>,
     /// What both cases of a split state, by a law of the order's or a lemma of the operation's module: asked only where the facts alone leave an assignment and before any case is opened (`plan`), so a bound the facts prove is proved as it was, and one that turns on no case opens none.
     common: Vec<Fact>,
-    unread: Vec<(Origin, Term)>,
+    unread: Vec<NotRead>,
     /// What each fact read states whole, beside where it came from ([`Facts::unread`]).
     whole: Vec<(Origin, Term)>,
     /// What the scope states that the reader passed over: no decision, no empty proposition and no equation at a carrier. Kept whatever its sort, which is asked only of a refusal's ([`Facts::passed`]), so a proof pays nothing for it.
@@ -347,9 +348,67 @@ struct OneOf {
     origin: Origin,
 }
 
+impl OneOf {
+    /// It, left unread.
+    fn not_read(self) -> NotRead {
+        NotRead {
+            origin: self.origin,
+            stated: self.stated,
+            // Neither was asked, so both are taken as read.
+            sides: Some([(self.halves.first, true), (self.halves.second, true)]),
+        }
+    }
+}
+
+/// A statement the view does not read, as its origin spells it.
+#[derive(Clone)]
+struct NotRead {
+    origin: Origin,
+    stated: Term,
+    /// The two decisions, where it says that one of them comes out as it states, each beside whether the view reads anything of it ([`open_decisions`]).
+    sides: Option<[(Term, bool); 2]>,
+}
+
+impl NotRead {
+    /// One that says so of no two decisions.
+    fn whole(origin: Origin, stated: Term) -> Self {
+        Self {
+            origin,
+            stated,
+            sides: None,
+        }
+    }
+}
+
 impl Facts {
     pub fn facts(&self) -> &[Fact] {
         &self.facts
+    }
+
+    /// What the scope states beside the facts that give one of two, each once, with what each arm around matched but a truth value, which is read as a guard.
+    fn beside(&self, context: &Context) -> Vec<Term> {
+        let matched = context
+            .visible_scrutinee_entries()
+            .filter(|(_, entry)| entry.value.as_bool().is_none())
+            .map(|(_, entry)| entry.original.clone());
+        let mut met = HashSet::new();
+
+        self.facts
+            .iter()
+            .chain(self.splits.iter().flat_map(Split::facts))
+            .filter(|fact| !matches!(fact.origin, Origin::Natural | Origin::Definition))
+            .map(|fact| fact.stated.clone())
+            .chain(self.kept.iter().map(|kept| kept.stated.clone()))
+            .chain(self.passed.iter().map(|(_, stated)| stated.clone()))
+            .chain(
+                self.unread
+                    .iter()
+                    .filter(|unread| unread.sides.is_none())
+                    .map(|unread| unread.stated.clone()),
+            )
+            .chain(matched)
+            .filter(|stated| met.insert(stated.clone()))
+            .collect()
     }
 
     /// Pass over the comparisons the scope kept, which a search read and ran out of its cap over: no later stage reads them, and a report names them among the facts the search ran over, as it did.
@@ -374,10 +433,7 @@ impl Facts {
     /// Leave what the scope states of one of two decisions unread, as a search that does not come to it reports it.
     pub fn leave_disjunctions(&mut self) {
         let left = std::mem::take(&mut self.one_of);
-        self.unread.extend(
-            left.into_iter()
-                .map(|one_of| (one_of.origin, one_of.stated)),
-        );
+        self.unread.extend(left.into_iter().map(OneOf::not_read));
     }
 
     pub fn splits(&self) -> &[Split] {
@@ -391,7 +447,12 @@ impl Facts {
     /// What the scope states that nothing read, beside where it came from. A fact is told by the condition of it that was left, and by what it states whole, once, where more than one was: a list checked by a function nothing is known of leaves one for each element.
     pub fn unread(&self) -> Vec<(Origin, Term)> {
         let mut unread: Vec<(Origin, Term)> = Vec::new();
-        for (from, stated) in &self.unread {
+        for NotRead {
+            origin: from,
+            stated,
+            ..
+        } in &self.unread
+        {
             let known = unread.iter_mut().find(|(known, _)| known == from);
             let whole = self.whole.iter().find(|(known, _)| known == from);
             match (known, whole) {
@@ -1168,7 +1229,10 @@ impl<'a> Reader<'a> {
                 stated: stated.clone(),
                 origin,
             }),
-            None => self.read.unread.push((origin, stated.clone())),
+            None => self
+                .read
+                .unread
+                .push(NotRead::whole(origin, stated.clone())),
         }
 
         Ok(())
@@ -1351,7 +1415,11 @@ impl<'a> Reader<'a> {
         let mut other = comes_out(context, &second, further, Lowered::free_var(&rest))?;
         if its.is_silent() || other.is_silent() {
             self.read.unread.truncate(unread);
-            self.read.unread.push((origin, stated));
+            self.read.unread.push(NotRead {
+                origin,
+                stated,
+                sides: Some([(first, !its.is_silent()), (second, !other.is_silent())]),
+            });
 
             return Ok(false);
         }
@@ -1602,7 +1670,9 @@ impl<'a> Reader<'a> {
             return self.distinct(context, kept);
         }
         let Some(lawful) = crossing(context, kept.carrier) else {
-            self.read.unread.push((kept.origin, kept.stated));
+            self.read
+                .unread
+                .push(NotRead::whole(kept.origin, kept.stated));
             return Ok(());
         };
         let (left, right) = (kept.left, kept.right);
@@ -1620,7 +1690,9 @@ impl<'a> Reader<'a> {
             bound_law(context, carrier, |laws| laws.lt_of_le_ne),
             bound_law(context, carrier, |laws| laws.lt_of_ge_ne),
         ) else {
-            self.read.unread.push((kept.origin, kept.stated));
+            self.read
+                .unread
+                .push(NotRead::whole(kept.origin, kept.stated));
             return Ok(());
         };
         let ascending = ([a, b], lt_of_le_ne);
@@ -3171,6 +3243,188 @@ pub fn disjunctions(
         Ok(())
     })?;
     Ok(opened)
+}
+
+/// What the scope states, read for no bound, each guard on `allowance`, beside the atoms it was read over.
+pub fn read_in_scope(context: &mut Context, allowance: u64) -> Result<(Atoms, Facts), Error> {
+    let mut guards = Guards::once(allowance);
+
+    context.with_entailing(|context| {
+        loop {
+            let mut atoms = Atoms::default();
+            if let Some(facts) = Reader::new(&mut atoms).collect(context, None, &mut guards)? {
+                break Ok::<_, Error>((atoms, facts));
+            }
+        }
+    })
+}
+
+/// The equations of two values the scope holds as proofs, each in the form a statement is rewritten by ([`Stated::equation`]). A decision held, an equation with `true`, is none of them: it is told by where it stands. One long to compute is passed over.
+fn equations_held(context: &mut Context) -> Result<Vec<Equation>, Error> {
+    let mut equations = Vec::new();
+    for (name, type_) in context.locals_past_its_group() {
+        let statement = context.certifier_spelling(&type_);
+        if held(context, &statement)?.is_some() {
+            continue;
+        }
+        let fact = Stated {
+            of: equations.len(),
+            statement,
+            proof: Term::free_var(&name),
+            left: REWRITES,
+            apart: false,
+        };
+        let equation = context.within_first_allowance(&type_, |context| fact.equation(context))?;
+        equations.extend(equation.flatten());
+    }
+
+    Ok(equations)
+}
+
+/// What a statement says, for telling whether settling the decision one holds is read in another ([`Said::meets`]).
+struct Said {
+    /// The truth values it states something of, and those each joins, each as written and as it computes, by form, universe levels apart. One no arm records an equation of is left out: nothing settles it ([`Context::records_of`]).
+    values: HashSet<u64>,
+    /// All that stands in it and in what each call of it computes to, by form too.
+    holds: HashSet<u64>,
+}
+
+impl Said {
+    /// What `stated` says, as it stands and with `equations` put in it. Both, since an equation may put a value for the very thing spoken of: `a` is gone from `a || b` once `a` is `false`.
+    fn of(context: &mut Context, equations: &[Equation], stated: &Term) -> Result<Self, Error> {
+        let stated = context.certifier_spelling(stated);
+        let put = put_in(context, equations, &stated)?;
+        let read = match put == stated {
+            true => vec![stated],
+            false => vec![stated, put],
+        };
+        let mut pending = Vec::new();
+        let mut standing = read.clone();
+        for stated in &read {
+            pending.extend(truth_value_of(context, stated)?);
+            standing.extend(
+                unfoldings(context, stated)?
+                    .into_iter()
+                    .map(|(_, unfolded)| unfolded),
+            );
+        }
+        let mut values = HashSet::new();
+        while let Some(value) = pending.pop() {
+            let value = undenied(context, &value)?;
+            if let Some(joined) = disjoins(&value).or_else(|| conjoins(&value)) {
+                pending.extend(joined.map(Term::clone));
+                continue;
+            }
+            let computed = reduce_with(context, &value)?;
+            values.extend(
+                [&value, &computed]
+                    .into_iter()
+                    .filter(|value| context.records_of(value))
+                    .map(|value| value.hash_up_to_universes()),
+            );
+        }
+
+        Ok(Self {
+            values,
+            holds: forms(&standing),
+        })
+    }
+
+    /// Whether settling what this holds is read in `other`.
+    fn meets(&self, other: &Self) -> bool {
+        !self.values.is_disjoint(&other.holds) || !other.values.is_disjoint(&self.holds)
+    }
+}
+
+/// Every term that stands in `terms`, by form, universe levels apart.
+fn forms(terms: &[Term]) -> HashSet<u64> {
+    let (mut read, mut forms) = (HashSet::new(), HashSet::new());
+    let mut pending = terms.to_vec();
+    while let Some(at) = pending.pop() {
+        if read.insert(at.identity()) {
+            forms.insert(at.hash_up_to_universes());
+            pending.extend(children(&at));
+        }
+    }
+
+    forms
+}
+
+/// The truth values the facts in scope leave open: the first of the two decisions of each fact that gives one of two and that the view does not read, `a` of `a || b`, with any negation taken off, each once.
+///
+/// **Those of a fact that names a local `claim` names come first**, both read as they are written. The order refuses nothing: a fact met late costs cases, each one ahead of it doubling those it takes.
+///
+/// **A fact is opened only where settling either of its two decisions may say something more.** One the view reads something of may be false as it stands, `x + y < x`, so it is always asked. One it reads nothing of has to be spoken of elsewhere ([`Said::meets`]), by the claim or by another statement in scope, read with the equations in scope: settled where nothing else speaks of it, it leaves all the rest as it stood, and its case would ask the claim that was refused.
+pub fn open_decisions(context: &mut Context, claim: &Term) -> Result<Vec<Term>, Error> {
+    profile!("entailment::open_decisions");
+    let allowance = context.first_allowance();
+    let (mut atoms, mut facts) = read_in_scope(context, allowance)?;
+    context.with_entailing(|context| disjunctions(context, &mut atoms, &mut facts, None))?;
+    if facts.unread.iter().all(|unread| unread.sides.is_none()) {
+        return Ok(Vec::new());
+    }
+    let equations = equations_held(context)?;
+    let mut others = vec![Said::of(context, &equations, claim)?];
+    for stated in facts.beside(context) {
+        others.push(Said::of(context, &equations, &stated)?);
+    }
+    let mut one_of = Vec::new();
+    for unread in &facts.unread {
+        if let Some(sides) = &unread.sides {
+            let [first, second] = [&sides[0].0, &sides[1].0].map(|side| held_as(context, side));
+            let said = [
+                Said::of(context, &equations, &first)?,
+                Said::of(context, &equations, &second)?,
+            ];
+            one_of.push((unread, sides, said));
+        }
+    }
+
+    let named = claim.mentions();
+    let mut found: Vec<(bool, Term)> = Vec::new();
+    for (at, (unread, sides, said)) in one_of.iter().enumerate() {
+        let spoken_of = |side: &Said| {
+            others.iter().any(|other| side.meets(other))
+                || one_of.iter().enumerate().any(|(place, (_, _, said))| {
+                    place != at && said.iter().any(|other| side.meets(other))
+                })
+        };
+        if !sides
+            .iter()
+            .zip(said)
+            .all(|((_, read), side)| *read || spoken_of(side))
+        {
+            continue;
+        }
+        let value = undenied(context, &zonk_solved_term_metas(context, &sides[0].0))?;
+        if found.iter().all(|(_, known)| *known != value) {
+            let shares = named
+                .locals()
+                .any(|local| unread.stated.mentions_free(local));
+            found.push((shares, value));
+        }
+    }
+    found.sort_by_key(|(shares, _)| !shares);
+
+    Ok(found.into_iter().map(|(_, value)| value).collect())
+}
+
+/// `decision` with each negation taken off that it is or its head opens to in a step: what a match that settles it is on.
+fn undenied(context: &mut Context, decision: &Term) -> Result<Term, Error> {
+    let mut decision = decision.clone();
+    loop {
+        let negated = match negation_of(&decision) {
+            Some(negated) => Some(negated.clone()),
+            None => open_step(context, &decision)?
+                .as_ref()
+                .and_then(negation_of)
+                .cloned(),
+        };
+        match negated {
+            Some(negated) => decision = negated,
+            None => return Ok(decision),
+        }
+    }
 }
 
 /// What the sides of `target` are over: the unknowns they were read as, and the calls and field reads they are written with, a local looked through to what it stands for.
