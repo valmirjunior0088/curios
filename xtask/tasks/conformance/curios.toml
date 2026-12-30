@@ -1,5 +1,5 @@
 name = "conformance"
-compiler = "0.17.2"
+compiler = "0.18.0"
 description = "The standard library held to what stands outside the tree: its codecs to the corpora of the standards they read, and the real host to a public one"
 
 [executables]

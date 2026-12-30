@@ -36,7 +36,7 @@ The smallest complete package is one of the two beside two lines of manifest, it
 
 ```toml
 name = "hello"
-compiler = "0.17.2"
+compiler = "0.18.0"
 ```
 
 Neither stem is part of a name, and each is its unit's root, loading its modules from the manifest's directory ([Modules](language.md#modules)): `pub mod parse` in `lib.crs` reads `parse.crs`, and `mod util` in `exe.crs` reads `util.crs`.
@@ -1027,7 +1027,7 @@ A `curios.toml` declares a package or an umbrella, never both, and one that decl
 
 ```toml
 name = "hello"
-compiler = "0.17.2"
+compiler = "0.18.0"
 default = "bench"
 
 [executables]
@@ -1037,7 +1037,7 @@ serve = { path = "tools/serve.crs" }  # unless the entry says otherwise
 
 An executable is named by one identifier, its key, and never `_`, which names nothing; a name written twice is refused where it is written again, as TOML refuses any key written twice. An executable's `path` is spelled plainly, relative to the manifest: no `.`, `..` or leading `/`. Its own modules load from the directory it sits in, so a program with modules of its own and a directory to itself is `path = "tools/serve/serve.crs"` beside `tools/serve/*.crs`.
 
-`compiler` states the one version a package is written for, or the oldest: `compiler = "0.17.2"` accepts that version and no other, and `compiler = ">= 0.17.2"` that version and every later one, each by SemVer precedence, so build metadata is ignored and a pre-release is a version of its own. No other comparison is read. A minimum is its author's word that the package is meant to outlive the compiler that built it ([`curios-package`'s README](../curios-package/README.md#a-compiler-version-belongs-to-the-package-or-its-enumerating-umbrella)). A compiler the field does not accept is refused before compilation or cached execution, naming the manifest, the version it states and the running one. Every dependency is checked against its own effective version too, so a pinned dependency is one that accepts the compiler that builds it. A standalone package must state one: there is no implicit version, so a manifest without `compiler` is refused, naming the line that would satisfy the running compiler, and `curios new` writes that line when it starts a package. Loose programs and standard input have no manifest requirement.
+`compiler` states the one version a package is written for, or the oldest: `compiler = "0.18.0"` accepts that version and no other, and `compiler = ">= 0.18.0"` that version and every later one, each by SemVer precedence, so build metadata is ignored and a pre-release is a version of its own. No other comparison is read. A minimum is its author's word that the package is meant to outlive the compiler that built it ([`curios-package`'s README](../curios-package/README.md#a-compiler-version-belongs-to-the-package-or-its-enumerating-umbrella)). A compiler the field does not accept is refused before compilation or cached execution, naming the manifest, the version it states and the running one. Every dependency is checked against its own effective version too, so a pinned dependency is one that accepts the compiler that builds it. A standalone package must state one: there is no implicit version, so a manifest without `compiler` is refused, naming the line that would satisfy the running compiler, and `curios new` writes that line when it starts a package. Loose programs and standard input have no manifest requirement.
 
 An umbrella must declare `compiler`, and every package its `members` enumerates inherits that version. A member cannot declare a local override; the refusal points to its umbrella. A package merely beneath an umbrella directory is still standalone unless enumerated. Inheritance follows each dependency's own membership, never its consumer's umbrella. A dependency delivered without the umbrella it needs cannot inherit and must declare a version of its own in its manifest.
 
@@ -1094,7 +1094,7 @@ A dependency is pinned exactly, and its name is how every consumer refers to it.
 
 ```toml
 name = "app"
-compiler = "0.17.2"
+compiler = "0.18.0"
 
 [dependencies]
 json = { git = "https://github.com/you/json", rev = "…", hash = "c1:…:…" }
@@ -1118,7 +1118,7 @@ A `[catalog]` row may name neither `member` nor `catalog`: umbrellas do not nest
 A package delivered by a `git` row depends on what its hash covers: a `git` row, or a `path` that stays inside the delivered tree, to a package vendored in it. Its marker, an absolute `path` or one that climbs out of the tree is refused `uncovered dependency` at the row that pinned it, naming the package and its row, by `pin` before it writes and by `curate`, `check` and every command that compiles it ([why](../curios-package/README.md#a-delivered-package-depends-on-what-its-hash-covers)).
 
 ```toml
-compiler = "0.17.2"
+compiler = "0.18.0"
 members = ["app", "base"]
 
 [catalog]
