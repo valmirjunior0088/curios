@@ -2736,7 +2736,7 @@ fn into_core_unit_within(
             },
         }
     };
-    // Over a baseline, what could fail now that did not: each definition lowered now, each re-export made otherwise, and each export of a former lowered now or taken away, where no alias was lowered or taken away and no name the baseline declared is seen otherwise. A whole audit otherwise.
+    // Over a baseline, what could fail now that did not: each definition lowered now, each re-export made otherwise, and each export of a former lowered now or taken away, under its own name or an alias's, where no alias was lowered or taken away and no name the baseline declared is seen otherwise. A whole audit otherwise.
     let alias = |lowered: &LoweredItem| {
         lowered
             .definitions
@@ -2782,7 +2782,9 @@ fn into_core_unit_within(
                         || !made_names.contains(&global))
             });
             (!seen_otherwise).then(|| {
-                let formers = made
+                // A second name for a former shows what the former does, its own text standing.
+                let standing = baseline.unit().aliases();
+                let shown = made
                     .iter()
                     .flat_map(|index| flat_items[*index].declared())
                     .filter(|(_, declared)| declared.is_former())
@@ -2798,16 +2800,13 @@ fn into_core_unit_within(
                             })
                             .copied(),
                     )
+                    .flat_map(|former| iter::once(former).chain(standing.reaching(&former)))
                     .filter_map(|name| name.authored().copied())
-                    .collect::<Vec<_>>();
+                    .collect::<BTreeSet<_>>();
                 reexported
                     .iter()
                     .copied()
-                    .chain(
-                        formers
-                            .iter()
-                            .flat_map(|former| audiences.exported_at(former)),
-                    )
+                    .chain(shown.iter().flat_map(|name| audiences.exported_at(name)))
                     .collect::<BTreeSet<_>>()
             })
         }

@@ -891,3 +891,28 @@ fn a_row_laid_out_another_way_is_erased_over_as_the_whole_compile_does() {
         answers_as_the_whole_compile_does(&edited, &baseline);
     }
 }
+
+/// A public name of a private structure shows what the structure holds, so an edit to the structure alone, which opens it or gives a field a private type, is refused over the baseline as it is whole, the public name's own text standing.
+#[test]
+fn a_private_type_an_edit_puts_behind_a_public_name_is_refused_over_a_baseline() {
+    let edited = "use /std/{Nat}
+
+struct Key: pub Type { n: Nat }
+
+struct Open: pub Type { key: Key }
+
+pub def Alias: Type = Open;
+";
+    let Err(whole) = compile_modules(&mounted("lib", edited)) else {
+        panic!("the private type is exposed");
+    };
+    assert!(whole.contains("names the private `Key`"), "{whole}");
+
+    for (moved, stood) in [("key: Key", "key: Nat"), ("Open: pub Type", "Open: Type")] {
+        let baseline = unit_of(&edited.replace(moved, stood));
+        let Err(over) = recompile_over(edited, &baseline) else {
+            panic!("over `{stood}` the private type is exposed");
+        };
+        assert_eq!(over, whole, "{stood}");
+    }
+}
