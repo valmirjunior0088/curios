@@ -4,6 +4,31 @@
 
 use curios_core::Term;
 
+/// What a comparison's derivation read of the unfoldings it stands inside, which is all it reads of them: a derivation that reads the same decides the same.
+#[derive(Debug, Clone, Default)]
+pub struct Rested {
+    /// The pairs of heads it unfolded where the path held them not, each once.
+    pub unfolded: Vec<(Term, Term)>,
+    /// The pairs of heads it met inside their own unfolding, and left apart or waiting for it, each once.
+    pub met_again: Vec<(Term, Term)>,
+}
+
+impl Rested {
+    /// Add what `other` read to this.
+    fn join(&mut self, other: &Rested) {
+        for (into, from) in [
+            (&mut self.unfolded, &other.unfolded),
+            (&mut self.met_again, &other.met_again),
+        ] {
+            for pair in from {
+                if !into.contains(pair) {
+                    into.push(pair.clone());
+                }
+            }
+        }
+    }
+}
+
 /// Where a context stands in the protocol by which reduction asks conversion.
 #[derive(Debug, Default)]
 pub struct Asking {
@@ -17,12 +42,10 @@ pub struct Asking {
     unsolved: u64,
     /// Whether a level equation has been withheld inside the question conversion is answering with nothing committed; `None` where it is answering none.
     withheld: Option<bool>,
-    /// How many pairs of heads conversion has met inside their own unfolding and left apart: a verdict reached across one rests on what was being unfolded there.
-    apart: u64,
     /// How many level equations conversion has withheld inside the questions it answered with nothing committed: an answer other than yes reached across one is what the solver's next join could answer otherwise.
     withholdings: u64,
-    /// For each comparison filed on its own, innermost last, the pairs of heads its derivation has unfolded, each once: what the verdict it reaches rests on ([`Asking::end_unfolded`]).
-    unfolded: Vec<Vec<(Term, Term)>>,
+    /// For each comparison filed on its own, innermost last, what its derivation has read of the unfoldings around it.
+    rested: Vec<Rested>,
 }
 
 impl Asking {
@@ -66,16 +89,6 @@ impl Asking {
         self.unsolved
     }
 
-    /// A pair of heads was met inside its own unfolding and left apart.
-    pub fn note_apart(&mut self) {
-        self.apart += 1;
-    }
-
-    /// How many pairs have been left apart inside their own unfolding.
-    pub fn apart(&self) -> u64 {
-        self.apart
-    }
-
     /// Enter or leave a question asked with nothing committed, answering what stood before: one is entered with `Some(false)`, and what leaving it reads back says whether a level equation was withheld inside it.
     pub fn withhold(&mut self, withheld: Option<bool>) -> Option<bool> {
         std::mem::replace(&mut self.withheld, withheld)
@@ -99,37 +112,43 @@ impl Asking {
         self.withholdings
     }
 
-    /// Begin a comparison filed on its own, whose derivation's unfolded pairs [`Asking::end_unfolded`] hands back.
-    pub fn begin_unfolded(&mut self) {
-        self.unfolded.push(Vec::new());
+    /// Begin a comparison filed on its own: what its derivation reads of the unfoldings around it, [`Asking::end_rested`] hands back.
+    pub fn begin_rested(&mut self) {
+        self.rested.push(Rested::default());
     }
 
-    /// End the innermost comparison filed on its own, handing back the pairs its derivation unfolded, which the comparison around it rests on too.
-    pub fn end_unfolded(&mut self) -> Vec<(Term, Term)> {
-        let unfolded = self
-            .unfolded
-            .pop()
-            .expect("every comparison ended was begun");
-        self.rest_on(&unfolded);
-        unfolded
+    /// End the innermost comparison filed on its own, handing back what its derivation read, which the comparison around it rests on too.
+    pub fn end_rested(&mut self) -> Rested {
+        let rested = self.rested.pop().expect("every comparison ended was begun");
+        self.rest_on(&rested);
+        rested
     }
 
     /// End the innermost comparison filed on its own as one nothing around it rests on: a refused comparison asked again for its report ([`parted`](crate::parted)), which is no part of the judgment it reports.
-    pub fn end_unfolded_aside(&mut self) {
-        self.unfolded
-            .pop()
-            .expect("every comparison ended was begun");
+    pub fn end_rested_aside(&mut self) {
+        self.rested.pop().expect("every comparison ended was begun");
     }
 
-    /// The comparison in hand rests on `pairs` having been unfolded.
-    pub fn rest_on(&mut self, pairs: &[(Term, Term)]) {
-        let Some(rested) = self.unfolded.last_mut() else {
-            return;
-        };
-        for pair in pairs {
-            if !rested.contains(pair) {
-                rested.push(pair.clone());
-            }
+    /// The comparison in hand rests on what another read.
+    pub fn rest_on(&mut self, rested: &Rested) {
+        if let Some(own) = self.rested.last_mut() {
+            own.join(rested);
         }
+    }
+
+    /// The comparison in hand unfolded `this` against `that`, which the path held not.
+    pub fn note_unfolded(&mut self, this: &Term, that: &Term) {
+        self.rest_on(&Rested {
+            unfolded: vec![(this.clone(), that.clone())],
+            ..Rested::default()
+        });
+    }
+
+    /// The comparison in hand met `this` against `that` inside their own unfolding, and left them apart or waiting for it.
+    pub fn note_met_again(&mut self, this: &Term, that: &Term) {
+        self.rest_on(&Rested {
+            met_again: vec![(this.clone(), that.clone())],
+            ..Rested::default()
+        });
     }
 }

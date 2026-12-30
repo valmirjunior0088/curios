@@ -5,6 +5,7 @@
 //! A recursive definition opened alone, against a term with nothing to open, is no pair, and is recorded all the same. What a problem stands inside is part of what a run remembers having posed ([`Posed`](super::Posed)), so a problem posed inside an unfolding is never taken for the same problem posed outside it.
 
 use {
+    crate::Rested,
     curios_core::Term,
     std::{
         hash::{DefaultHasher, Hash, Hasher},
@@ -80,6 +81,34 @@ impl Pairs {
         }
 
         false
+    }
+
+    /// What a problem posed inside these unfoldings rests on, of what the run around it read: a pair they hold was opened before the problem was posed, and a pair met again that they do not hold was opened since, by the problem itself.
+    pub(super) fn resting(&self, rested: &Rested) -> Rested {
+        let of = |pairs: &[(Term, Term)], held: bool| {
+            pairs
+                .iter()
+                .filter(|(this, that)| self.hold(this, that) == held)
+                .cloned()
+                .collect()
+        };
+
+        Rested {
+            unfolded: of(&rested.unfolded, false),
+            met_again: of(&rested.met_again, true),
+        }
+    }
+
+    /// Whether a derivation that read `rested` reads the same inside these unfoldings: they hold none of the pairs it unfolded, and each it met again.
+    pub(super) fn read_alike(&self, rested: &Rested) -> bool {
+        rested
+            .unfolded
+            .iter()
+            .all(|(this, that)| !self.hold(this, that))
+            && rested
+                .met_again
+                .iter()
+                .all(|(this, that)| self.hold(this, that))
     }
 }
 

@@ -1047,6 +1047,33 @@ fn a_chain_of_recursive_definitions_is_checked_in_its_length() {
     }
 }
 
+/// The claim that a sum turned round is itself, `prove()`d, where its two halves are one recursion nested `size` deep over two variables: what the search asks of the two is whether they are one number, and they part at the foot alone.
+fn sum_of_two_nestings(size: usize) -> String {
+    let [left, right] =
+        ["n", "m"].map(|foot| (0..size).fold(foot.to_string(), |inner, _| format!("f({inner})")));
+    fill!(
+        r#"
+        use /std/{Nat, Eq, prove, print}
+        def f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) + 2 end;
+        def turned(n: Nat, m: Nat, j: Nat) -> Eq()((${left} + ${right}) + j, j + (${left} + ${right})) => prove();
+        print("ok")
+        "#,
+        left,
+        right,
+    )
+}
+
+/// Two nestings of one recursion are told apart in a power of their depth, each level's arguments compared once: unremembered, each would double what the levels beneath it cost.
+#[test]
+fn two_nestings_of_one_recursion_are_told_apart_in_a_power_of_their_depth() {
+    let [once, twice] = [8, 16].map(|size| {
+        let source = sum_of_two_nestings(size);
+        assert_eq!(elaborates(&source), Ok(()), "{size} deep");
+        looks_elaborating(&source)
+    });
+    assert!(twice < 8 * once, "{once} looks at 8 deep, {twice} at 16");
+}
+
 /// Every growth is a program at a small size, taken to a module the engine validates: what `growth_slopes` measures is a program, and one a stage refuses measures nothing. What Binaryen and Cranelift make of it is that measurement's to meet.
 #[test]
 fn every_growth_is_a_program_at_its_smallest() {

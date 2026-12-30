@@ -153,12 +153,11 @@ pub struct Restriction {
     frames: HeldFrames,
 }
 
-/// Where the context stood when a comparison was asked ([`Context::asked_at`]): the two write stamps, and how many questions had been declined, how many pairs left apart and how many level equations withheld.
+/// Where the context stood when a comparison was asked ([`Context::asked_at`]): the two write stamps, and how many questions had been declined and how many level equations withheld.
 #[derive(Debug)]
 pub struct AskedAt {
     stamps: WriteStamp,
     declined: u64,
-    apart: u64,
     withholdings: u64,
 }
 

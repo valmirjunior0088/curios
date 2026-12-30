@@ -19,7 +19,9 @@ mod test_support;
 
 use {
     super::{SolutionPrefix, Solutions},
-    crate::{Binders, EveryPosition, QualityMark, Relation, UniverseSolver, UniverseStateToken},
+    crate::{
+        Binders, EveryPosition, QualityMark, Relation, Rested, UniverseSolver, UniverseStateToken,
+    },
     curios_common::{Entropy, Keyed},
     curios_core::{
         AsideAnswers, Bound, ClosedMemo, Free, Global, Level, LevelHead, Mention, Quality,
@@ -288,14 +290,15 @@ impl Conversion {
     }
 }
 
-/// A comparison's remembered verdict, with the binders it can read and the pairs of heads its derivation unfolded: a fact wherever those binders stand and none of the pairs is being unfolded, since a derivation there reads each binder and unfolds each pair as this one did, as the certifier's own is within the scope it was reached in.
+/// A comparison's remembered verdict, with the binders it can read and what its derivation read of the unfoldings around it: a fact wherever those binders stand and those unfoldings would be read alike ([`Pairs::read_alike`](crate::Pairs)).
 #[derive(Debug, Clone)]
 pub struct Converted {
     /// Whether the two are one, or `None` where the comparison waited on a metavariable: no to a question asked with nothing committed, and nothing a run answers by, since a run surrenders what waits.
     pub verdict: Option<bool>,
     /// The binders it was posed under, outward from the newest label it names: every binder opened after that label is a fresh one it does not name.
     pub binders: Binders,
-    pub unfolded: Rc<[(Term, Term)]>,
+    /// What its derivation read of the unfoldings around it.
+    pub rested: Rc<Rested>,
 }
 
 /// One reduction's scoped answers.

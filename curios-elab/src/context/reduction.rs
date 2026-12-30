@@ -6,7 +6,7 @@ use {
         SpelledAgain, Spelling, Stuck,
     },
     crate::{
-        AskedAt, Context, Conversion, Converted, Error, Opened, ScrutineeEntry, Settled,
+        AskedAt, Context, Conversion, Converted, Error, Opened, Rested, ScrutineeEntry, Settled,
         UniverseStateToken, zonk_solved_term_metas,
     },
     curios_common::Keyed,
@@ -545,14 +545,14 @@ impl<'s> Context<'s> {
         self.typing.asking.unsolved()
     }
 
-    /// [`Asking::note_apart`](crate::Asking::note_apart).
-    pub(crate) fn note_apart(&mut self) {
-        self.typing.asking.note_apart();
+    /// [`Asking::note_unfolded`](crate::Asking::note_unfolded).
+    pub(crate) fn note_unfolded(&mut self, this: &Term, that: &Term) {
+        self.typing.asking.note_unfolded(this, that);
     }
 
-    /// [`Asking::apart`](crate::Asking::apart).
-    pub(crate) fn left_apart(&self) -> u64 {
-        self.typing.asking.apart()
+    /// [`Asking::note_met_again`](crate::Asking::note_met_again).
+    pub(crate) fn note_met_again(&mut self, this: &Term, that: &Term) {
+        self.typing.asking.note_met_again(this, that);
     }
 
     /// Where the context stands as a comparison is asked: what its answer is held against before it is filed ([`Context::remember_same`]).
@@ -560,7 +560,6 @@ impl<'s> Context<'s> {
         AskedAt {
             stamps: self.typing.caches.stamps(),
             declined: self.typing.asking.declined(),
-            apart: self.typing.asking.apart(),
             withholdings: self.typing.asking.withholdings(),
         }
     }
@@ -580,7 +579,7 @@ impl<'s> Context<'s> {
             .same_get(conversion, self.typing.asking.plain())
     }
 
-    /// Remember what the comparison asked at `asked` answered, where it is a verdict of the two terms alone: it wrote nothing, so answering it again from the table leaves the context as asking it again would; no question inside it was declined for a commit, and no answer but yes was reached past a withheld level equation, either of which the solver's next move could answer otherwise; no pair was left apart inside its own unfolding, a verdict of that path; and spines were not held nor a metavariable imitable, where conversion takes answers it takes nowhere else. That is the rule the certifier files its own by.
+    /// Remember what the comparison asked at `asked` answered, where it is a verdict of the two terms alone: it wrote nothing, so answering it again from the table leaves the context as asking it again would; no question inside it was declined for a commit, and no answer but yes was reached past a withheld level equation, either of which the solver's next move could answer otherwise; and spines were not held nor a metavariable imitable, where conversion takes answers it takes nowhere else. The certifier files its own by the same rule, and none that left a pair apart.
     pub(crate) fn remember_same(
         &mut self,
         asked: &AskedAt,
@@ -590,7 +589,6 @@ impl<'s> Context<'s> {
         if !self.chooses_in(conversion.key())
             && self.typing.caches.stamps_unchanged(&asked.stamps)
             && self.typing.asking.declined() == asked.declined
-            && self.typing.asking.apart() == asked.apart
             && (converted.verdict == Some(true)
                 || self.typing.asking.withholdings() == asked.withholdings)
         {
@@ -619,24 +617,24 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// [`Asking::begin_unfolded`](crate::Asking::begin_unfolded).
-    pub(crate) fn begin_unfolded(&mut self) {
-        self.typing.asking.begin_unfolded();
+    /// [`Asking::begin_rested`](crate::Asking::begin_rested).
+    pub(crate) fn begin_rested(&mut self) {
+        self.typing.asking.begin_rested();
     }
 
-    /// [`Asking::end_unfolded`](crate::Asking::end_unfolded).
-    pub(crate) fn end_unfolded(&mut self) -> Vec<(Term, Term)> {
-        self.typing.asking.end_unfolded()
+    /// [`Asking::end_rested`](crate::Asking::end_rested).
+    pub(crate) fn end_rested(&mut self) -> Rested {
+        self.typing.asking.end_rested()
     }
 
-    /// [`Asking::end_unfolded_aside`](crate::Asking::end_unfolded_aside).
-    pub(crate) fn end_unfolded_aside(&mut self) {
-        self.typing.asking.end_unfolded_aside();
+    /// [`Asking::end_rested_aside`](crate::Asking::end_rested_aside).
+    pub(crate) fn end_rested_aside(&mut self) {
+        self.typing.asking.end_rested_aside();
     }
 
     /// [`Asking::rest_on`](crate::Asking::rest_on).
-    pub(crate) fn rest_on(&mut self, pairs: &[(Term, Term)]) {
-        self.typing.asking.rest_on(pairs);
+    pub(crate) fn rest_on(&mut self, rested: &Rested) {
+        self.typing.asking.rest_on(rested);
     }
 
     /// Enter or leave a question asked with nothing committed (`same_uncommitted`), answering what stood before: one is entered with `Some(false)`, and what leaving it reads back says whether a level equation was withheld inside it.

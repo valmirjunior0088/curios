@@ -1,7 +1,7 @@
 //! The recursive heads: a folded call against its unfolding, two groups compared as binders, a pair unfolded once, the unfolding that spends the budget, and two instances of one group at their levels.
 
 use {
-    crate::convert::{Owed, posed, test_support::*},
+    crate::convert::{Owed, convert_under, posed, test_support::*},
     crate::{test_support::recursion, *},
     curios_core::{
         Build, DefinitionKind, Exhaustion, Free, Intrinsic, Level, RecGroup, RecMember, Recursion,
@@ -417,6 +417,52 @@ fn a_pair_met_again_where_one_call_computes_is_unfolded_again() {
 
     assert_eq!(conv(&mut context, &call(&a, 2), &call(&b, 1)), Ok(true));
     assert_eq!(conv(&mut context, &call(&a, 0), &call(&b, 0)), Ok(false));
+}
+
+/// A refusal that left a pair apart answers again where that pair is being unfolded, and nowhere else. `g(a, c, n)` and `g(b, c, n)` are one after one unfolding, and apart inside the unfolding of `g` against itself: asked there again they are answered at one transition, and asked from no pair they are one, whichever was asked first.
+#[test]
+fn a_refusal_that_left_a_pair_apart_answers_inside_that_pairs_unfolding_alone() {
+    let mut context = Context::new(10_000, SYNTAX);
+    let [a, b, c, n] = ["a", "b", "c", "n"].map(|hint| Term::free_var(&context.fresh(Some(hint))));
+    let shifting = shifting(&mut context);
+    let [this, that] =
+        [&a, &b].map(|x| Term::apply(shifting.clone(), [x.clone(), c.clone(), n.clone()]));
+    let inside = Pairs::default().unfolding(shifting.clone(), shifting.clone());
+    let mut asked = |pairs: &Pairs| {
+        let before = context.consumed().units();
+        let outcome = convert_under(
+            &mut context,
+            &Binders::default(),
+            pairs,
+            &By::Type(nat_type()),
+            &this,
+            &that,
+        );
+
+        (
+            matches!(outcome, Ok(Outcome::Converts)),
+            context.consumed().units() - before,
+        )
+    };
+
+    let (one, first) = asked(&inside);
+    assert!(
+        !one && first > 1,
+        "refused, and at more than a transition: {first}"
+    );
+    assert_eq!(
+        asked(&inside),
+        (false, 1),
+        "asked again inside the unfolding"
+    );
+    assert!(
+        asked(&Pairs::default()).0,
+        "from no pair, one unfolding reconciles them"
+    );
+    assert!(
+        !asked(&inside).0,
+        "inside it still, with the other answer on file"
+    );
 }
 
 #[test]
