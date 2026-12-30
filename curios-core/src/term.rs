@@ -3,7 +3,6 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 
-// Deliberately not re-exported: the caches are [`Node`]'s private business.
 mod scalars;
 pub use scalars::*;
 
@@ -103,7 +102,9 @@ impl fmt::Debug for Node {
 }
 
 impl Term {
+    // Kept apart from `scalars`, its one caller: it runs once a node, and folded in it would keep every later question from being folded into who asks.
     /// Fill the eager scalar derivations together in one post-order [`Term::walk`]. They combine from the children's caches in O(children), and are almost always wanted together, so one shared walk beats independent traversals. Cloning a `Term` bumps the shared `Rc<Node>`, so filling through the walk's clones fills every occurrence; the filled bit is the walk's own memo, and a shared node's later occurrence can only pop after the exit that filled it — every frame between them belongs to its own subtree — so a `Skip`ped node is always already filled.
+    #[inline(never)]
     fn warm_scalars(&self) {
         self.walk(
             &mut (),
