@@ -899,8 +899,10 @@ fn check_rules(
     // A `let` carries no type of its own — the tail's type is the whole term's — so the expectation descends through it: the same binding validation as inference, with only the tail's mode changed. Without this, a dependent tuple or lambda under a `let` reaches the checked rules below as an inference and manufactures the non-dependent type they exist to avoid.
     if let Subterm::Let(block) = &**term {
         let (bindings, tail) = (block.bindings(), block.tail());
-        return under_bindings(certifier, bindings, tail, |certifier, tail| {
-            check(certifier, tail, expected)
+        return certifier.typing_once(term, |certifier| {
+            under_bindings(certifier, bindings, tail, |certifier, tail| {
+                check(certifier, tail, expected)
+            })
         });
     }
 
@@ -913,8 +915,10 @@ fn check_rules(
         {
             let lambda = func.telescope.clone();
             let against = expected_func.telescope.clone();
-            return certifier.scoped(|certifier| {
-                check_lambda(certifier, lambda, against, parameters, assumed.as_ref())
+            return certifier.typing_once(term, |certifier| {
+                certifier.scoped(|certifier| {
+                    check_lambda(certifier, lambda, against, parameters, assumed.as_ref())
+                })
             });
         }
         // Anything else — a non-Π expectation, a plicity or arity mismatch — falls through, so the refusal keeps its ordinary inferred-versus-expected shape.

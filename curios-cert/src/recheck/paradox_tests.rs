@@ -862,12 +862,46 @@ def /f: (
 /sys/Bool/True/qed()
 "#;
 
+/// [`A_FUNCTION_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES`] with the matched value answered by a call, so that no local is bound to it and nothing inferred comes back: the function alone does, checked at its type at every turn.
+const A_FUNCTION_SOLVED_TO_A_MATCH_ON_A_CALL_IT_INDEXES: &str = r#"
+induct /Box: Type
+| box(g: (#NatType) -> #NatType)
+end
+induct /SameBox: ((#NatType) -> #NatType, (#NatType) -> #NatType) -> pub Prop
+| same(g: (#NatType) -> #NatType): (g, g)
+end
+induct /Fun: (#{node = InductType} /Box()) -> Type
+| fun(k: (#NatType) -> #NatType): (/Box/box(k))
+end
+#{rec = /make, inhabitant = () => (n: #NatType) => #{node = Variant} /Box/box((_: #NatType) => 0)}
+def /make: (n: #NatType) -> #{node = InductType} /Box() =
+    (n: #NatType) => #{goal = #{node = InductType} /Box()} match n | 0 => /make(1) | k + 1 => /make(k) end;
+def /f: (
+    h: (#NatType) -> #{node = InductType} /Fun()(/make(3)),
+    e: (g: (#NatType) -> #NatType) -> #{node = InductType} /SameBox()(g, (z: #NatType) => #{goal = #NatType, cases = {family = /Fun}} match h(0) | fun(k) => k(z) end),
+) -> #NatType =
+    (
+        h: (#NatType) -> #{node = InductType} /Fun()(/make(3)),
+        e: (g: (#NatType) -> #NatType) -> #{node = InductType} /SameBox()(g, (z: #NatType) => #{goal = #NatType, cases = {family = /Fun}} match h(0) | fun(k) => k(z) end),
+    ) =>
+        #{goal = #NatType, cases = {family = /Box}}
+        match /make(3)
+        | box(g) =>
+            #{goal = #NatType, cases = {family = /SameBox, stated = #{node = InductType} /SameBox()(g, (z: #NatType) => #{goal = #NatType, cases = {family = /Fun}} match h(0) | fun(k) => k(z) end)}}
+            match e(g)
+            | same(w) => #{goal = #NatType, cases = {family = /Fun}} match h(0) | fun(k) => k(0) end
+            end
+        end;
+/sys/Bool/True/qed()
+"#;
+
 // The occurs check tells by names that a value leads to its variable, and an equation between the numbers of a loop shares none with what it answers. A typing that such an equation brings back to itself, its locals standing as they stood, would come back at every turn, and no budget is charged for how deep it goes.
 #[test]
 fn a_typing_that_needs_itself_is_refused() {
     for module in [
         A_NUMBER_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES,
         A_FUNCTION_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES,
+        A_FUNCTION_SOLVED_TO_A_MATCH_ON_A_CALL_IT_INDEXES,
     ] {
         let verdicts =
             core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));

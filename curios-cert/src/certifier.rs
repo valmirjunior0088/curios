@@ -737,7 +737,7 @@ pub struct Certifier<'e> {
     universe_parameters: usize,
     /// Which terms the closed machine takes ([`Acceleration`]): every one in its domain, for a certifier a compile makes.
     machine: &'static dyn Acceleration,
-    /// The terms [`infer()`] is typing, each from where its typing begins to where it ends, with how many binders the walk had opened where each of its typings in progress began, innermost last: one asked for again in between, under the binders it named then, is refused ([`Error::NeedsItsOwnTyping`]).
+    /// The terms being typed, by [`infer()`] or by a rule of [`check()`] that opens a binder and never reaches it, a `let`'s and a λ's, each from where its typing begins to where it ends, with how many binders the walk had opened where each of its typings in progress began, innermost last: one asked for again in between, under the binders it named then, is refused ([`Error::NeedsItsOwnTyping`]).
     typing: HashMap<Term, Vec<u64>>,
     /// The hearing this walk was handed, where a declaration's judgments are asked for, open only while it judges an item declaring that one ([`Certifier::judging`]). Not a component of the judgment: nothing a judgment concludes reads it, and it writes what it is told of where it was asked.
     hearing: Option<Rc<Hearing>>,
@@ -1250,7 +1250,7 @@ impl<'e> Certifier<'e> {
         }
     }
 
-    /// Type `term` by `typing`, refusing where its typing is already in progress and every local it names stands at the binder it stood at where that typing began: such a typing reads the definition store and those binders alone, so one that needs itself needs itself again at every turn, and a derivation resting on its own conclusion is none. An arm that re-typed a local `term` names opened a newer binder for it, and the typing under it is another judgment.
+    /// Type `term` by `typing`, refusing where its typing is already in progress and every local it names stands at the binder it stood at where that typing began: such a typing reads the definition store, those binders and the equations in force, so one that needs itself needs itself again at every turn, and a derivation resting on its own conclusion is none. An arm that re-typed a local `term` names opened a newer binder for it, and the typing under it is another judgment.
     ///
     /// **One count tells it.** A binder standing where a typing began stands until that typing ends, and was opened before it began, so a local whose binder was opened before then stands at the binder it stood at then: the locals stand as they stood exactly where the newest binder they stand at is no newer than where the innermost typing of the term in progress began. A term naming no local stands at none, and is refused at any re-entry.
     pub(crate) fn typing_once<T>(
