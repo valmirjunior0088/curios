@@ -146,6 +146,11 @@ pub trait Visitor<T: Shaped = Term, U: Shaped = T> {
     /// A term a shape holds, as the walk rebuilds it.
     fn term(&mut self, term: &T) -> U;
 
+    /// [`Visitor::term`] of a part its author may leave unsaid, which elaboration then writes: a hidden argument, the parameters a constructor's value is at, a function's domain, a `let`'s type, a match's goal, and the element a split of a list is at. What else an author may is told by no form alone, and comes through [`Visitor::term`]: the type an operation is at by its signature ([`Intrinsic::types_at`](crate::Intrinsic::types_at)), a type's hidden parameter and a literal's hidden field by the declaration.
+    fn unsaid(&mut self, part: &T) -> U {
+        self.term(part)
+    }
+
     /// A variable a shape holds, at the depth the walk stands at: what replaces it, where something does. A walk that replaces variables where it meets them as terms answers nothing here.
     fn var(&mut self, var: &Var) -> Option<Subterm<U>>;
 
@@ -226,7 +231,7 @@ pub trait Traverse<T: Shaped, U: Shaped = T> {
     /// This value over `U`.
     type Into;
 
-    /// Rebuild the value through `visit`: every term it holds through [`Visitor::term`], every scope through [`Visitor::scope`], every variable through [`Visitor::var`]. The single intrinsic [`Bound`] is defined from — implementations must route every place through the visitor so depth tracking, pruning, and the rewrite hook fire.
+    /// Rebuild the value through `visit`: every term it holds through [`Visitor::term`], or [`Visitor::unsaid`] where its author may leave it out, every scope through [`Visitor::scope`], every variable through [`Visitor::var`]. The single intrinsic [`Bound`] is defined from — implementations must route every place through the visitor so depth tracking, pruning, and the rewrite hook fire.
     fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> Self::Into;
 }
 

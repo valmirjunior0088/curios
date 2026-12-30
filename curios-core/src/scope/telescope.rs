@@ -821,6 +821,20 @@ impl<T: Shaped, U: Shaped, B: Traverse<T, U>> Traverse<T, U> for Telescope<B, T>
     type Into = Telescope<B::Into, U>;
 
     fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> Telescope<B::Into, U> {
+        self.traverse_by(visit, V::term)
+    }
+}
+
+impl<T: Shaped, B> Telescope<B, T> {
+    /// The walk of a telescope, each entry's type through `entry`: a function type's are its own to say, and a function's may be left unsaid ([`Visitor::unsaid`]).
+    pub fn traverse_by<U: Shaped, V: Visitor<T, U>>(
+        &self,
+        visit: &mut V,
+        entry: impl Fn(&mut V, &T) -> U,
+    ) -> Telescope<B::Into, U>
+    where
+        B: Traverse<T, U>,
+    {
         // Each entry type is visited under the binders declared *before* it, so a link's own binders are entered after its type and retracted in the reverse order on the way back up — which is the bracket [`Visitor::scope`] keeps, without its native frame.
         let mut entries = Vec::new();
         let mut current = self;
@@ -830,7 +844,7 @@ impl<T: Shaped, U: Shaped, B: Traverse<T, U>> Traverse<T, U> for Telescope<B, T>
                     visit.cross(&rest.labels);
                     entries.push((
                         *mark,
-                        visit.term(ty),
+                        entry(visit, ty),
                         visit.labels(&rest.labels),
                         rest.arity(),
                     ));

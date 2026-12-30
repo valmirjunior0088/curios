@@ -10,6 +10,7 @@ use {
         Shaped, Sort, Struct, StructType, Term, Traverse, Tuple, TupleType, UniverseMetaId, Var,
         Variant, Visitor,
     },
+    curios_common::Plicity,
     curios_num::{Floating, Integer},
 };
 
@@ -440,14 +441,17 @@ where
                 telescope: telescope.traverse(visit),
             }),
             Subterm::Func(Func { telescope }) => Subterm::Func(Func {
-                telescope: telescope.traverse(visit),
+                telescope: telescope.traverse_by(visit, V::unsaid),
             }),
             Subterm::Apply(Apply { head, arguments }) => Subterm::Apply(Apply {
                 head: visit.term(head),
                 arguments: arguments
                     .iter()
                     .map(|argument| Argument {
-                        term: visit.term(&argument.term),
+                        term: match argument.plicity {
+                            Plicity::Explicit => visit.term(&argument.term),
+                            Plicity::Implicit | Plicity::Witness => visit.unsaid(&argument.term),
+                        },
                         plicity: argument.plicity,
                     })
                     .collect(),
@@ -482,7 +486,7 @@ where
             }) => Subterm::Variant(Variant {
                 name: *name,
                 universes: visit.universes(universes),
-                params: params.iter().map(|p| visit.term(p)).collect(),
+                params: params.iter().map(|p| visit.unsaid(p)).collect(),
                 tag: tag.clone(),
                 payload: payload.iter().map(|p| visit.term(p)).collect(),
             }),
@@ -503,12 +507,12 @@ where
             }) => Subterm::Struct(Struct {
                 name: *name,
                 universes: visit.universes(universes),
-                params: params.iter().map(|p| visit.term(p)).collect(),
+                params: params.iter().map(|p| visit.unsaid(p)).collect(),
                 fields: fields.iter().map(|f| visit.term(f)).collect(),
             }),
             Subterm::Match(Match { head, goal, cases }) => Subterm::Match(Match {
                 head: visit.term(head),
-                goal: visit.term(goal),
+                goal: visit.unsaid(goal),
                 cases: match cases {
                     Cases::Bool {
                         false_case,
@@ -559,7 +563,7 @@ where
                                 empty_case,
                                 cons_case,
                             } => Carrier::List {
-                                elem: visit.term(elem),
+                                elem: visit.unsaid(elem),
                                 empty_case: visit.term(empty_case),
                                 cons_case: visit.scope(cons_case),
                             },
@@ -576,7 +580,7 @@ where
                     .map(|(i, binding)| {
                         visit.enter_scope(i);
                         let out = LetBinding::new(
-                            visit.term(binding.type_()),
+                            visit.unsaid(binding.type_()),
                             visit.term(binding.value()),
                         );
                         visit.leave_scope(i);

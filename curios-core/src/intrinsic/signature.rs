@@ -85,6 +85,17 @@ impl Intrinsic {
         }
     }
 
+    /// Whether each operand, in [`traverse`](Intrinsic::traverse) order, is a type the operation is at, which its author may leave unsaid: a list's element, and what an action answers. A former's operand is what it is written over.
+    pub fn types_at(&self) -> Vec<bool> {
+        let is_former = self.is_type_former();
+
+        self.signature()
+            .operands
+            .iter()
+            .map(|operand| !is_former && matches!(operand, Operand::IsType))
+            .collect()
+    }
+
     /// The type this operation produces where its operands state it, a list's element for a read and a fold's result, and `None` where its head shows it: a sort or an intrinsic carrier. It is read off [`signature`](Self::signature), as typing reads it, so a lookup that asks it types an operation stuck on its operands at what typing established.
     pub fn stated_type(&self) -> Option<Term> {
         let Produced::Fixed(produced) = self.signature().produced else {
