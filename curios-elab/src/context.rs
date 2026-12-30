@@ -716,7 +716,7 @@ impl<'s> Context<'s> {
             struct_decls: Vec::new(),
             concepts: Vec::new(),
         };
-        // An elaboration registers each entry as it starts the declaration, which publishing replaces: nothing elaborated this one, so each is registered here for the first time. A concept's is not among them, being registered as its unit starts or where a kept declaration is published.
+        // An elaboration registers each entry as it starts the declaration, which publishing replaces: nothing elaborated this one, so each is registered here for the first time. A concept's is not among them, being registered as its unit starts.
         const UNREGISTERED: &str =
             "a declaration nothing elaborated has its entries registered where it is published";
         for (name, nominal) in item.nominals() {
@@ -773,24 +773,6 @@ impl<'s> Context<'s> {
             self.record_graded(types.iter().map(|(name, _)| *name), graded.clone());
         }
         self.withhold_unfounded(item);
-    }
-
-    /// Publish `item`, of a declaration a unit compiled over a baseline keeps, as the baseline holds it, with what its record concluded of each of its definitions, as `classified` holds it by name: its registry entries registered, as the walk registers a held declaration's, a witness it declares entered at its key, and the item published as one taken from a record is ([`Context::publish_adopted`]), consed with every declaration the unit's declarations read.
-    pub(crate) fn publish_kept(
-        &mut self,
-        item: &Item,
-        classified: &[(Global, Classified)],
-        graded: Option<&Graded>,
-    ) {
-        // The unit registered no concept of a kept declaration's as it started, and the baseline answers none, so each is registered here for the first time.
-        for (name, nominal) in item.nominals() {
-            if let Some(concept) = nominal.concept() {
-                self.register_concept(name, concept.clone())
-                    .expect("a kept concept is registered where it is published");
-            }
-        }
-        self.register_witnesses(item);
-        self.publish_adopted(item, classified, graded);
     }
 
     /// Publish `item`, which another thread finished, with what its elaboration concluded of each of its definitions: as an item taken from a cabinet is, and each witness it declares entered at its key.

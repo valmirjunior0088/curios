@@ -371,7 +371,7 @@ pub def E: Type = Nat;
     }
 }
 
-/// A new declaration reads a structure the baseline keeps through an alias alone, so nothing has published the structure when its fields are asked for. The attempt is made again once it is, and the unit is the whole compile's.
+/// A new declaration reads a structure the baseline keeps through an alias alone, so its fields are the first thing asked of the structure. They are read where the baseline holds it, and the unit is the whole compile's.
 #[test]
 fn a_kept_structure_read_through_an_alias_alone_answers_as_the_whole_compile_does() {
     let base = "use /std/{Nat}
@@ -534,22 +534,32 @@ pub def make() -> Outer({}) => Outer { inner = Inner { run = Io/pure(()) } };
     assert_eq!(lints_of(&over), lints_of(&whole));
 }
 
-/// A binder a proof read in an attempt a need made void, and no proof of the attempt that stands, is told unused as the whole compile tells it.
+/// A side with an equality of its own, whose laws an edit is to state.
+const COMPARED: &str = "use /std/{prove}
+use /std/Bool/{Holds}
+use /std/ops/{Eql}
+
+pub induct Side: pub Type
+| left()
+| right()
+end
+
+satisfy Eql(Side) { .. }
+";
+
+/// The laws of the equality of [`COMPARED`]'s side. No text names them: a proof that asks for them ahead of their elaboration goes on without them, in an attempt their need makes void.
+const LAWS: &str = "satisfy Eql/Lawful(Side) { .. }";
+
+/// A binder a proof read in an attempt a need made void, and no proof of the attempt that stands, is told unused as the whole compile tells it: `a == a` is what `q` says until the laws have elaborated, and theirs to say from then on.
 #[test]
 fn a_binder_only_a_void_attempts_proof_read_is_told_as_the_whole_compile_tells_it() {
-    let base = "use /std/{Nat, prove}
-use /std/Bool/{Holds}
-
-pub def base: Nat = 5;
-
-pub def limit: Nat = base + 2;
-";
     let edited = fill!(
-        "${base}\npub def under(q: Holds(limit <= 9)) -> Holds(limit <= 9) => prove();\n",
-        base
+        "${COMPARED}\npub def itself(a: Side, q: Holds(a == a)) -> Holds(a == a) => prove();\n\n${LAWS}\n",
+        COMPARED,
+        LAWS
     );
 
-    let baseline = unit_of(base);
+    let baseline = unit_of(COMPARED);
     let whole = unit_of(&edited);
     let (over, voids) = with_voids(|| {
         recompile_over(&edited, &baseline).expect("the edit compiles over the baseline")
@@ -563,76 +573,33 @@ pub def limit: Nat = base + 2;
     assert_eq!(lints_of(&over), lints_of(&whole));
 }
 
-/// A claim refused in an attempt that waits for a declaration is searched no further there, neither for facts that contradict one another nor by cases: the attempt is made again for each declaration it meets, and in the one that stands each claim here computes to `true` and is searched for nothing.
+/// A claim refused in an attempt that waits for a declaration is searched no further there, neither for facts that contradict one another nor by cases: written ahead of the laws it is proved by, `one` is attempted once more than written after them, and its facts are asked whether they contradict one another no more often.
 #[test]
 fn a_claim_refused_by_a_void_attempt_is_searched_no_further() {
-    let base = "use /std/{Nat, Bool, Option, prove}
-use /std/Bool/{Holds}
-
-pub def inner(n: Nat) -> Option(Nat) => match n | 0 => Option/none() | k + 1 => Option/some(k) end;
-
-pub def outer(n: Nat) -> Option(Nat) => inner(n);
-
-pub def full(o: Option(Nat)) -> Bool => match o | some(_) => true | none() => false end;
-
-pub def given(n: Nat, @_: Holds(full(outer(n)))) -> Nat => n;
-";
-    let baseline = unit_of(base);
-    let searched = |added: &str| {
-        let edited = fill!("${base}\n${added}\n", base, added);
+    let baseline = unit_of(COMPARED);
+    let searched = |added: [&str; 2]| {
+        let added = added.join("\n\n");
+        let edited = fill!("${COMPARED}\n${added}\n", COMPARED, added);
         let (_, voids, searches) = with_voids_and("entailment::contradiction", || {
             recompile_over(&edited, &baseline).expect("the edit compiles over the baseline")
         });
 
         (voids, searches)
     };
+    let one = "pub def one(a: Side, b: Side, q: Holds(a == b)) -> /std/Eq()(a, b) => prove();";
 
-    let (voids, searches) = searched("pub def both: Nat = given(3) + given(4);");
-    assert!(voids > 0, "a need makes an attempt of the recompile void");
-    assert_eq!(searches, 0);
+    let (ahead, searched_ahead) = searched([one, LAWS]);
+    let (after, searched_after) = searched([LAWS, one]);
+    assert_eq!(ahead, after + 1, "one attempt waits for the laws");
+    assert_eq!(searched_ahead, searched_after);
 
     // An attempt that stands makes the search, its facts contradicting one another.
-    let (voids, searches) = searched(
-        "pub def any(b: Bool, n: Nat, q: Holds(n < 3), r: Holds(5 < n)) -> Holds(b) => prove();",
-    );
+    let (voids, searches) = searched([
+        "pub def any(b: /std/Bool, n: /std/Nat, q: Holds(n < 3), r: Holds(5 < n)) -> Holds(b) => prove();",
+        "",
+    ]);
     assert_eq!(voids, 0);
     assert!(searches > 0);
-}
-
-/// A declaration whose first attempt a need made void files each place it settled once, as the whole compile files it.
-#[test]
-fn a_declaration_a_need_made_void_files_its_settled_places_once() {
-    let base = "use /std/{Nat, prove}
-use /std/Bool/{Holds}
-
-pub def base: Nat = 5;
-
-pub def limit: Nat = base + 2;
-";
-    let edited = fill!("${base}\npub def p: Holds(limit <= 9) = prove();\n", base);
-    let places = |unit: &Unit| {
-        unit.traces()
-            .declarations()
-            .map(|(name, record)| (*name, record.concluded().settled.len()))
-            .collect::<Vec<_>>()
-    };
-
-    let baseline = unit_of(base);
-    let whole = unit_of(&edited);
-    let (over, voids) = with_voids(|| {
-        recompile_over(&edited, &baseline).expect("the edit compiles over the baseline")
-    });
-
-    assert!(voids > 0, "a need makes an attempt of the recompile void");
-    let filed = places(&whole)
-        .iter()
-        .find(|(name, _)| name.faithful().to_string().ends_with("/p"))
-        .map(|(_, settled)| *settled);
-    assert!(
-        filed.is_some_and(|settled| settled > 0),
-        "`p` files a place it settled: {filed:?}"
-    );
-    assert_eq!(places(&over), places(&whole));
 }
 
 /// `f` holds an arm the certifier refuses and withdraws, `either(true, e)` being `true` where the row `(_, false)` is copied to the leaf at `false`, and `plain` holds none and matches on the same function. Each names `one`, which only erasure reads the value of.

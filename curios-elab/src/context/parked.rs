@@ -617,7 +617,7 @@ impl<'s> Context<'s> {
         self.retracting(|context| context.comparing(question))
     }
 
-    /// Run `work`, a report's own judgment of the terms it shows, leaving the attempt under way as it found it: what `work` needs of a declaration that has not finished does not void the attempt, where what it needs of a kept declaration not yet published does ([`Needs::put_back`](super::Needs::put_back)), and what it asks of the declarations around it is no part of the attempt's trace. It has a budget of its own, as large as a declaration's ([`Context::aside_whole`]), so the attempt goes on with what it had left, and a charge refused in it is told as refused after it as well.
+    /// Run `work`, a report's own judgment of the terms it shows, leaving the attempt under way as it found it: what `work` needs of a declaration that has not finished does not void the attempt ([`Needs::put_back`](super::Needs::put_back)), and what it asks of the declarations around it is no part of the attempt's trace. It has a budget of its own, as large as a declaration's ([`Context::aside_whole`]), so the attempt goes on with what it had left, and a charge refused in it is told as refused after it as well.
     ///
     /// **Nothing `work` computed answers after it.** An answer remembered is a read the trace does not see again, so one `work` was the first to take would hide from the attempt's trace what the attempt reads by it. The tables are emptied as `work` begins too, so `work` is answered by nothing the attempt computed.
     pub(crate) fn reporting<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {

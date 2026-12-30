@@ -432,7 +432,6 @@ impl<'a> Demand<'a> {
             classified, graded, ..
         } = record.concluded();
         context.publish_crossed(&item, classified, graded.as_deref());
-        self.publisher().publish_formers(context, item.reaches());
         self.compare(context, &item);
         self.survivors.keep(ItemStamp(declaration), item);
         self.file(&names, record);
@@ -565,7 +564,7 @@ impl<'a> Demand<'a> {
                     }
                     return;
                 }
-                Err(Void::Needs(needed)) => needed.first,
+                Err(Void::Needs(needed)) => needed,
                 // The walk finished it meanwhile, which stands, or has ended.
                 Err(Void::Overtaken) => return,
             };

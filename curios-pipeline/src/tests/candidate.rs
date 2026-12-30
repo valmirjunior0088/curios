@@ -354,9 +354,9 @@ fn a_binder_renamed_over_a_filed_baseline_is_stored_as_its_whole_compile() {
     assert_stored_alike(&unit_of(&renamed), &over);
 }
 
-/// A definition taken from the cabinet hands a kept structure's former on as one published from the baseline does: what reads it and takes its value apart finds the record published.
+/// A definition taken from the cabinet hands on the former of a structure the baseline keeps: what reads the one and takes its value apart finds the other's record.
 #[test]
-fn a_definition_taken_from_the_cabinet_publishes_the_kept_structure_it_names() {
+fn a_kept_structure_a_definition_taken_from_the_cabinet_names_is_in_hand() {
     let source = |fst: &str, read: &str| {
         fill!(
             "use /std/{Nat}\n\npub struct Pair: pub Type { fst: Nat, snd: Nat }\n\npub def made: Pair = Pair { fst = ${fst}, snd = 2 };\n\npub def read: Nat = ${read};\n",

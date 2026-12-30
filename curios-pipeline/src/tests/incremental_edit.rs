@@ -287,7 +287,7 @@ pub def measured: Nat = Measured/measure(2);
     assert_stored_alike(&unit_of(&inserted), &incremental);
 }
 
-/// What an edit adds finds a kept witness it does not name: `measured` calls the method, and only its goal says which witness the baseline holds answers it.
+/// What an edit adds finds a kept witness it does not name: `measured` calls the method, and only its goal says which witness the baseline holds answers it. It is attempted once.
 #[test]
 fn an_added_declaration_finds_a_kept_witness_it_does_not_name() {
     let base = "use /std/{Nat}
@@ -305,9 +305,80 @@ satisfy Measured(Nat) {
         base
     );
 
-    let incremental = recompile_over(&edited, &unit_of(base)).unwrap();
+    let baseline = unit_of(base);
+    let (incremental, voids) = with_voids(|| recompile_over(&edited, &baseline).unwrap());
 
+    assert_eq!(voids, 0);
     assert_stored_alike(&unit_of(&edited), &incremental);
+}
+
+/// What an edit adds is attempted once, however many kept declarations what it computes unfolds through: `p` names `given` alone, whose bound comes to its value through `outer` and then `inner`.
+#[test]
+fn a_declaration_that_computes_through_kept_ones_is_attempted_once() {
+    let base = "use /std/{Nat, Bool, Option}
+use /std/Bool/{Holds}
+
+pub def inner(n: Nat) -> Option(Nat) => match n | 0 => Option/none() | k + 1 => Option/some(k) end;
+
+pub def outer(n: Nat) -> Option(Nat) => inner(n);
+
+pub def full(o: Option(Nat)) -> Bool => match o | some(_) => true | none() => false end;
+
+pub def given(n: Nat, @_: Holds(full(outer(n)))) -> Nat => n;
+";
+    let edited = fill!("${base}\npub def p: Nat = given(3);\n", base);
+    let baseline = unit_of(base);
+
+    let (incremental, voids) = with_voids(|| recompile_over(&edited, &baseline).unwrap());
+
+    assert_eq!(voids, 0);
+    assert_stored_alike(&unit_of(&edited), &incremental);
+}
+
+/// A kept declaration hands on a name the edit made again, and what reads through it reads what was made: nothing `size` read moved, so it is kept, and it comes to the new measure of the witness it names, as in a whole compile, and to the old one no longer.
+#[test]
+fn a_kept_declaration_is_read_through_to_what_the_edit_made_again() {
+    let text = |measure: &str, shown: &str| {
+        fill!(
+            "use /std/{Nat, Eq}
+
+pub concept Measured(A: Type): pub Type {
+    measure(A) -> Nat,
+}
+
+satisfy Measured(Nat) {
+    measure(n) => ${measure},
+}
+
+pub def size: Nat = Measured/measure(2);
+${shown}",
+            measure,
+            shown
+        )
+    };
+    let edited = |value: &str| {
+        let shown = fill!(
+            "\npub def shown: Eq()(size, ${value}) = Eq/refl();\n",
+            value
+        );
+
+        text("n + 1", &shown)
+    };
+    let baseline = unit_of(&text("n", ""));
+
+    let incremental = recompile_over(&edited("3"), &baseline).unwrap();
+    let refused = recompile_over(&edited("2"), &baseline).err();
+
+    assert!(
+        reuses_body(&baseline, &incremental, "size"),
+        "a declaration nothing of which moved was elaborated again"
+    );
+    assert_stored_alike(&unit_of(&edited("3")), &incremental);
+    assert!(refused.is_some(), "`size` is measured 2 no longer");
+    assert_eq!(
+        refused,
+        compile_modules(&mounted("lib", &edited("2"))).err()
+    );
 }
 
 /// A struct literal names its declaration in the registry rather than by a variable, so an item building one asked for the declaration's entry, and is elaborated again where the entry came out another way.
@@ -610,7 +681,7 @@ fn a_reader_of_two_neighbours_asks_what_its_whole_compile_asks() {
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 
-/// A declaration reads a neighbour kept and one made again as their unit stores them, the baseline held as it was compiled or restored: with `from_bad` and `stuck` respelled, the two are made again and `Scan` and `interrupted` are kept, each published as it is first read, so the `Scan/bad()` that `interrupted`'s signature and `from_bad`'s both name is one node of the table the compile publishes through, as in a whole compile, and `stuck` asks no more of `bad` than its whole compile asks.
+/// A declaration reads a neighbour kept and one made again as their unit stores them, the baseline held as it was compiled or restored: with `from_bad` and `stuck` respelled, the two are made again and `Scan` and `interrupted` are kept, each kept one read where the baseline holds it and consed as it is first read, so the `Scan/bad()` that `interrupted`'s signature and `from_bad`'s both name is one node of the table the compile publishes through, as in a whole compile, and `stuck` asks no more of `bad` than its whole compile asks.
 #[test]
 fn a_reader_of_a_kept_neighbour_and_a_made_one_asks_what_its_whole_compile_asks() {
     let edited = A_BAD_SCAN
@@ -636,7 +707,7 @@ fn a_reader_of_a_kept_neighbour_and_a_made_one_asks_what_its_whole_compile_asks(
 
 const OVER_A_PAIR: &str = "use /std/{Nat}\n\npub struct Pair: pub Type { fst: Nat, snd: Nat }\n\npub def made: Pair = Pair { fst = 1, snd = 2 };\n";
 
-/// A kept definition's signature hands a kept structure's former on with nothing read of its record: what is edited to take such a value apart, naming the structure in a pattern alone, finds the record published.
+/// A kept definition's signature hands a kept structure's former on with nothing read of its record: what is edited to take such a value apart, naming the structure in a pattern alone, finds the record.
 #[test]
 fn a_declaration_edited_to_take_apart_a_kept_structure_is_compiled_as_whole() {
     let source = |read: &str| {
@@ -658,7 +729,7 @@ fn a_declaration_edited_to_take_apart_a_kept_structure_is_compiled_as_whole() {
     }
 }
 
-/// A closing term publishes nothing ahead of its attempt: one edited to take a kept definition's value apart finds the structure published with the definition.
+/// A closing term edited to take a kept definition's value apart finds the structure's record, as a declaration does.
 #[test]
 fn a_closing_term_edited_to_take_apart_a_kept_structure_is_checked() {
     let source = |closing: &str| fill!("${header}\n${closing}\n", header = OVER_A_PAIR, closing);

@@ -46,7 +46,7 @@ use {
     },
     curios_rules::{definition_applications, group_applications, group_totality},
     curios_surface::{Lowered, Minted, Node, Transient},
-    curios_tracing::{profile, sample},
+    curios_tracing::profile,
     std::{collections::BTreeSet, rc::Rc},
 };
 
@@ -1895,7 +1895,7 @@ fn begun<'d, 's: 'd>(
     // The prover's vocabulary, as far as the unit declares it: asked for first, each member bringing in what it reads.
     let vocabulary = vocabulary(context, places);
 
-    // Every item, because `declarations` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline where it is read or named (`Publisher`).
+    // Every item, because `declarations` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, read where the baseline holds it.
     //
     // A refused item is reported, undone and poisoned, and the other items are elaborated as if it had never been written; an item that reaches a poisoned name is withheld and reports nothing of its own. What is undone, what is left and why a dependent is silent is `recovery`'s.
     let mut demand = Demand::new(
@@ -1909,7 +1909,7 @@ fn begun<'d, 's: 'd>(
     demand.reach(context, &vocabulary);
     let held_items = demand.held_items().collect::<Vec<_>>();
 
-    // The concepts the declarations the walk holds declare, each registered under its name with the superclass edges its lowering read off its fields, which hold no term, and the witness markers alongside — witness *table* entries register per item (`elaborate_module_def`), once the elaborated head exists. A family's entry and a record's are registered where their item closes over its members, whole (`elaborate_module_nominal`), and every other declaration's where it is published (`Context::publish_kept`).
+    // The concepts the declarations the walk holds declare, each registered under its name with the superclass edges its lowering read off its fields, which hold no term, and the witness markers alongside — witness *table* entries register per item (`elaborate_module_def`), once the elaborated head exists. A family's entry and a record's are registered where their item closes over its members, whole (`elaborate_module_nominal`), and a kept declaration's are the baseline's to answer.
     for (name, nominal) in held_items.iter().flat_map(|item| item.nominals()) {
         if let Some(concept) = nominal.concept() {
             context.register_concept(name, concept.clone())?;
@@ -1988,7 +1988,6 @@ fn elaborate_declarations_suffix<'s>(
     }
     demand.note_abroad(established);
     let made = demand.made_names();
-    let publisher = demand.publisher();
     let Walk {
         poison,
         mut survivors,
@@ -2033,10 +2032,6 @@ fn elaborate_declarations_suffix<'s>(
         };
         settle_entry(context, entry)
     };
-    // What the entry names is published ahead of its first attempt where it was kept, as what a declaration's lowered form names is, since each read unpublished would void an attempt. What it reads through a body, a signature or a witness is met as it is read.
-    if let Some(entry) = entry.filter(|_| !withheld) {
-        publisher.publish_needed(context, entry.reaches());
-    }
     let mut turns = Turns::new();
     let entry = loop {
         let mark = ItemMark::begin(context);
@@ -2057,15 +2052,12 @@ fn elaborate_declarations_suffix<'s>(
             mark.void(context, declarations, &[]);
             continue;
         }
-        // A refusal that stands is settled for its reader before the needs are taken, so what its report read of a kept declaration voids the attempt as what the entry read does.
-        let elaborated = match elaborated.map_err(|error| turns.told(error)) {
-            Err(error) if context.needs_nothing() => Err(error.settled(context)),
-            elaborated => elaborated,
-        };
-        // What is concluded of the entry, decided before its needs are taken, as a declaration's is: of one refused or withheld, nothing.
+        // A refusal that stands is settled for its reader before what its attempt wrote is undone.
+        let elaborated = elaborated.map_err(|error| turns.told(error).settled(context));
+        // What is concluded of the entry, as of a declaration: of one refused or withheld, nothing.
         let concluded = match &elaborated {
-            Ok(settled) if context.needs_nothing() => context.entry_concluded(settled.whole),
-            _ => Concluded::default(),
+            Ok(settled) => context.entry_concluded(settled.whole),
+            Err(_) => Concluded::default(),
         };
         let concluded = match &opened {
             Some(entry) => Concluded {
@@ -2074,18 +2066,10 @@ fn elaborate_declarations_suffix<'s>(
             },
             None => concluded,
         };
-        // Every item has finished, so what the entry read and found missing was a declaration kept and not yet published: published, and the entry attempted again, as a declaration's attempt is.
-        let needs = context.take_needs();
-        if !needs.is_empty() {
-            sample!(DEMAND_VOID, needs.len());
-            mark.void(context, declarations, &[]);
-            assert!(
-                publisher.publish_needed(context, needs.into_keys()),
-                "the entry read a declaration no item finished and the walk did not keep"
-            );
-            turns = Turns::new();
-            continue;
-        }
+        assert!(
+            context.needs_nothing(),
+            "the entry is attempted once every declaration has finished"
+        );
         break match elaborated {
             Ok(settled) => {
                 context.hold_entry(concluded);
@@ -2115,16 +2099,13 @@ fn elaborate_declarations_suffix<'s>(
         items: items.into(),
     };
 
-    // A goal is offered each name its unit declares, and a mismatch that waited is asked of those in the modules of its types, so one the walk kept is published where either is to be reported, whether or not anything read it.
+    // A goal is offered each name its unit declares, and a mismatch that waited is asked of those in the modules of its types: the ones the walk kept are listed beside the ones it made.
     let goals = !held.is_empty() || (entry.is_some() && context.holds_goals());
     let whole = (goals || !refusals.is_empty()).then(|| {
         let kept = match over {
             Some(over) => over.kept(&made).cloned().collect::<Vec<_>>(),
             None => Vec::new(),
         };
-        if goals || refusals.iter().any(Refused::waits) {
-            publisher.publish_needed(context, kept.iter().flat_map(Item::declared_names));
-        }
         let items = declarations
             .items
             .iter()
@@ -2187,7 +2168,7 @@ struct SettledEntry {
     whole: bool,
 }
 
-/// Settle an elaborated entry: its universes defaulted, and, where it wrote no goal, the entry zonked and the places its text wrote filed. Asked inside the entry's attempt, so what any of it reads of a declaration kept and not yet published voids the attempt as what the entry's elaboration read does.
+/// Settle an elaborated entry: its universes defaulted, and, where it wrote no goal, the entry zonked and the places its text wrote filed.
 ///
 /// `default_universes` then [`zonk_entry`] come first, which is what makes the entry metavariable-free by construction: it errors on an unsolved hole. What its places settled at is read on a budget restored for it, on the same footing as an item's rather than on whatever the entry's check left, and off what is left recorded, which is the entry's alone: every item took the terms it recorded as it was published.
 ///
@@ -2344,7 +2325,7 @@ pub enum Tail<'a> {
 ///
 /// Beside it comes what each of its declarations asked of the declarations around it ([`Traces`]), which a later compile of the unit keeps a declaration by.
 ///
-/// **Over a baseline** (`recompile`), the walk visits what the edit could reach: a declaration is kept as the baseline holds it where nothing it asked moved, published from it where it is read or named (`Publisher`), and every other is elaborated, each deciding its own vectors and totality as it is published and reading a kept declaration's as the baseline left them. What the walk made of the baseline comes back beside the unit ([`Recompiled`]). Over none, every declaration is elaborated.
+/// **Over a baseline** (`recompile`), the walk visits what the edit could reach: a declaration is kept as the baseline holds it where nothing it asked moved, and read there, and every other is elaborated, each deciding its own vectors and totality as it is published and reading a kept declaration's as the baseline left them. What the walk made of the baseline comes back beside the unit ([`Recompiled`]). Over none, every declaration is elaborated.
 pub fn elaborate_and_zonk_unit<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,

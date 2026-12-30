@@ -5,9 +5,9 @@ use {
     crate::{test_support::filed, *},
     curios_common::Authored,
     curios_core::{
-        Applications, Build, Constructors, Declarations, Definition, DefinitionKind, Free, Global,
-        InductDecl, Intrinsic, Item, Nat, Nominal, Nominals, PartApplications, Subterm, Telescope,
-        Term, UniverseContext, Universes,
+        Anchor, Anchored, Applications, Build, Constructors, Declarations, Definition,
+        DefinitionKind, Extent, Free, Global, InductDecl, Intrinsic, Item, Nat, Nominal, Nominals,
+        PartApplications, Subterm, Telescope, Term, UniverseContext, Universes,
     },
     curios_surface::{Lowered, SYNTAX, embed},
     std::{collections::BTreeSet, rc::Rc},
@@ -321,6 +321,30 @@ fn a_refused_item_leaves_no_binding_parked_work_need_or_constraint_behind() {
     assert_eq!(context.parked_len(), 0);
     assert!(context.take_needs().is_empty());
     assert_eq!(context.universes().constraint_count(), 0);
+}
+
+/// An attempt undone leaves no place it filed, as one another thread overtook at its very end does, whose places were filed: the attempt made after it files its own.
+#[test]
+fn an_attempt_undone_leaves_no_place_it_settled() {
+    let mut context = context();
+    let name = nominal("a");
+    let declarations = declarations(vec![def_item("a", nat(), nat_lit(1))]);
+    context.attempt(&[name]);
+    let mark = ItemMark::begin(&context);
+    context.keep_settled(vec![SettledPlace {
+        at: Extent {
+            anchor: Anchor::of(Anchored::Entry),
+            start: 0,
+            end: 1,
+            stamp: 0,
+        },
+        type_: nat(),
+        local: None,
+    }]);
+
+    mark.void(&mut context, &declarations, &[name]);
+
+    assert!(context.take_settled().is_empty());
 }
 
 /// A proof a declaration writes is published marked, and from then on its name unfolds to nothing, in the unit that declares it and in one that mounts it: `same : (P: Prop, p: P) -> P` is a function into a proposition, and `two : Nat` beside it is published as it always was.

@@ -187,11 +187,6 @@ pub struct Refused {
 }
 
 impl Refused {
-    /// Whether a mismatch of it waits for every declaration to finish.
-    pub fn waits(&self) -> bool {
-        self.state.is_some()
-    }
-
     /// The refusal, what waited of it asked now that every declaration has finished ([`Error::ask_own`]).
     pub fn asked(self, context: &mut Context) -> Error {
         let Self { mut error, state } = self;

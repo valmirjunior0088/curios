@@ -158,11 +158,6 @@ impl<'a> Recursions<'a> {
             .collect()
     }
 
-    /// Every name the lowered forms of [`Recursions::members`] reach.
-    pub fn reaches(&self, declaration: usize) -> BTreeSet<Global> {
-        self.items(declaration).flat_map(Item::reaches).collect()
-    }
-
     /// The unit's declarations the lowered form of `declaration` alone reaches, in the order they are written, read off it once.
     pub fn named(&self, declaration: usize) -> Rc<[usize]> {
         if let Some(named) = self.named.borrow().get(&declaration) {

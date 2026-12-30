@@ -471,9 +471,9 @@ fn taken_under(source: &str, cache: Option<&dyn Cache>, budget: u64) -> Result<(
     .map_err(String::from)
 }
 
-/// What a closing term names is published ahead of its first attempt, so a term over a cache is attempted once however many kept declarations it names. What it reads through a body is met as it is read, and voids an attempt.
+/// A term over a cache is attempted once, however many kept declarations it names and however many what it computes unfolds through.
 #[test]
-fn an_edited_closing_term_is_attempted_once_for_the_kept_declarations_it_names() {
+fn an_edited_closing_term_is_attempted_once_over_the_declarations_kept() {
     let base = "use /std/{Io, Nat}
 
 def first(n: Nat) -> Nat => n;
@@ -496,10 +496,10 @@ Io/pure(())
     };
 
     assert_eq!(voids_of("take(first(second(third(0))))"), 0);
-    assert_ne!(voids_of("take(at_zero(third(0), /std/Eq/refl()))"), 0);
+    assert_eq!(voids_of("take(at_zero(third(0), /std/Eq/refl()))"), 0);
 }
 
-/// A closing term attempted again for each kept declaration it reads through a body spends a budget of its own each time, as a declaration does: costly work written ahead of those reads is taken over a cache under twice what the whole compile takes it under, as the same work written after them is.
+/// A closing term that reads kept declarations through their bodies is taken over a cache under the budget the whole compile takes it under, costly work written ahead of those reads or after them.
 #[test]
 fn an_edited_closing_term_is_taken_over_a_cache_under_the_budget_the_whole_compile_takes() {
     let mut base = String::from("use /std/{Io, Nat}\n\ndef W1(A: Type) -> Type => A;\n");
@@ -542,10 +542,6 @@ Io/pure(())
         let cache = Keeping::default();
         taken_under(&base, Some(&cache), Judging::default().budget).expect("the base checks");
 
-        assert_eq!(
-            taken_under(&edited, Some(&cache), 2 * whole),
-            Ok(()),
-            "{tail}"
-        );
+        assert_eq!(taken_under(&edited, Some(&cache), whole), Ok(()), "{tail}");
     }
 }

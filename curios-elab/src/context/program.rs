@@ -59,7 +59,7 @@ impl<'s> Program<'s> {
         self.scope = Some(scope);
     }
 
-    /// Record a new inductive declaration's metadata. Called once per `induct` declaration, where its item is elaborated whole or a kept one is published. Errs with `DuplicateInduct` (leaving the existing entry untouched) if `name` is already registered — the registry is shared across every root elaborated into this context, so a collision is rejected rather than silently overwriting a prior root's declaration. A registered entry is rebuilt through [`Program::update_induct`] instead.
+    /// Record a new inductive declaration's metadata. Called once per `induct` declaration, where its item is elaborated whole. Errs with `DuplicateInduct` (leaving the existing entry untouched) if `name` is already registered — the registry is shared across every root elaborated into this context, so a collision is rejected rather than silently overwriting a prior root's declaration. A registered entry is rebuilt through [`Program::update_induct`] instead.
     pub fn register_induct(&mut self, name: &Global, induct_decl: InductDecl) -> Result<(), Error> {
         if self.induct_decl(name).is_some() {
             return Err(Error::duplicate_induct(*name));
@@ -90,7 +90,7 @@ impl<'s> Program<'s> {
         self.induct_decls.remove(name);
     }
 
-    /// Record a new struct declaration's metadata. Called once per record a `struct` or a `concept` declares, where its item is elaborated whole or a kept one is published. Errs with `DuplicateStruct` (leaving the existing entry untouched) if `name` is already registered — the registry is shared across every root elaborated into this context, so a collision is rejected rather than silently overwriting a prior root's declaration. A registered entry is rebuilt through [`Program::update_struct`] instead.
+    /// Record a new struct declaration's metadata. Called once per record a `struct` or a `concept` declares, where its item is elaborated whole. Errs with `DuplicateStruct` (leaving the existing entry untouched) if `name` is already registered — the registry is shared across every root elaborated into this context, so a collision is rejected rather than silently overwriting a prior root's declaration. A registered entry is rebuilt through [`Program::update_struct`] instead.
     pub fn register_struct(&mut self, name: &Global, struct_decl: StructDecl) -> Result<(), Error> {
         if self.struct_decl(name).is_some() {
             return Err(Error::duplicate_struct(*name));
@@ -253,7 +253,7 @@ impl<'s> Program<'s> {
         keys
     }
 
-    /// Insert a witness under its key, returning the previous occupant and its declaring module on a collision (the caller reports `DuplicateWitness`, which names the modules and is placed by the witnesses): the unit's own, or the one a unit in scope declares there. The witness itself standing there is no collision: a baseline names a witness a recompile keeps at its key before the context publishes it. The façade stamps the write on an actual insert.
+    /// Insert a witness under its key, returning the previous occupant and its declaring module on a collision (the caller reports `DuplicateWitness`, which names the modules and is placed by the witnesses): the unit's own, or the one a unit in scope declares there. No unit in scope holds the witness itself: a baseline withholds each a recompile makes. The façade stamps the write on an actual insert.
     pub fn insert_witness(
         &mut self,
         concept: Global,
@@ -265,7 +265,6 @@ impl<'s> Program<'s> {
         }
         if let Some(standing @ Global::Witness(id)) =
             self.scope.and_then(|scope| scope.witness(&concept, &key))
-            && standing != witness.name
         {
             return Some((standing, *id.module()));
         }
