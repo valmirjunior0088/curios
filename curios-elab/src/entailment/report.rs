@@ -6,7 +6,7 @@ use {
     super::{
         CASES, Decision, Facts, Layout, Origin, Rational, Relevance, Respelling, Split, Target,
         check, closed_read, converted, field_read, layout, literal_of, names_beneath,
-        read_decision, says_nothing, truth_value_of,
+        read_decision, reduces_to_false, says_nothing, truth_value_of,
     },
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Look, Monomial, Opened, Polynomial,
@@ -2566,7 +2566,7 @@ fn may_be_ruled_out(
     apart: &[Match],
 ) -> Result<bool, Error> {
     // What the values are of, but for the types among it, which any value of a generic type names.
-    let mut spoken = Vec::new();
+    let (mut spoken, mut generic) = (Vec::new(), Vec::new());
     for (atom, _) in values {
         for local in atom.held().mentions().locals() {
             let type_ = context.assumption(local).cloned();
@@ -2574,8 +2574,9 @@ fn may_be_ruled_out(
                 .map(|type_| reduce_with(context, &type_).probed())
                 .transpose()?
                 .flatten();
-            if !reduced.is_some_and(|type_| matches!(&*type_, Subterm::Sort(_))) {
-                spoken.push(*local);
+            match reduced.is_some_and(|type_| matches!(&*type_, Subterm::Sort(_))) {
+                true => generic.push(*local),
+                false => spoken.push(*local),
             }
         }
     }
@@ -2627,6 +2628,16 @@ fn may_be_ruled_out(
     for type_ in &typed {
         let type_ = context.by_value(type_);
         types.push(reduce_with(context, &type_).probed()?.unwrap_or(type_));
+    }
+    // A function from a type the program chooses to one with no value says that the one chosen has none.
+    let generic = Names::new(generic);
+    for type_ in &types {
+        if type_.mentions_any(&generic) {
+            let answers = answered_by(context, type_.clone())?;
+            if reduces_to_false(context, &answers) {
+                return Ok(true);
+            }
+        }
     }
     let mut named = Names::new(spoken.iter().copied());
     let mut at = 0;

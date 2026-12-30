@@ -3037,6 +3037,34 @@ fn a_bound_is_said_to_fail_where_every_fact_was_read() {
     }
 }
 
+/// Nor is it said to fail at a list of what a function shows to have no value. One that answers a type with a value shows no such thing.
+#[test]
+fn a_bound_is_not_said_to_fail_where_a_function_shows_there_is_no_value() {
+    let report = |answers: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat, List, prove}
+            use /std/Bool/{Holds}
+            induct Empty: pub Type end
+            def f(A: Type, e: (A) -> ${answers}, xs: List(A)) -> Holds(List/length(xs) <= 0) => prove();
+            /std/print("")
+            "#,
+            answers
+        ))
+    };
+
+    for (answers, said) in [
+        ("Empty", "the search finds it failing at"),
+        ("Nat", "it fails at"),
+    ] {
+        let refusal = report(answers);
+        assert!(
+            refusal.contains("undischarged bound") && refusal.contains(said),
+            "`{answers}`: {refusal}"
+        );
+    }
+}
+
 /// A proposition in scope the procedure cannot read is named where it mentions a local the bound does, whatever it states: a family's proposition, an equation at a type that is no carrier, and a decision the view does not open alike. An equation over a type parameter, which says nothing of `x`, and a hypothesis that is no proposition are left out.
 #[test]
 fn a_refused_bound_names_each_proposition_it_could_not_read_that_mentions_it() {
