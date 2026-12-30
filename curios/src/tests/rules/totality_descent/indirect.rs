@@ -520,6 +520,51 @@ fn a_datum_keeps_its_size_at_the_type_it_is_handed_at_and_a_proof_has_none() {
     }
 }
 
+// The same where a definition computes the type and a case nothing decides leaves it waiting: `At(b, A, D)` is measured by the sort that case states, so `x` is a datum at `Type` and has no size at `Prop`, whether the definition writes the sort or leaves it to its caller. Given a size at `Prop`, `con` would end, and refute that `(False) -> D` and `D` are one, which a program that takes two equivalent propositions as equal has a proof of.
+#[test]
+fn a_type_left_waiting_in_a_definition_is_measured_by_the_sort_its_case_states() {
+    for (sort, expected) in [("Type", Totality::Total), ("Prop", Totality::Unfounded)] {
+        for stated in [sort, "Sort"] {
+            let source = fill!(
+                r#"
+                use /std/{Bool, Eq}
+                use /std/Bool/{False}
+                induct D: ${sort} | mk(f: (False) -> D) end
+                def At(b: Bool, A: ${stated}, B: ${stated}) -> ${stated} => match b | true => A | false => B end;
+                def con(b: Bool, A: ${sort}, x: At(b, A, D), e: Eq()(A, D), u: Eq()((False) -> D, D), none: False) -> False =>
+                    match b
+                    | true => match e | refl() => match x | mk(f) => con(true, (False) -> D, f, u, u, none) end end
+                    | false => match x | mk(f) => con(true, (False) -> D, f, u, u, none) end
+                    end;
+                /std/print("ok")
+                "#,
+                sort,
+                stated,
+            );
+
+            assert_eq!(recorded(&source, "/con"), [expected; 2], "{sort}, {stated}");
+        }
+    }
+
+    control(
+        r#"
+        use /std/{Bool, Eq}
+        use /std/Bool/{False}
+        induct D: Type | mk(f: (False) -> D) end
+        def At(b: Bool, A: Sort, B: Sort) -> Sort => match b | true => A | false => B end;
+        def con(b: Bool, A: Type, x: At(b, A, D), e: Eq()(A, D), u: Eq()((False) -> D, D)) -> False =>
+            match b
+            | true => match e | refl() => match x | mk(f) => con(true, (False) -> D, f, u, u) end end
+            | false => match x | mk(f) => con(true, (False) -> D, f, u, u) end
+            end;
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("induct D: Type", "induct D: Prop"), ("A: Type", "A: Prop")])
+    .for_no_value("/con");
+}
+
 // What a loop hands on is not run to learn its size, so a count the program writes costs the reading nothing. A ball that falls ten steps a turn and one that falls a thousand cost each checker the same, whether its state goes on whole, a part of it is set beside the rest or the steps are taken through a definition and a parameter that stand for the recursion, and so does a list a recursion of the library makes ten long or a thousand. Run, the state is worked out a step at a time, on a ball nothing is known of, and a longer count spends the budget.
 #[test]
 fn a_written_count_costs_the_reading_of_a_size_nothing() {

@@ -252,11 +252,18 @@ impl Driver for Context<'_> {
 
     type Error = Error;
 
-    /// Plain reduction, as the seam asks: a shared analysis borrows no opinion of the elaborator's conversion through the term it reads. A call reduction kept is unfolded to the stuck `match` its unfolding is, the form every analysis reads a type in.
+    /// Plain reduction, as the seam asks: a shared analysis borrows no opinion of the elaborator's conversion through the term it reads. A call reduction kept is unfolded to the stuck `match` its unfolding is, the form every analysis reads a type in. A sort is handed over with its quality as far as it is solved: what a use of a declaration over a `Sort` states is a metavariable until the declaration around the use closes, and a recursion is graded before that.
     fn force(&mut self, term: &Term) -> Result<Term, Self::Error> {
-        self.plainly(|context| {
+        let forced = self.plainly(|context| {
             let reduced = reduce_with(context, term)?;
             unfolded_with(context, &reduced)
+        })?;
+
+        Ok(match &*forced {
+            Subterm::Sort(Sort { quality, level }) => {
+                Term::sort_at(self.universes().quality(*quality), level.clone())
+            }
+            _ => forced,
         })
     }
 
