@@ -15,35 +15,35 @@ end
     p: #{goal = Type} match g(0) | false => #NatType | true => {} end,
     q: #{goal = Type} match g(0) | false => #NatType | true => {} end,
     z: #BoolType,
-    t: (x: /sys/Bool/Holds(k(0))) -> /sys/Bool/Holds(z),
-    nought: /sys/Bool/Holds(#NatEql(h(p, q), 0)),
-    guard: /sys/Bool/Holds(
+    t: (x: /std/Bool/Holds(k(0))) -> /std/Bool/Holds(z),
+    nought: /std/Bool/Holds(#NatEql(h(p, q), 0)),
+    guard: /std/Bool/Holds(
         #{goal = #BoolType}
         match #NatEql(h(q, p), 0) | false => k(1) | true => k(0) end),
 ) =>
-    #{goal = /sys/Bool/Holds(z)}
+    #{goal = /std/Bool/Holds(z)}
     match h(p, q)
     | 0 =>
-        #{goal = /sys/Bool/Holds(z)}
+        #{goal = /std/Bool/Holds(z)}
         match
             #{goal = #BoolType}
             match #NatEql(h(q, p), 0) | false => k(1) | true => k(0) end
         | false =>
-            #{goal = /sys/Bool/Holds(z), cases = {family = /sys/Eq}}
+            #{goal = /std/Bool/Holds(z), cases = {family = /std/Eq/Eq}}
             match guard end
         | true =>
-            let w: /sys/Bool/True =
-                #{goal = /sys/Bool/True, cases = {family = /At}}
+            let w: /std/Bool/True/True =
+                #{goal = /std/Bool/True/True, cases = {family = /At}}
                 match e
                 | at() =>
-                    let u: /sys/Bool/Holds(k(0)) = /sys/Bool/True/qed();
-                    /sys/Bool/True/qed()
-                | other(f) => /sys/Bool/True/qed()
+                    let u: /std/Bool/Holds(k(0)) = /std/Bool/True/qed();
+                    /std/Bool/True/qed()
+                | other(f) => /std/Bool/True/qed()
                 end;
-            t(/sys/Bool/True/qed())
+            t(/std/Bool/True/qed())
         end
     | j + 1 =>
-        #{goal = /sys/Bool/Holds(z), cases = {family = /sys/Eq}}
+        #{goal = /std/Bool/Holds(z), cases = {family = /std/Eq/Eq}}
         match nought end
     end)(
     (n5: #NatType) => false,
@@ -53,6 +53,6 @@ end
     0,
     1,
     false,
-    (x2: /sys/Bool/Holds(false)) => x2,
-    /sys/Bool/True/qed(),
-    /sys/Bool/True/qed())
+    (x2: /std/Bool/Holds(false)) => x2,
+    /std/Bool/True/qed(),
+    /std/Bool/True/qed())

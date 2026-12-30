@@ -250,7 +250,7 @@ fn a_description_is_not_what_it_yields() {
     .refused(&[
         ("Eq()(Io(Empty), Io(Empty))", "Eq()(Io(Empty), Empty)"),
     ])
-    .by_elaborator_in("/_one", |error| matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/sys/Eq(Type)(Io(/Empty), Io(/Empty))" && pinned(expected) == "/sys/Eq(Type)(Io(/Empty), /Empty)"));
+    .by_elaborator_in("/_one", |error| matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Eq/Eq(Type)(Io(/Empty), Io(/Empty))" && pinned(expected) == "/std/Eq/Eq(Type)(Io(/Empty), /Empty)"));
 }
 
 // A description is taken apart by no elimination: matched by a family's case, projected, or split by a `Bool` case form. `curios_cert`'s `recheck::intrinsic_tests` puts the module to the certifier under this name. The control takes apart a `Wrap`, a record and a `Bool`.

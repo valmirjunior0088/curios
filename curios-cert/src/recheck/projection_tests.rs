@@ -13,9 +13,9 @@ induct /Bad: pub Prop
 end
 
 #{rec = /bad}
-def /bad: (b: #{node = InductType} /Bad()) -> /sys/Bool/False =
+def /bad: (b: #{node = InductType} /Bad()) -> /std/Bool/False =
     (b2: #{node = InductType} /Bad()) =>
-        #{goal = /sys/Bool/False, cases = {family = /Bad}}
+        #{goal = /std/Bool/False, cases = {family = /Bad}}
         match b2 | c(r) => /bad((#{field = Struct(/Fn, 0)} r.0)(#{node = InductType} /Bad())(b2)) end;
 /bad(#{node = Variant} /Bad/c(/Fn { (A: Prop) => (x: A) => x }))
 "#;

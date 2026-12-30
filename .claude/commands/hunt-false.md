@@ -5,7 +5,7 @@ allowed-tools: Read, Edit, Write, Grep, Glob, Bash(rg:*), Bash(cargo:*), Bash(gi
 disable-model-invocation: true
 ---
 
-Find a proof of `False`: a closed term the checkers admit at `/sys/Bool/False`, and file every other wrong met on the way as a finding.
+Find a proof of `False`: a closed term the checkers admit at `/std/Bool/False`, and file every other wrong met on the way as a finding.
 
 **The gatherer** is the conversation this command was invoked in: it cuts the charters, spawns one hunter a charter, shows again what each sends, and alone files and commits. **A hunter** is an agent of one of the `hunter-*` definitions under [`.claude/agents/`](../agents/), each this command's hunter on one model, which attacks one charter over a snapshot of the tree and sends what it finds. [Part I](#part-i--what-is-sought) is the gatherer's and the hunter's, [Part II](#part-ii--hunting-a-charter) the hunter's and [Part III](#part-iii--gathering) the gatherer's; a hunter reads Parts I and II, and the gatherer reads all three.
 
@@ -17,7 +17,7 @@ Find a proof of `False`: a closed term the checkers admit at `/sys/Bool/False`, 
 
 ### A proof of `False`
 
-A closed term the checkers admit at `/sys/Bool/False`, and nothing else. It is shown by a witness, never by a story about a rule being wrong, and [`xboard/README.md`](../../xboard/README.md) states the forms a witness takes. The witness supplies the term and the board states the type, so a false equation or a declaration wrongly admitted is driven all the way to `False` before it is a ticket.
+A closed term the checkers admit at `/std/Bool/False`, and nothing else. It is shown by a witness, never by a story about a rule being wrong, and [`xboard/README.md`](../../xboard/README.md) states the forms a witness takes. The witness supplies the term and the board states the type, so a false equation or a declaration wrongly admitted is driven all the way to `False` before it is a ticket.
 
 A program the elaborator admits and the certifier refuses is refused: a compilation fails closed. The certifier is what is trusted, so a module it admits at `False` is a proof of `False` whatever the elaborator makes of its source.
 

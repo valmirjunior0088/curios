@@ -1,8 +1,6 @@
 //! The roster of `/sys`: every intrinsic type and operation the language provides, built directly as `text` AST and compiled as the prelude's `/sys` unit, so intrinsics participate in the module system like any other binding.
 //!
-//! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — but for `Eq` and the propositions of `/sys/Bool` over it, each named absolutely so a declaration resolves wherever the roster puts it.
-//!
-//! `Eq` is parsed from its declaration so a repeated lowering of each written `Type` or `Prop` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
+//! Bodies bake `Intrinsic` nodes in directly, and a row states its types in nodes and in function types, so no declaration here names another. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
 //!
 //! **An entry states its name, its parameters' names and its node; its types are `Intrinsic::signature`'s.** The table is `curios-core`'s and both checkers type a node by it, and a declaration here is that row read into a signature (`projected.rs`), so the roster cannot disagree with the checkers and there is no second statement to keep in step. What is the roster's own is which node a name builds: `gt` is `lt` with its operands the other way round, and `Flt/of_nat` rounds ties to even.
 //!
@@ -27,94 +25,15 @@ mod tests;
 
 use {
     curios_abi::{Failure, StdioCodes, code_sets},
-    curios_common::{Authored, RootKind},
+    curios_common::RootKind,
     curios_num::{Natural, Whole},
-    curios_surface::{
-        Intrinsic, Module, Name, RootSource, SYNTAX, Subterm, SyntaxRegistry, Term, TopItem,
-    },
+    curios_surface::{Intrinsic, Module, RootSource, SYNTAX},
     curios_unicode::{
         PACKED_COMPOSITE, PACKED_CONJUNCT, PACKED_ENTRY, PACKED_PAGE, PACKED_PICTOGRAPHIC,
         PACKED_RECORD, PACKED_RUN, class_codes, packed_mappings, packed_normalization,
         packed_tables,
     },
 };
-
-// What the propositions of `/sys/Bool` are made of. Parsed, as an ordinary declaration is, for the parser's source identities: every repeated lowering of a written `Type` must share its universe seed, including the family and constructor signatures synthesized from it.
-fn eq_decl() -> TopItem {
-    let module: Module = r#"
-        --- Propositional equality: `x` and `y` are one value.
-        pub induct Eq(@A: Sort): (A, A) -> pub Prop
-        --- A value equals itself, which is the only way an equality is made.
-        | refl(@z: A): (z, z)
-        end
-    "#
-    .parse()
-    .expect("the ordinary Eq declaration parses");
-    module.items.into_iter().next().expect("one declaration")
-}
-
-fn absolute(name: &Authored) -> Term {
-    Subterm::Name(Name::naming(name)).into()
-}
-
-/// `Eq()(b, true)`: that the decision `b` holds.
-fn holding(syntax: &SyntaxRegistry, b: Term) -> Term {
-    let equality = applied(absolute(&syntax.equality.family.authored()), Vec::new());
-
-    applied(equality, vec![b, intrinsic(Intrinsic::Bool(true))])
-}
-
-/// The propositions a decision is stated by, each the one equation at a side of its own, so a decision that holds has one statement: `True` at `true` beside the module of its proof, `False` at `false`, and `Holds` at whatever it is handed.
-fn propositions(syntax: &SyntaxRegistry) -> Vec<TopItem> {
-    let qed = pub_fn(
-        "qed",
-        vec![],
-        absolute(&syntax.proof.true_type.authored()),
-        applied(absolute(&syntax.equality.refl.authored()), Vec::new()),
-    );
-
-    vec![
-        documented(
-            &["The proposition that always holds."],
-            pub_def(
-                "True",
-                prop(),
-                holding(syntax, intrinsic(Intrinsic::Bool(true))),
-            ),
-        )
-        .into_item(),
-        pub_mod(
-            "True",
-            items(vec![documented(
-                &["Its proof, which anything may produce."],
-                qed,
-            )]),
-        ),
-        documented(
-            &["The proposition with no proof, which anything may be concluded from."],
-            pub_def(
-                "False",
-                prop(),
-                holding(syntax, intrinsic(Intrinsic::Bool(false))),
-            ),
-        )
-        .into_item(),
-        documented(
-            &[
-                "That `b` is `true`, as a proposition: the equation `Eq()(b, true)`, which is `True` where it is and `False` where it is not.",
-                "",
-                "The claim a decision makes, which is what every decided bound is made of. A literal operand discharges the bound of an operation because the decision reduces, and the equation then has one side twice.",
-            ],
-            pub_fn(
-                "Holds",
-                vec![("b", bool_())],
-                prop(),
-                holding(syntax, name("b")),
-            ),
-        )
-        .into_item(),
-    ]
-}
 
 fn nat_succ() -> Decl {
     operation(
@@ -812,7 +731,7 @@ fn unicode_modules() -> Vec<SysModule> {
 }
 
 /// The carriers' modules: the carriers in the order the root lists them, each holding its type former and the intrinsic operations over it, and hoisting the type to the root.
-fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
+fn declared() -> Vec<SysModule> {
     vec![
         SysModule::carrier(
             "Nat",
@@ -844,12 +763,11 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
             constant("Bytes", Intrinsic::BytesType),
             items(bytes_ops()),
         ),
-        // The propositions sit beside the decision they reflect: `Holds` at whatever it is handed, and `True` and `False` at each decision.
         SysModule::carrier(
             "Bool",
             &["The two truth values, `true` and `false`."],
             constant("Bool", Intrinsic::BoolType),
-            propositions(syntax),
+            Vec::new(),
         ),
         SysModule::carrier(
             "Handle",
@@ -883,7 +801,7 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
                 "Holding one performs nothing: a description runs by being the program's tail, so forcing the same one twice does the work twice, and there is no operation taking an `Io(T)` back to a `T`.",
             ],
             operation("Io", &["T"], Intrinsic::IoType(name("T"))),
-            // The latch is declared here in place, its type beside the module of its operations, as `True` and `False` are in `Bool`: what a wait waits on that the program itself moves is `Io`'s.
+            // The latch is declared here in place, its type beside the module of its operations: what a wait waits on that the program itself moves is `Io`'s.
             [
                 items(io_ops()),
                 vec![
@@ -902,30 +820,30 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
 
 /// Construct the generated `/sys` surface module.
 ///
-/// **One declared roster.** Every `/sys` module is a `SysModule` with a label: the carriers, written here from the intrinsic table, then the wire-code mirror and the Unicode tables. `Eq` stands beside them at the root. No host operation is declared here: a host's rows are `foreign` declarations of `/std`, in the module that reads each.
+/// **One declared roster.** Every `/sys` module is a `SysModule` with a label: the carriers, written here from the intrinsic table, then the wire-code mirror and the Unicode tables. No host operation is declared here: a host's rows are `foreign` declarations of `/std`, in the module that reads each.
 ///
 /// Public for `curios-prelude`'s suite, which asks what the roster declares; the prelude's build takes it through [`sys_source`].
-pub fn sys_module(syntax: &SyntaxRegistry) -> Module {
-    let items = declared(syntax)
+pub fn sys_module() -> Module {
+    let items = declared()
         .into_iter()
         .chain(code_modules())
         .chain(unicode_modules())
         .flat_map(SysModule::into_items)
-        .chain([eq_decl()])
         .collect();
 
     Module::built(items)
 }
 
 /// What `/sys` is, for its record. No consumer reads this page — `curios document --std` renders `/std`'s — but the record is what `/std` adopts its declarations out of, and a record states what it is about.
-const SYS_DESCRIPTION: &str = "The compiler's own root: every intrinsic type former with the operations over it, and the propositions those operations state their preconditions in.";
+const SYS_DESCRIPTION: &str =
+    "The compiler's own root: every intrinsic type former with the operations over it.";
 
 /// The `/sys` root, supplied whole by `sys_module` — the first unit of the prelude fold, which nothing precedes.
 ///
 /// **It documents itself, and that is what makes `/std`'s pages possible.** A declaration `/std` re-exports out of `/sys` is rendered from `/sys`'s *surface tree*, which no unit keeps — a `PreparedText` carries resolution tables and a lowered module, never the items they were read from. So `/sys`'s record is made from this source, and `/std`'s adopts declarations out of it rather than re-deriving them from items it cannot reach.
 pub fn sys_source() -> RootSource {
     let mut modules = RootSource::supplied();
-    modules.insert_root(SYNTAX.roots.sys, RootKind::Internal, sys_module(&SYNTAX));
+    modules.insert_root(SYNTAX.roots.sys, RootKind::Internal, sys_module());
 
     modules.documented(SYNTAX.roots.sys, Some(SYS_DESCRIPTION))
 }

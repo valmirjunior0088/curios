@@ -739,7 +739,7 @@ induct /F: pub Type
 end
 
 induct /Sink(A: Type): pub Type
-| sink(f: (x: A) -> #{node = InductType} /sys/Bool/False())
+| sink(f: (x: A) -> #{node = InductType} /std/Bool/False())
 end
 
 #{rec = /Shape}
@@ -761,14 +761,14 @@ end
 
 def /delta: (t: #{node = InductType} /Trap(${instance})) ->
     #{node = InductType}
-    /sys/Bool/False() =
+    /std/Bool/False() =
     (t: #{node = InductType} /Trap(${instance})) =>
-        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Trap}}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Trap}}
         match t
-        | mk(x) => #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Sink}} match x | sink(g) => g(()) end
+        | mk(x) => #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Sink}} match x | sink(g) => g(()) end
         end;
 
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#,
         instance
     )

@@ -44,7 +44,7 @@ induct /Bad: pub Type
 end
 
 ((nb: (b: #{node = InductType} /Bad()) -> #{node = InductType} /E()) =>
-    #{goal = /sys/Bool/False, cases = {family = /E}}
+    #{goal = /std/Bool/False, cases = {family = /E}}
     match nb(
         #{node = Variant}
         /Bad/c(

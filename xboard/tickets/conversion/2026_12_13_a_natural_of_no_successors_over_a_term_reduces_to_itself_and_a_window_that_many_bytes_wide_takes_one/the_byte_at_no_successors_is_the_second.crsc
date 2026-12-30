@@ -3,14 +3,14 @@ def /Cut: (
     k: #ByteType,
     t: #BytesType,
     n: #NatType,
-    @w: /sys/Bool/Holds(
+    @w: /std/Bool/Holds(
         #NatLe(#Nat(Succ(1, n)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
 ) -> #ByteType =
     (
         k: #ByteType,
         t: #BytesType,
         n: #NatType,
-        @w: /sys/Bool/Holds(
+        @w: /std/Bool/Holds(
             #NatLe(#Nat(Succ(1, n)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
     ) =>
         #BytesGet(
@@ -23,45 +23,45 @@ def /Cut: (
                 w));
 
 def /Claim: (v: #ByteType) -> Prop =
-    (v: #ByteType) => /sys/Bool/Holds(#NatEql(#ByteToNat(v), 0));
+    (v: #ByteType) => /std/Bool/Holds(#NatEql(#ByteToNat(v), 0));
 
 def /zero: (
     k: #ByteType,
     t: #BytesType,
-    @w: /sys/Bool/Holds(
+    @w: /std/Bool/Holds(
         #NatLe(#Nat(Succ(1, 0)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
 ) -> /Claim(/Cut(k, t, 0, @w)) =
     (
         k: #ByteType,
         t: #BytesType,
-        @w: /sys/Bool/Holds(
+        @w: /std/Bool/Holds(
             #NatLe(#Nat(Succ(1, 0)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
-    ) => /sys/Bool/True/qed();
+    ) => /std/Bool/True/qed();
 
 def /moved: (
     k: #ByteType,
     t: #BytesType,
-    @w: /sys/Bool/Holds(
+    @w: /std/Bool/Holds(
         #NatLe(#Nat(Succ(1, 0)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
 ) -> /Claim(/Cut(k, t, #Nat(Succ(0, 0)), @w)) =
     (
         k: #ByteType,
         t: #BytesType,
-        @w: /sys/Bool/Holds(
+        @w: /std/Bool/Holds(
             #NatLe(#Nat(Succ(1, 0)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
     ) => /zero(k, t, @w);
 
 def /bad: (
     k: #ByteType,
     t: #BytesType,
-    @w: /sys/Bool/Holds(
+    @w: /std/Bool/Holds(
         #NatLe(#Nat(Succ(1, 0)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
-) -> /sys/Bool/Holds(#NatEql(#ByteToNat(k), 0)) =
+) -> /std/Bool/Holds(#NatEql(#ByteToNat(k), 0)) =
     (
         k: #ByteType,
         t: #BytesType,
-        @w: /sys/Bool/Holds(
+        @w: /std/Bool/Holds(
             #NatLe(#Nat(Succ(1, 0)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
     ) => /moved(k, t, @w);
 
-/bad(#Byte(1), 0x[], @/sys/Bool/True/qed())
+/bad(#Byte(1), 0x[], @/std/Bool/True/qed())

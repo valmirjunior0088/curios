@@ -163,7 +163,6 @@ const SYS_READERS: &[(&str, &[&str])] = &[
     ("Int", &["Int"]),
     ("Flt", &["Flt"]),
     ("List", &["List"]),
-    ("Eq", &["Eq"]),
     ("Box", &["Box"]),
     ("Io", &["Io", "internal"]),
     ("Handle", &["internal"]),
@@ -191,7 +190,7 @@ struct Spelling {
 
 /// The parts `/sys` declares: the name of each item at its top, a module or a declaration.
 fn sys_parts() -> BTreeSet<String> {
-    sys_module(&SYNTAX)
+    sys_module()
         .items
         .iter()
         .flat_map(|item| match item {

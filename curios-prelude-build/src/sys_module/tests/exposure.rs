@@ -37,20 +37,20 @@ fn a_private_signature_may_name_a_closed_roots_name_no_export_shows() {
     prepare_with("def quiet(h: /sys/Handle) -> Type => Type;").unwrap();
 }
 
-/// A name under an internal root that a public export shows is seen by every reader: a later unit's public signature names `/sys/Bool/True` through the `/std` that shows it.
+/// A name under an internal root that a public export shows is seen by every reader: a later unit's public signature names `/sys/Io/Latch` through the `/std` that shows it.
 #[test]
 fn a_closed_roots_name_shown_publicly_may_stand_in_any_signature() {
     lower_with_prelude(
-        "pub mod M {\n    pub def checked(p: /std/Bool/True) -> Type => Type;\n}\nType",
+        "pub mod M {\n    pub def checked(p: /std/Io/Latch) -> Type => Type;\n}\nType",
     )
     .unwrap();
 }
 
-/// A module an export shows carries its public members with it, as resolution walks into them: the `/std` that shows `/sys/Bool/True` shows `qed` beside it, so a later unit's public signature may name it — as a string literal's proof of validity names it in every signature that holds one.
+/// A module an export shows carries its public members with it, as resolution walks into them: the `/std` that shows `/sys/Io/Latch` shows `new` beside it, so a later unit's public signature may name it.
 #[test]
 fn a_name_beside_a_type_shown_publicly_may_stand_in_any_signature() {
     lower_with_prelude(
-        "pub mod M {\n    pub def checked(p: /std/Bool/True/qed()) -> Type => Type;\n}\nType",
+        "pub mod M {\n    pub def checked(p: /std/Io/Latch/new()) -> Type => Type;\n}\nType",
     )
     .unwrap();
 }

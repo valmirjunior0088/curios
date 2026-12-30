@@ -8,7 +8,7 @@ mod tests;
 use {
     crate::{Archived, Date, Expected, Part, Proof, Status, Step, Ticket, Within, Witness},
     curios_pipeline::Checker,
-    curios_surface::WrittenIn,
+    curios_surface::{SYNTAX, WrittenIn},
     serde::Deserialize,
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -391,6 +391,13 @@ fn history<'f>(
             _ => Err(shape.to_string()),
         })
         .collect::<Result<Vec<_>, _>>()?;
+    // The type a proof is put at is declared there, so a unit standing in for it would state its own.
+    if mounted.contains(SYNTAX.roots.std) {
+        return Err(format!(
+            "a history puts its proof over the archived `/{0}`: `/{0}` is unmounted before it",
+            SYNTAX.roots.std
+        ));
+    }
 
     Ok((steps, proof))
 }

@@ -854,7 +854,7 @@ const WITHHELD_ONLY_WHEN_BROKEN: &str = "an entry is withheld only for reaching 
 pub enum EntryTail {
     /// The authored entrypoint as a program: judged at `Io({})`, each of its tails run through `/std/Program`.
     Program,
-    /// The authored entrypoint as an alleged proof of the empty proposition, judged at `/sys/Bool/False`: how `wonder --false` and the soundness board put a subject through [`examine_entrypoint`].
+    /// The authored entrypoint as an alleged proof of the empty proposition, judged at `/std/Bool/False`: how `wonder --false` and the soundness board put a subject through [`examine_entrypoint`].
     False,
     /// `runner` over the tests in scope at or under any of `under`, a whole segment at a time, replacing an executable's authored tail, or a library's absence of one, where the entry is an empty program. Only the unit compiled tested holds tests ([`curios_surface::RootSource::tested`]), so they are that unit's, wherever it stands in the fold. A tail selecting none is the runner over no test, and is built no further than its verdict.
     ///

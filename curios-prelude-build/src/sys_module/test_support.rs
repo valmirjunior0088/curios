@@ -16,8 +16,8 @@ const FIXTURE_STD: &str = r#"
         pub def add : Type = Type;
     }
     pub use Nat/{def Nat}
-    pub mod Bool {
-        pub use /sys/Bool/{True}
+    pub mod Io {
+        pub use /sys/Io/{Latch}
     }
     mod Hidden {
         pub use /sys/{Handle}
@@ -27,7 +27,7 @@ const FIXTURE_STD: &str = r#"
 /// [`prelude_fixture`], its `/std` closing with `extra`.
 fn prelude_with(extra: &str) -> RootSource {
     let mut modules = RootSource::supplied();
-    modules.insert_root("sys", RootKind::Internal, super::sys_module(&SYNTAX));
+    modules.insert_root("sys", RootKind::Internal, super::sys_module());
     modules.insert_root(
         "std",
         RootKind::Ordinary,

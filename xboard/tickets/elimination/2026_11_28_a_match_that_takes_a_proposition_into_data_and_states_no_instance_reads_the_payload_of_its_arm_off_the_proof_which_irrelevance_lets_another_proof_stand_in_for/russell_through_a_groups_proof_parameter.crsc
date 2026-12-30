@@ -105,5 +105,5 @@ def /bad: (m: /Mem(/R, /R)) -> #{node = InductType} /Void() =
 def /self: (h: /NotSelf(/R)) -> /Mem(/R, /R) =
     (h: /NotSelf(/R)) => ((/R, h), /Id/idrefl(@#{node = InductType} /Fam(), @/R));
 
-#{goal = /sys/Bool/False, cases = {family = /Void}}
+#{goal = /std/Bool/False, cases = {family = /Void}}
 match /bad(/self(/bad)) end

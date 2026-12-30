@@ -3,4 +3,4 @@ def /a/k: #NatType =
     0;
 
 def /b/Q: Prop =
-    /sys/Bool/False;
+    /std/Bool/False;

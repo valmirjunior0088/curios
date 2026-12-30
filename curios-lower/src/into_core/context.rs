@@ -1506,7 +1506,7 @@ impl<'a> Context<'a> {
 
     // Resolve the module each of `name`'s first `upto` segments reaches, in order: from the module root (absolute) or the lexically-bound head qualifier (relative — the head is consumed as the start, so the walk runs over `segments[1..upto]`).
     //
-    // **What is guarded is the reach the author spelled, not where the name they wrote happens to live.** An absolute path names its root outright and is guarded there. A relative one starts at a module this unit declares, which it may name, or at one a `use` put in scope: that `use` was vetted where it was written, against the facade the standard library offers, and a type re-exported out of an internal root carries its constructors with it. Walking into them is reaching through the facade rather than past it, so `True/qed` under `use /std/{True}` is the consumer's to write even though the declaration sits in `/sys`.
+    // **What is guarded is the reach the author spelled, not where the name they wrote happens to live.** An absolute path names its root outright and is guarded there. A relative one starts at a module this unit declares, which it may name, or at one a `use` put in scope: that `use` was vetted where it was written, against the facade the standard library offers, and a type re-exported out of a root this unit may not name carries its constructors with it. Walking into them is reaching through the facade rather than past it, so `Shape/circle` under `use /drawing/{Shape}` is the consumer's to write even though the declaration sits in a package only `/drawing` depends on.
     fn resolve_module_steps(&self, name: &Name, upto: usize) -> Result<Vec<Qualifier>, Error> {
         let segments = name.qualifier().segments();
 

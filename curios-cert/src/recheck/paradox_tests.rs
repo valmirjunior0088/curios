@@ -25,7 +25,7 @@ def /selfsort : #{level = u} Type = #{level = u} Type;
 def /propself : #{level = u} Prop = #{level = u} Prop;
 def /propsort : Type = Prop;
 def /raised : #{level = 1} Type = Type;
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// Each sort is refused at the level of its own type, and `Type 0` stands at `Type 1`.
@@ -77,7 +77,7 @@ def /chain : #NatType = 0;
 def /escapes : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = [max(u + 1, 3) <= max(v, 2)]}}
 def /lifted : #NatType = 0;
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// A context assumed is a hypothesis set `entails` answers every level question under, so one with no model is refused before anything is judged under it, wherever its loop runs; each loop less its closing constraint stands.
@@ -143,7 +143,7 @@ def /before3 : #NatType = 0;
 #{universe_context = {parameter_count = 2, constraints = []}}
 def /after : #{level = v + 1} Type = #{universes = {levels = [u, v]}} /T;
 def /fits : #{level = 1} Type = #{universes = {levels = [0, 1]}} /T;
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// An instance chosen to collapse two levels is refused wherever it is read, under the reader's own context and none left by an item before it, the node of a family whose scheme states the constraint included; `T@{0, 1}` stands.
@@ -172,10 +172,10 @@ const LOWERED: &str = r#"
 def /codomain : (x: #NatType) -> Type = (x: #NatType) => Type;
 def /g : (A: Type) -> Type = (A: Type) => (x: A) -> A;
 def /domain : (A: #{level = 1} Type) -> Type = /g;
-def /proptype : Type = /sys/Bool/False;
+def /proptype : Type = /std/Bool/False;
 def /propdown : Prop = (A: Prop) -> A;
 def /upward : (x: #NatType) -> #{level = 1} Type = (x: #NatType) => Type;
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// Cumulativity lifts a codomain and never lowers one, compares a domain by conversion, and takes no proposition where a type is wanted: `/domain` is the shape that would size `g(Type 0)`, a `Type 1`, at `Type 0`. A family lifted upward stands.
@@ -211,7 +211,7 @@ def /overUp : (S: #{level = 1} Type, F: (p: (s: S) -> Type) -> Type) -> #{level 
     (S: #{level = 1} Type, F: (p: (s: S) -> Type) -> Type) => (p: (s: S) -> Type) -> F(p);
 def /piUp : (S: #{level = 1} Type, F: (x: S) -> Type) -> #{level = 1} Type =
     (S: #{level = 1} Type, F: (x: S) -> Type) => (x: S) -> F(x);
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// A product stands a level above what it quantifies over, so none of the four the paradox needs is impredicative, and each stands one level up.
@@ -250,7 +250,7 @@ struct /S: pub Prop { f: (A: Prop) -> (a: A) -> A }
 induct /Raised: pub #{level = 1} Prop
 | i(A: Prop, a: A)
 end
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// `Prop` is predicative: a record of a proposition and its proof is a `Type 1`, and a declared proposition is sized as a type is, a payload its index pins and a proof-valued field among the domains it bounds. A large elimination out of `/I` and Abel and Coquand's cast need the declarations at `Prop 0`.
@@ -286,11 +286,11 @@ const TWO_SORTS_LEFT_TO_A_CALLER: &str = r#"
 #{universe_context = {parameter_count = 0, quality_count = 2, constraints = []}}
 def /Sel : (A: Sort, B: #{quality = Param(1)} Sort) -> #{quality = Param(1)} Sort =
     (A: Sort, B: #{quality = Param(1)} Sort) => B;
-def /swap : (P: (x: (#{universes = {qualities = [Prop, Type]}} /Sel)(/sys/Bool/True, #NatType)) -> Type) -> (h: P(0)) -> P(1) =
-    (P: (x: (#{universes = {qualities = [Prop, Type]}} /Sel)(/sys/Bool/True, #NatType)) -> Type) => (h: P(0)) => h;
-def /kept : (P: (x: (#{universes = {qualities = [Type, Prop]}} /Sel)(#NatType, /sys/Bool/True)) -> Type) -> (h: P(#{node = Variant} /sys/Bool/True/qed())) -> P(#{node = Variant} /sys/Bool/True/qed()) =
-    (P: (x: (#{universes = {qualities = [Type, Prop]}} /Sel)(#NatType, /sys/Bool/True)) -> Type) => (h: P(#{node = Variant} /sys/Bool/True/qed())) => h;
-/sys/Bool/False
+def /swap : (P: (x: (#{universes = {qualities = [Prop, Type]}} /Sel)(/std/Bool/True, #NatType)) -> Type) -> (h: P(0)) -> P(1) =
+    (P: (x: (#{universes = {qualities = [Prop, Type]}} /Sel)(/std/Bool/True, #NatType)) -> Type) => (h: P(0)) => h;
+def /kept : (P: (x: (#{universes = {qualities = [Type, Prop]}} /Sel)(#NatType, /std/Bool/True)) -> Type) -> (h: P(#{node = Variant} /std/Bool/True/qed())) -> P(#{node = Variant} /std/Bool/True/qed()) =
+    (P: (x: (#{universes = {qualities = [Type, Prop]}} /Sel)(#NatType, /std/Bool/True)) -> Type) => (h: P(#{node = Variant} /std/Bool/True/qed())) => h;
+/std/Bool/False
 "#;
 
 /// A type known for a proposition by its declaration is read at the qualities its instance states, each in the place its declaration binds it, so `Sel@{Prop, Type}(True, Nat)` is `Nat`, no proposition, and `/swap` is refused.
@@ -334,7 +334,7 @@ def /T : (p: #{node = InductType} /Two()) -> Type =
         end;
 (let h: (x: /T(#{node = Variant} /Two/a())) -> /T(#{node = Variant} /Two/b()) =
     (x: /T(#{node = Variant} /Two/a())) => x;
-    #{goal = /sys/Bool/False, cases = {family = /E}}
+    #{goal = /std/Bool/False, cases = {family = /E}}
     match h(#{node = Variant} /U/u())
     end)
 "#;
@@ -402,7 +402,7 @@ def /readPin : (b: #BoolType, p: #{node = InductType} /Pin()(b)) -> #BoolType =
         end;
 (let h: (x: /T(/read(#{node = Variant} /Bx/mk(true)))) -> /T(/read(#{node = Variant} /Bx/mk(false))) =
     (x: /T(/read(#{node = Variant} /Bx/mk(true)))) => x;
-    #{goal = /sys/Bool/False, cases = {family = /E}}
+    #{goal = /std/Bool/False, cases = {family = /E}}
     match h(#{node = Variant} /U/u())
     end)
 "#;
@@ -467,7 +467,7 @@ induct /Branching: pub Type
 | leaf()
 | node(f: (n: #NatType) -> #{node = InductType} /Branching())
 end
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// Each family is refused at the polarity it reaches itself at, a `Strict` vector its entry states being read by nothing: a merely positive occurrence, as Cantor's argument needs, at `Pos`; through `/W`'s parameter at the `Neg` the certifier computed; behind a stuck match, read through the arm that holds it left of an arrow, at `Neg`; and through what reduction leaves of a projection, a `let` and an application at `Neg`.
@@ -531,7 +531,7 @@ def /small : Type =
         | b(T) => T
         end
     end;
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// A family no vector is filed for yet is read invariant in every level, so `A` holds the level `B` holds and the coercion is refused; `/small` is refused for nothing of its own.
@@ -570,14 +570,14 @@ def /down : (o: #{node = InductType} /O1()) -> #NatType =
         end;
 def /pred : (n: #NatType) -> #NatType = (n: #NatType) => #NatSub(n, 1);
 #{rec = /spin}
-def /spin : (n: #NatType) -> /sys/Bool/False =
+def /spin : (n: #NatType) -> /std/Bool/False =
     (n: #NatType) => /spin(/pred(n));
 #{rec = /count}
-def /count : (n: #NatType) -> /sys/Bool/True =
+def /count : (n: #NatType) -> /std/Bool/True =
     (n: #NatType) =>
-        #{goal = /sys/Bool/True}
+        #{goal = /std/Bool/True}
         match n
-        | 0 => #{node = Variant} /sys/Bool/True/qed()
+        | 0 => #{node = Variant} /std/Bool/True/qed()
         | _ => /count(/pred(n))
         end;
 /spin(0)
@@ -630,7 +630,7 @@ def /fits : #{level = 1} Type = #{universes = {levels = [0, 1]}} /named;
 def /Smaller : #{level = v} Type = #{level = u} Type;
 #{rec = /Smaller, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
 def /shifted : #{level = v} Type = #{universes = {levels = [v, v]}} /Smaller;
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// A member named through its sibling is read at the instance a reader states of the declaration that holds its group, held to that declaration's constraints: `named@{0, 0}` is refused for its instance and `named@{0, 1}` stands. A group binds no universe, so inside it a member at any instance but the group's own names no declaration in scope.
@@ -666,12 +666,12 @@ induct /B(T: Prop): (x: T) -> pub Prop
 | c(k: T): (k)
 end
 induct /A: pub Prop
-| mk(b: #{node = InductType} /B((a: #{node = InductType} /A()) -> #{node = InductType} /sys/Bool/False())(
+| mk(b: #{node = InductType} /B((a: #{node = InductType} /A()) -> #{node = InductType} /std/Bool/False())(
     (a: #{node = InductType} /A()) =>
-        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /A}}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /A}}
         match a
         | mk(b2) =>
-            #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /B}}
+            #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /B}}
             match b2
             | c(k) =>
                 k(a)
@@ -679,7 +679,7 @@ induct /A: pub Prop
         end
 ))
 end
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// [`A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX`] with `A` given a parameter `P` its λ answers at, so the λ names a local: the family's parameter, which stands as it stood at every turn of the regress.
@@ -701,7 +701,7 @@ induct /A(P: Prop): pub Prop
         end
 ))
 end
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// [`A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX`] with `B` declared in `A`'s group and indexed by a function of `A`, which is refused of the item as indexed by its group too.
@@ -710,10 +710,10 @@ const A_GROUP_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX: &str = r#"
 induct /A: pub Prop
 | mk(b: #{node = InductType} /B()(
     (a: #{node = InductType} /A()) =>
-        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /A}}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /A}}
         match a
         | mk(b2) =>
-            #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /B}}
+            #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /B}}
             match b2
             | c(k) =>
                 k(a)
@@ -722,10 +722,10 @@ induct /A: pub Prop
 ))
 end
 #{rec = /A}
-induct /B: (f: (a: #{node = InductType} /A()) -> #{node = InductType} /sys/Bool/False()) -> pub Prop
-| c(k: (a: #{node = InductType} /A()) -> #{node = InductType} /sys/Bool/False()): (k)
+induct /B: (f: (a: #{node = InductType} /A()) -> #{node = InductType} /std/Bool/False()) -> pub Prop
+| c(k: (a: #{node = InductType} /A()) -> #{node = InductType} /std/Bool/False()): (k)
 end
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// The payload of [`A_FAMILY_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX`] with its proof kept in a pair, so that what the inner match takes apart is no variable.
@@ -734,12 +734,12 @@ induct /B(T: Prop): (x: T) -> pub Prop
 | c(k: T): (k)
 end
 induct /A: pub Prop
-| mk(p: {held: #{node = InductType} /B((a: #{node = InductType} /A()) -> #{node = InductType} /sys/Bool/False())(
+| mk(p: {held: #{node = InductType} /B((a: #{node = InductType} /A()) -> #{node = InductType} /std/Bool/False())(
     (a: #{node = InductType} /A()) =>
-        #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /A}}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /A}}
         match a
         | mk(p2) =>
-            #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /B}}
+            #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /B}}
             match p2.0
             | c(k) =>
                 k(a)
@@ -747,7 +747,7 @@ induct /A: pub Prop
         end
 ), n: #NatType})
 end
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// `A`'s second case holds a `B` at a λ that takes the `A` beside it apart and then the `B` inside that one: typing the λ over one payload types its like over the next, another term at each turn.
@@ -771,7 +771,7 @@ induct /A: pub Type
         end
 ))
 end
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // An entry that reads its own item's cases is refused before it is judged. An arm takes the indices of its scrutinee's type as typed where that type was formed, and those of a type read off this item's entries are not typed yet.
@@ -826,7 +826,7 @@ def /f: (
             | same(x) => #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => j end
             end
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// [`A_NUMBER_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES`] with a function for the number.
@@ -859,7 +859,7 @@ def /f: (
             | same(h) => #{goal = #NatType, cases = {family = /Fun}} match a | fun(k) => k(0) end
             end
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// [`A_FUNCTION_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES`] with the matched value answered by a call, so that no local is bound to it and nothing inferred comes back: the function alone does, checked at its type at every turn.
@@ -892,7 +892,7 @@ def /f: (
             | same(w) => #{goal = #NatType, cases = {family = /Fun}} match h(0) | fun(k) => k(0) end
             end
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// [`A_NUMBER_SOLVED_TO_A_MATCH_ON_WHAT_IT_INDEXES`] with the index a variable, which the last match solves: `j` is `spin(3)` as it was written, and never the successor of `b` it stands for there.
@@ -925,7 +925,7 @@ def /f: (
             | same(x) => #{goal = #NatType, cases = {family = /Kept}} match a | kept(j) => /low(j) end
             end
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // The occurs check tells by names that a value leads to its variable, and an equation between the numbers of a loop shares none with what it answers. Taken apart, such an equation would bring a typing back to itself at every turn. An index that is no variable solves none, and one that is solved is typed as it was written, so each of these is typed once.
@@ -1005,7 +1005,7 @@ def /f: (${held}F: (q: (${taken}) -> #NatType) -> #NatType, d: (h: (#NatType) ->
 fn a_typing_that_needs_itself_is_refused() {
     let verdicts = |last: &str| {
         core_text_refusals(&fill!(
-            "${PROPOSITIONS}\n${module}\n/sys/Bool/True/qed()\n",
+            "${PROPOSITIONS}\n${module}\n/std/Bool/True/qed()\n",
             PROPOSITIONS,
             module = led_round("", "/make(3)", "0", last)
         ))

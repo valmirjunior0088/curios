@@ -99,7 +99,12 @@ fn no_public_declaration_of_the_library_is_the_procedures_alone() {
         );
         let alone = SYNTAX
             .entailment
-            .targets(SYNTAX.equality, SYNTAX.conjunction, SYNTAX.eql)
+            .targets(
+                SYNTAX.equality,
+                SYNTAX.conjunction,
+                SYNTAX.eql,
+                SYNTAX.proof,
+            )
             .map(|name| Global::Authored(name.authored()))
             .filter(|name| spell(&spellings, &island, Some(&owner), name).is_some())
             .filter(|name| !named.contains(name))

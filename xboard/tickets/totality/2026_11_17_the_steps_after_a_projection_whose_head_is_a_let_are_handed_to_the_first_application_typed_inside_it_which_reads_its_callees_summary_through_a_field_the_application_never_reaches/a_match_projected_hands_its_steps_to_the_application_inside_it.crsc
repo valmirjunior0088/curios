@@ -1,16 +1,16 @@
 -- The tuple carrier's recursion with a match as the projected head: its scrutinee, a constructor holding `/g(n, …)`, is typed first, and its one arm answers a tuple that applies the callback at `n`.
 induct /Box: Type
-| box({#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType})
+| box({#NatType, ((#NatType) -> /std/Bool/False) -> #NatType})
 end
 
 def /g: (
     n: #NatType,
     u: (#NatType) -> #NatType,
-) -> {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType} =
+) -> {#NatType, ((#NatType) -> /std/Bool/False) -> #NatType} =
     (n: #NatType, u: (#NatType) -> #NatType) =>
         (
             u(0),
-            (f: (#NatType) -> /sys/Bool/False) =>
+            (f: (#NatType) -> /std/Bool/False) =>
                 #{goal = #NatType}
                 match n
                 | 0 => 0
@@ -18,22 +18,22 @@ def /g: (
                     #{
                         goal = #NatType,
                         cases = {
-                            family = /sys/Eq,
+                            family = /std/Eq/Eq,
                             stated =
                                 #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-                                /sys/Eq(#BoolType)(false, true)}}
+                                /std/Eq/Eq(#BoolType)(false, true)}}
                     match f(k) end
                 end);
 
 #{rec = /spin, proof = true}
-def /spin: (n: #NatType) -> /sys/Bool/False =
+def /spin: (n: #NatType) -> /std/Bool/False =
     (n: #NatType) =>
         (
             #{
-                goal = {#NatType, ((#NatType) -> /sys/Bool/False) -> /sys/Bool/False},
+                goal = {#NatType, ((#NatType) -> /std/Bool/False) -> /std/Bool/False},
                 cases = {family = /Box}}
             match #{node = Variant} /Box/box(/g(n, (x: #NatType) => x))
-            | box(r) => (0, (f: (#NatType) -> /sys/Bool/False) => f(n))
+            | box(r) => (0, (f: (#NatType) -> /std/Bool/False) => f(n))
             end).1((c: #NatType) => /spin(c));
 
 /spin(0)

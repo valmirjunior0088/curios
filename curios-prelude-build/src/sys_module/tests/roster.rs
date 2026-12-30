@@ -7,7 +7,7 @@ use {
     curios_common::Plicity,
     curios_surface::{
         DefSignature, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, Match, MatchPattern,
-        MatrixArm, Pattern, Slot, Subterm,
+        MatrixArm, Pattern, Slot, Subterm, Term,
     },
 };
 
@@ -19,25 +19,7 @@ fn parameters(declaration: &Decl) -> &[Parameter] {
     }
 }
 
-// What a declaration is, a constant or a function, is what its constructor states and never how many parameters it names: a function of no parameters is a function still, called `f()`, and a constant is written with no parameter list.
-#[test]
-fn a_declaration_is_a_constant_or_a_function_by_what_states_it() {
-    let constant = pub_def("stdin", nat(), nat_lit(0)).into_def().signature;
-    let function = pub_fn("now", vec![], nat(), nat_lit(0))
-        .into_def()
-        .signature;
-
-    assert!(
-        matches!(constant, DefSignature::Name { .. }),
-        "a constant lowered to {constant:?}"
-    );
-    assert!(
-        matches!(&function, DefSignature::Func(FuncSignature { params, .. }) if params.is_empty()),
-        "a function of no parameters lowered to {function:?}"
-    );
-}
-
-// The same of a row that is one intrinsic node: an operation is a function whatever it is handed, and a row that is a value says so, the kind of neither following from how many operands the node takes.
+// What a declaration is, a constant or a function, is what its constructor states and never how many operands its node takes: an operation is a function whatever it is handed, called `f()` where that is nothing, and a row that is a value is a constant, written with no parameter list.
 #[test]
 fn an_operation_of_no_parameters_is_a_function_and_a_value_row_a_constant() {
     let performed = operation("handle", &[], Intrinsic::HandleType)
@@ -59,14 +41,13 @@ fn an_operation_of_no_parameters_is_a_function_and_a_value_row_a_constant() {
 
 #[test]
 fn a_telescope_lowers_to_the_function_sugar_carrying_every_plicity_mark() {
-    let declaration = pub_fn_marked(
-        "get",
-        vec![
-            (Plicity::Implicit, "T", type_()),
-            (Plicity::Explicit, "a", nat()),
-        ],
-        nat(),
-        name("a"),
+    let declaration = operation(
+        "length",
+        &["T", "a"],
+        Intrinsic::ListLen {
+            element: name("T"),
+            list: name("a"),
+        },
     );
 
     let DefSignature::Func(FuncSignature { params, .. }) = declaration.into_def().signature else {
@@ -182,7 +163,10 @@ fn a_bound_is_the_tables_own_type_over_the_parameters_it_names() {
         stated.type_,
         Subterm::FuncType(FuncType {
             params: vec![
-                binder("family", fn_over(vec![bool_()], prop())),
+                binder(
+                    "family",
+                    fn_over(vec![intrinsic(Intrinsic::BoolType)], prop())
+                ),
                 binder("value", at(intrinsic(Intrinsic::Bool(true)))),
             ],
             output: at(decision),

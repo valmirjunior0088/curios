@@ -13,9 +13,9 @@ induct /Bad: (n: #NatType) -> pub Type
                     x:
                         #{node = InductType}
                         /Bad()(m),
-                    h: /sys/Bool/Holds(#NatLe(1, m))
+                    h: /std/Bool/Holds(#NatLe(1, m))
             }
-        ) -> /sys/Bool/False
+        ) -> /std/Bool/False
     )
 ): (
     #ListLen(
@@ -25,9 +25,9 @@ induct /Bad: (n: #NatType) -> pub Type
                     x:
                         #{node = InductType}
                         /Bad()(m),
-                    h: /sys/Bool/Holds(#NatLe(1, m))
+                    h: /std/Bool/Holds(#NatLe(1, m))
             }
-        ) -> /sys/Bool/False,
+        ) -> /std/Bool/False,
         fs
     )
 )
@@ -39,13 +39,13 @@ end
             x:
                 #{node = InductType}
                 /Bad()(m),
-            h: /sys/Bool/Holds(#NatLe(1, m))
+            h: /std/Bool/Holds(#NatLe(1, m))
     }
 ) =>
-    ((mp: #NatType, xp: #{node = InductType} /Bad()(mp), hp: /sys/Bool/Holds(#NatLe(1, mp))) => (#{goal = (h2: /sys/Bool/Holds(#NatLe(1, mp))) -> /sys/Bool/False, cases = {family = /Bad}} match xp
+    ((mp: #NatType, xp: #{node = InductType} /Bad()(mp), hp: /std/Bool/Holds(#NatLe(1, mp))) => (#{goal = (h2: /std/Bool/Holds(#NatLe(1, mp))) -> /std/Bool/False, cases = {family = /Bad}} match xp
     | c(payload) =>
         (
-            h3: /sys/Bool/Holds(
+            h3: /std/Bool/Holds(
                 #NatLe(
                     1,
                     #ListLen(
@@ -55,9 +55,9 @@ end
                                     x:
                                         #{node = InductType}
                                         /Bad()(m),
-                                    h: /sys/Bool/Holds(#NatLe(1, m))
+                                    h: /std/Bool/Holds(#NatLe(1, m))
                             }
-                        ) -> /sys/Bool/False,
+                        ) -> /std/Bool/False,
                         payload
                     )
                 )
@@ -70,12 +70,12 @@ end
                             x:
                                 #{node = InductType}
                                 /Bad()(m),
-                            h: /sys/Bool/Holds(#NatLe(1, m))
+                            h: /std/Bool/Holds(#NatLe(1, m))
                     }
-                ) -> /sys/Bool/False,
+                ) -> /std/Bool/False,
                 payload,
                 0,
-                /known(#NatLe(1, #ListLen((refuted: {m: #NatType, x: #{node = InductType} /Bad()(m), h: /sys/Bool/Holds(#NatLe(1, m))}) -> /sys/Bool/False, payload)), h3)
+                /known(#NatLe(1, #ListLen((refuted: {m: #NatType, x: #{node = InductType} /Bad()(m), h: /std/Bool/Holds(#NatLe(1, m))}) -> /std/Bool/False, payload)), h3)
             )(p)
     end)(hp))((p).0, (p).1, (p).2))(
     (
@@ -89,9 +89,9 @@ end
                             x:
                                 #{node = InductType}
                                 /Bad()(m),
-                            h: /sys/Bool/Holds(#NatLe(1, m))
+                            h: /std/Bool/Holds(#NatLe(1, m))
                     }
-                ) -> /sys/Bool/False,
+                ) -> /std/Bool/False,
                 [
                     (
                         p2: {
@@ -99,13 +99,13 @@ end
                                 x:
                                     #{node = InductType}
                                     /Bad()(m),
-                                h: /sys/Bool/Holds(#NatLe(1, m))
+                                h: /std/Bool/Holds(#NatLe(1, m))
                         }
                     ) =>
-                        ((mp2: #NatType, xp2: #{node = InductType} /Bad()(mp2), hp2: /sys/Bool/Holds(#NatLe(1, mp2))) => (#{goal = (h4: /sys/Bool/Holds(#NatLe(1, mp2))) -> /sys/Bool/False, cases = {family = /Bad}} match xp2
+                        ((mp2: #NatType, xp2: #{node = InductType} /Bad()(mp2), hp2: /std/Bool/Holds(#NatLe(1, mp2))) => (#{goal = (h4: /std/Bool/Holds(#NatLe(1, mp2))) -> /std/Bool/False, cases = {family = /Bad}} match xp2
                         | c(payload2) =>
                             (
-                                h5: /sys/Bool/Holds(
+                                h5: /std/Bool/Holds(
                                     #NatLe(
                                         1,
                                         #ListLen(
@@ -115,9 +115,9 @@ end
                                                         x:
                                                             #{node = InductType}
                                                             /Bad()(m),
-                                                        h: /sys/Bool/Holds(#NatLe(1, m))
+                                                        h: /std/Bool/Holds(#NatLe(1, m))
                                                 }
-                                            ) -> /sys/Bool/False,
+                                            ) -> /std/Bool/False,
                                             payload2
                                         )
                                     )
@@ -130,18 +130,18 @@ end
                                                 x:
                                                     #{node = InductType}
                                                     /Bad()(m),
-                                                h: /sys/Bool/Holds(#NatLe(1, m))
+                                                h: /std/Bool/Holds(#NatLe(1, m))
                                         }
-                                    ) -> /sys/Bool/False,
+                                    ) -> /std/Bool/False,
                                     payload2,
                                     0,
-                                    /known(#NatLe(1, #ListLen((refuted: {m: #NatType, x: #{node = InductType} /Bad()(m), h: /sys/Bool/Holds(#NatLe(1, m))}) -> /sys/Bool/False, payload2)), h5)
+                                    /known(#NatLe(1, #ListLen((refuted: {m: #NatType, x: #{node = InductType} /Bad()(m), h: /std/Bool/Holds(#NatLe(1, m))}) -> /std/Bool/False, payload2)), h5)
                                 )(p2)
                         end)(hp2))((p2).0, (p2).1, (p2).2)]
             )
         ),
         #{node = Variant}
-        /sys/Bool/True/qed()
+        /std/Bool/True/qed()
     )
 )
 "#;
@@ -169,7 +169,7 @@ fn curry_through_a_list_is_refused_at_the_family_alone() {
 #[test]
 fn a_family_that_reads_a_refused_one_is_refused_for_the_read() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\nstruct /Bad: pub Type { held: (x: #{node = StructType} /Bad()) -> /sys/Bool/False }\n\nstruct /Holder: pub Type { held: #{node = StructType} /Bad() }\n\n/sys/Bool/False",
+        "${PROPOSITIONS}\nstruct /Bad: pub Type { held: (x: #{node = StructType} /Bad()) -> /std/Bool/False }\n\nstruct /Holder: pub Type { held: #{node = StructType} /Bad() }\n\n/std/Bool/False",
         PROPOSITIONS
     ));
 
@@ -202,12 +202,12 @@ fn a_record_held_by_an_effectful_carrier_is_refused() {
     for (carrier, held) in [
         (
             "a description of its refutation",
-            "#IoType((x: #{node = StructType} /Bad()) -> /sys/Bool/False)",
+            "#IoType((x: #{node = StructType} /Bad()) -> /std/Bool/False)",
         ),
         ("a box", "#BoxType(#{node = StructType} /Bad())"),
     ] {
         let verdicts = core_text_refusals(&fill!(
-            "${PROPOSITIONS}\nstruct /Bad: pub Type { held: ${held} }\n\n/sys/Bool/False",
+            "${PROPOSITIONS}\nstruct /Bad: pub Type { held: ${held} }\n\n/std/Bool/False",
             PROPOSITIONS,
             held
         ));
@@ -230,7 +230,7 @@ struct /S(G: (A: Type) -> Type): pub Type {
             #{node = StructType}
             /S(G)
         )
-    ) -> /sys/Bool/False
+    ) -> /std/Bool/False
 }
 ((
     s:
@@ -304,7 +304,7 @@ end
 induct /Is(c: #{node = InductType} /Two()): (x: #{node = InductType} /Two()) -> pub Type
 | yes(): (c)
 end
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // Positivity walks no index binder type, which is sound only because a former's domains name nothing that holds the declaration: a family indexed by a family that holds it is induction-induction, which no decision admits. Declared in one group, the declaration whose former names the other is refused for it. Declared apart, whichever is stored first names one that does not stand, a record's parameter as a family's index, so no module holds the pair: `/A` and `/Box` name their holder ahead of it, and `/U` its index ahead of `/Z`. `curios`'s `tests::rules::positivity_index` puts the grouped shape to the elaborator under this name.
@@ -376,7 +376,7 @@ struct /Plain(
     k: #NatType,
     i: #{goal = Type} match true | false => #NatType | true => #NatType end
 ): pub Type { z: #NatType }
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// What holds a former may be named by a field read or by a match and by nothing else, as in an arm no reduction takes, and is found there as it is by its former: which declarations a term reaches is one answer, whatever asks it.
@@ -432,7 +432,7 @@ struct /Stuck(b: #BoolType): pub Type {
 struct /T: pub Type { next: #{node = InductType} /Opt(#{node = StructType} /T()) }
 struct /V: pub Type { pair: #{node = StructType} /Pair(#{node = InductType} /Opt(#{node = StructType} /V())) }
 struct /Shrink(A: Type): pub Type { next: #{node = InductType} /Opt(#{node = StructType} /Shrink({A, A})) }
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // A record that holds itself through its fields alone has no finite value, and the size order reads a field strictly below its record, so it is refused where it is declared, whichever way the path back is spelled; a family between ends the path, and the records holding themselves through one stand. `curios`'s `tests::rules::totality_projection` puts the same records to the elaborator under this name.
@@ -474,7 +474,7 @@ struct /Stream: pub Type { head: #NatType, tail: (n: #NatType) -> #{node = Struc
 struct /L: pub Type { lazy: #{node = StructType} /Lazy(#{node = StructType} /L()) }
 struct /Ends: pub Type { head: #NatType, tail: (n: #NatType) -> #{node = InductType} /Opt(#{node = StructType} /Ends()) }
 struct /Acc(n: #NatType): pub Prop { step: (m: #NatType) -> #{node = StructType} /Acc(m) }
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // A record at `Type` that holds itself through a function's result has values that end, and eta by the goal's type, which applies a function and projects a record, would pose a goal at two of its neutrals again without end, so it is refused where it is declared, through its own result and through the one another structure holds its parameter at; a family beneath the result ends the path, and a proposition, compared unread, stands. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name.
@@ -530,7 +530,7 @@ induct /G: pub Type
 | g(d: #{node = InductType} /D(#{node = Variant} /Opt/some(@Type, #{node = InductType} /G())))
 end
 
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 // The arm reads the binder its head supplies, so the head is read at `Mixed` and `/G`, holding a `/D` whose head holds `/G`, reaches itself both ways. `curios`'s `tests::rules::positivity_computed_type` puts the same declarations to the elaborator under this name. Rename both or neither.
@@ -568,7 +568,7 @@ induct /T: pub Type
 | leaf()
 | node(u: #{node = InductType} /T(), ok: #{node = InductType} /Zero()(/size(u)))
 end
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// As [`A_DATUM_TAKING_ITS_FAMILY_APART`], the datum a length: `/kept` answers the list a `/T` holds, and `/T`'s `node` holds a `/Zero` indexed by how long that list is.
@@ -590,7 +590,7 @@ induct /T: pub Type
     u: #{node = InductType} /T(),
     ok: #{node = InductType} /Zero()(#ListLen(#{node = InductType} /T(), /kept(u))))
 end
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // An index at `Nat` is a datum, which no type parameter of the family reaches, but a declaration it names may take a value of the family apart, and to do so names the family: stored ahead of it, as it must be for the family to name it, the declaration finds no entry and is refused. A list made so is refused too, before the length an index takes of it is read.
@@ -642,7 +642,7 @@ induct /G: pub Type
 | g(s: #{node = StructType} /S(#{node = InductType} /G()))
 end
 
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 // What the group's body names other than through its own parameters is read through its summary too: `X`, closed over, stands strictly in the first arm and left of an arrow one unfolding down, so `/S` is mixed in it and `/G` is refused. `curios`'s `tests::rules::positivity_recursion` puts the same declarations to the elaborator under this name. Rename both or neither.
@@ -679,7 +679,7 @@ end
 induct /B: pub Type
 | b(x: #{node = InductType} /A())
 end
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // The definition names `/B` ahead of the item that declares it, and finds no entry for it.
@@ -717,10 +717,10 @@ def /loop: (u: {}) -> #{node = InductType} /F()(0) =
     (u: {}) => /loop(u);
 
 induct /B: Type
-| mk(f: (h: /G(/loop(()), ${held})) -> #{node = InductType} /sys/Bool/False())
+| mk(f: (h: /G(/loop(()), ${held})) -> #{node = InductType} /std/Bool/False())
 end
 
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#,
         held
     )
@@ -794,7 +794,7 @@ induct /Bad: pub Type
 | c(w: #{node = InductType} /W(#{node = InductType} /Bad()))
 end
 
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#,
         parameters,
         arguments
@@ -864,7 +864,7 @@ induct /Good: pub Type
         (X: Type) => ${held}))
 end
 
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#,
         group,
         datum,
@@ -979,7 +979,7 @@ end
         match x2
         | g(d) => #{goal = #{node = InductType} /Void(), cases = {family = /D}} match d | c(f) => f(x2) end
         end;
-    #{goal = /sys/Bool/False, cases = {family = /Void}}
+    #{goal = /std/Bool/False, cases = {family = /Void}}
     match sa(
         #{node = Variant}
         /G/g(
@@ -1057,7 +1057,7 @@ end
         match x2
         | g(d) => #{goal = #{node = InductType} /Void(), cases = {family = /D}} match d | c(f) => f(x2) end
         end;
-    #{goal = /sys/Bool/False, cases = {family = /Void}}
+    #{goal = /std/Bool/False, cases = {family = /Void}}
     match sa(
         #{node = Variant}
         /G/g(
@@ -1104,7 +1104,7 @@ induct /G: pub Type
 | g(d: #{node = InductType} /D(#{node = InductType} /G(), #List(Type, [])))
 end
 
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // Positivity reads a list match's head as a datum where the element type the match states is data, so the element `X` the arm puts left of an arrow is passed over there, and `/G` reaches itself nowhere the walk reads: what holds the reading to the head is typing, which holds the stated element type to the head's, and refuses `/D`.
@@ -1143,7 +1143,7 @@ induct /Bad: pub Type
 | c(n: #NatType, f: /R(#NatType, #NatType, #{node = InductType} /Bad(), n))
 end
 
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#,
         moved
     )
@@ -1200,7 +1200,7 @@ induct /Good: pub Type
 | c(n: #NatType, f: /Outer(#{node = InductType} /Good(), n))
 end
 
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#,
         answered
     )
@@ -1386,7 +1386,7 @@ induct /A: pub Type
 | a(n: #NatType, f: /D(#NatType, n))
 end
 
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // The definition names `/A` ahead of the item that declares it, inside the argument its own call is handed, and finds no entry for it.
@@ -1423,7 +1423,7 @@ induct /Good: pub Type
 | z()
 end
 
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // A definition that hands its parameter to a recursion is read through that recursion's summary, and `/Good`, held strictly, stands: read at `Mixed`, as a form the walk cannot see through, it would be refused. `curios`'s `tests::rules::positivity_recursion` puts the same declarations to the elaborator under this name. Rename both or neither.
@@ -1633,7 +1633,7 @@ induct /Opt(A: Type): pub Type
 | some(a: A)
 end
 ${records}
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#,
         records
     )

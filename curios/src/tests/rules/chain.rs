@@ -10,7 +10,10 @@ fn an_operation_does_not_convert_with_its_operands_exchanged() {
     for operator in ["+", "*", "-"] {
         let respelled = fill!("Eq()(a ${operator} b, same(a) ${operator} b)", operator);
         let exchanged = fill!("Eq()(a ${operator} b, b ${operator} a)", operator);
-        let refused = fill!("/sys/Eq(Nat)(a ${operator} b, b ${operator} a)", operator);
+        let refused = fill!(
+            "/std/Eq/Eq(Nat)(a ${operator} b, b ${operator} a)",
+            operator
+        );
 
         control(
             &fill!(
@@ -51,7 +54,7 @@ fn a_proposition_apart_by_a_law_of_bools_is_refused_as_its_author_wrote_it() {
     ])
     .by_elaborator_in(
         "/commuted",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Bool)(match a | false => false | true => b end, match b | false => false | true => a end)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Bool)(match a | false => false | true => b end, match b | false => false | true => a end)"),
     );
 }
 
@@ -73,6 +76,6 @@ fn a_conjunction_does_not_convert_with_the_disjunction_of_its_operands() {
     ])
     .by_elaborator_in(
         "/confused",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Bool)(match a | false => false | true => b end, match a | false => b | true => true end)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Bool)(match a | false => false | true => b end, match a | false => b | true => true end)"),
     );
 }

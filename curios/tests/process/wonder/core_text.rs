@@ -241,7 +241,7 @@ fn the_tests_a_text_writes_are_listed() {
     write(
         &root,
         "t.crsc",
-        "test /t/held => /std/Test/assert(/std/Str/Str { 0x[0x69], /sys/Bool/True/qed() }, true);\n",
+        "test /t/held => /std/Test/assert(/std/Str/Str { 0x[0x69], /std/Bool/True/qed() }, true);\n",
     );
 
     let (listed, stderr, code) = said(&curios(&root, &["wonder", "--tests", "t.crsc"], ""));
@@ -253,7 +253,7 @@ fn the_tests_a_text_writes_are_listed() {
 #[test]
 fn a_closing_term_stating_another_type_is_refused_where_it_states_it() {
     let root = temporary("stated-type");
-    write(&root, "proof.crsc", "0\n: /sys/Bool/False\n");
+    write(&root, "proof.crsc", "0\n: /std/Bool/False\n");
 
     let checked = curios(&root, &["check", "proof.crsc"], "");
     let (stdout, stderr, code) = said(&checked);

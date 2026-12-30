@@ -1,5 +1,5 @@
 -- Nothing in scope holds the name any more, so the program may declare it.
 def /a/Q: Prop =
-    /sys/Bool/False;
+    /std/Bool/False;
 
 /b/t

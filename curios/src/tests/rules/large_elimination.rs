@@ -140,7 +140,7 @@ fn a_guard_over_a_proof_match_is_settled_with_the_equations_inside_it_withheld()
         ("let settled: True =", "let settled: Holds(k(0)) ="),
         ("def _forged: True", "def _forged: Holds(0 == 1)"),
     ])
-    .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/Holds(k(0))"));
+    .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Bool/Holds(k(0))"));
 }
 
 // A proposition sits at the level of what it quantifies over, so none ranges over the propositions of its own level. `A` quantifies over every proposition and would be one of them, the instantiation Abel and Coquand's cast that unfolds without end needs and the self-application `delta` writes; sized, `A` sits a level above the `P` it takes, and `x(A)` is refused. The control applies `x` at a proposition of a lower level.
@@ -401,20 +401,23 @@ fn a_cast_fires_or_stands_alike_in_every_spelling() {
     for (at, statement) in [
         (
             "/u_subst",
-            "/sys/Eq(Nat)(/std/Eq/subst(@?, @?, @?, (_) => Nat, p, v), v)",
+            "/std/Eq/Eq(Nat)(/std/Eq/subst(@?, @?, @?, (_) => Nat, p, v), v)",
         ),
-        ("/u_match", "/sys/Eq(Nat)(match p | refl(@z) => v end, v)"),
+        (
+            "/u_match",
+            "/std/Eq/Eq(Nat)(match p | refl(@z) => v end, v)",
+        ),
         (
             "/u_lemma",
-            "/sys/Eq(Nat)(/cast((_) => Nat, @?, @?, p, v), v)",
+            "/std/Eq/Eq(Nat)(/cast((_) => Nat, @?, @?, p, v), v)",
         ),
         (
             "/u_sym",
-            "/sys/Eq(Nat)(/std/Eq/subst(@?, @?, @?, (_) => Nat, /std/Eq/sym(@?, @?, @?, /std/Eq/sym(@?, @?, @?, p)), v), v)",
+            "/std/Eq/Eq(Nat)(/std/Eq/subst(@?, @?, @?, (_) => Nat, /std/Eq/sym(@?, @?, @?, /std/Eq/sym(@?, @?, @?, p)), v), v)",
         ),
         (
             "/u_trans",
-            "/sys/Eq(Nat)(/cast((_) => Nat, @?, @?, /std/Eq/trans(@?, @?, @?, @?, p, /sys/Eq/refl(@Nat, @b)), v), v)",
+            "/std/Eq/Eq(Nat)(/cast((_) => Nat, @?, @?, /std/Eq/trans(@?, @?, @?, @?, p, /std/Eq/Eq/refl(@Nat, @b)), v), v)",
         ),
     ] {
         refusals.by_elaborator_in(at, |error| {

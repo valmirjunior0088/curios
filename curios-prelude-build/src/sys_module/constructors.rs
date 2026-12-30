@@ -137,43 +137,6 @@ pub fn pub_use(label: &str) -> TopItem {
     })
 }
 
-pub fn pub_fn(label: &str, params: Vec<(&str, Term)>, output: Term, body: Term) -> Decl {
-    pub_fn_marked(
-        label,
-        params
-            .into_iter()
-            .map(|(n, t)| (Plicity::Explicit, n, t))
-            .collect(),
-        output,
-        body,
-    )
-}
-
-pub fn pub_fn_marked(
-    label: &str,
-    params: Vec<(Plicity, &str, Term)>,
-    output: Term,
-    body: Term,
-) -> Decl {
-    Decl {
-        doc: None,
-        vis_pub: true,
-        label: label.to_string(),
-        kind: Kind::Function(
-            params
-                .into_iter()
-                .map(|(plicity, label, type_)| Parameter {
-                    plicity,
-                    label: label.to_string(),
-                    type_,
-                })
-                .collect(),
-        ),
-        output,
-        body,
-    }
-}
-
 /// A function that is one intrinsic node over its own parameters, typed by what core's table says of that node. One of no parameters is a function still, called `f()`: an operation that performs something is called to be performed, however little it is handed.
 ///
 /// **An entry states what is its own, and nothing the table gives.** Its label, the names its parameters take and the node are the roster's, and which node a name builds is a decision: `gt` is `lt` mirrored, and `Flt/of_nat` rounds ties to even. Each parameter's type and plicity, every bound and the result are `Intrinsic::signature`'s, read by [`projection`], so an entry cannot state a type the table does not.
@@ -247,7 +210,7 @@ pub fn guarded_binary(label: &str, ctor: fn(Term, Term, Term) -> Intrinsic) -> D
 /// **A `/sys` module carries no gloss of its own, and that is a decision rather than an omission.** `/sys` does build a documentation record — `/std`'s pages adopt declarations out of it — so a module here *could* carry one. A carrier's prose goes on its type former instead, which is the name a reader reaches for, and stating that in the type is what keeps the two from drifting into both being written.
 pub struct SysModule {
     label: String,
-    /// What this label declares: a type former and the operations over it, or a run of constants. Items rather than declarations, because `Bool` also holds the two inductive propositions a decision reflects into, and `Io` the latch's module; every re-export stays at the root.
+    /// What this label declares: a type former and the operations over it, or a run of constants. Items rather than declarations, because `Io` also holds the latch's module; every re-export stays at the root.
     items: Vec<TopItem>,
     /// Whether the root re-exports the type this module declares — every carrier a program reaches by name, and no module of operations alone.
     hoisted: bool,

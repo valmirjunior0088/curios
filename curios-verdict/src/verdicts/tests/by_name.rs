@@ -56,20 +56,19 @@ fn a_unit_compiled_after_the_package_std_is_judged_again_over_the_archived_std()
     let project = |name: &str| {
         let root = temporary(name);
         write(&root, "std/curios.toml", &beside("std", None));
-        write(&root, "std/lib.crs", "pub mod Nat\n\npub mod Bool\n");
+        write(&root, "std/lib.crs", "pub mod Nat\n");
         write(
             &root,
             "std/Nat.crs",
-            "pub use /sys/{def Nat}\n\npub def NonZero(n: Nat) -> Prop =>\n    /sys/Bool/True;\n",
+            "pub use /sys/{def Nat}\n\npub def NonZero(n: Nat) -> Prop =>\n    (P: Prop, p: P) -> P;\n",
         );
-        write(&root, "std/Bool.crs", "pub use /sys/Bool/{True, False}\n");
         write(&root, "q/curios.toml", &beside("q", None));
         write(&root, "q/lib.crs", "pub induct Q: pub Type\n| q()\nend\n");
         write(&root, "p/curios.toml", &beside("p", Some("q")));
         write(
             &root,
             "p/lib.crs",
-            "use /std/Nat/{NonZero}\nuse /std/Bool/{True}\n\npub def d: NonZero(0) =\n    True/qed();\n",
+            "use /std/Nat/{NonZero}\n\npub def d: NonZero(0) =\n    (_, p) => p;\n",
         );
 
         root
@@ -135,17 +134,16 @@ fn a_proof_another_project_filed_over_a_package_of_one_name_is_judged_again_over
 /// A verdict a cabinet filed is found by its item and all that reaches, made again where it is taken. `d` proves `NonZero(0)` while `/std` is the package `std`, where `NonZero` holds of every number, and its first filing names the verdict by what that package says; `p` is then filed without `d`, so its object holds no `d` to adopt; once `/std` is the archived root, where `NonZero(0)` is `Bool/Holds(0 != 0)`, `d` written again is judged and finds no verdict of its own, and is refused as a build with nothing stored refuses it.
 #[test]
 fn a_verdict_filed_over_the_package_std_is_not_taken_over_the_archived_std() {
-    const PROVED: &str = "use /std/Nat/{NonZero}\nuse /std/Bool/{True}\n\npub def d: NonZero(0) =\n    True/qed();\n";
+    const PROVED: &str = "use /std/Nat/{NonZero}\n\npub def d: NonZero(0) =\n    (_, p) => p;\n";
     let project = |name: &str| {
         let root = temporary(name);
         write(&root, "std/curios.toml", &beside("std", None));
-        write(&root, "std/lib.crs", "pub mod Nat\n\npub mod Bool\n");
+        write(&root, "std/lib.crs", "pub mod Nat\n");
         write(
             &root,
             "std/Nat.crs",
-            "pub use /sys/{def Nat}\n\npub def NonZero(n: Nat) -> Prop =>\n    /sys/Bool/True;\n",
+            "pub use /sys/{def Nat}\n\npub def NonZero(n: Nat) -> Prop =>\n    (P: Prop, p: P) -> P;\n",
         );
-        write(&root, "std/Bool.crs", "pub use /sys/Bool/{True, False}\n");
         write(&root, "q/curios.toml", &beside("q", None));
         write(&root, "q/lib.crs", "pub induct Q: pub Type\n| q()\nend\n");
         write(&root, "p/curios.toml", &beside("p", Some("q")));

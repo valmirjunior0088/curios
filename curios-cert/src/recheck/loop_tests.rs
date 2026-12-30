@@ -40,7 +40,7 @@ const NAMED: &str = "#NatLe(/found, 2)";
 /// A number, where `claim` computes to `true` as it stands.
 fn holds(claim: &str) -> String {
     fill!(
-        "((h: /sys/Bool/Holds(${claim})) => 1)(/sys/Bool/True/qed())",
+        "((h: /std/Bool/Holds(${claim})) => 1)(/std/Bool/True/qed())",
         claim
     )
 }
@@ -66,7 +66,7 @@ fn split(guard: &str, yes: &str, no: &str) -> String {
 /// The number `value` beside a proof that `claim` holds, made after it.
 fn beside(value: &str, claim: &str) -> String {
     fill!(
-        "{n: #NatType, h: /sys/Bool/Holds(${claim})} = (${value}, /sys/Bool/True/qed());",
+        "{n: #NatType, h: /std/Bool/Holds(${claim})} = (${value}, /std/Bool/True/qed());",
         value,
         claim
     )
@@ -153,7 +153,7 @@ fn what_an_arm_knows_of_a_loop_is_known_nowhere_else() {
             beside(&split(CALLED, &yes, "0"), CALLED),
             beside(&split(CALLED, "0", &no), &not(CALLED)),
             fill!(
-                "{h: /sys/Bool/Holds(${claim}), n: #NatType} = (/sys/Bool/True/qed(), ${value});",
+                "{h: /std/Bool/Holds(${claim}), n: #NatType} = (/std/Bool/True/qed(), ${value});",
                 claim = CALLED,
                 value = &split(CALLED, &yes, "0")
             ),
@@ -253,7 +253,7 @@ fn an_arms_restatement_that_names_a_loop_alone_is_recorded_for_that_arm() {
     told_apart(
         &[fill!("(x: #NatType) -> #NatType = ${function};", function)],
         &[fill!(
-            "{f: (x: #NatType) -> #NatType, h: /sys/Bool/Holds(${claim})} = (${function}, /sys/Bool/True/qed());",
+            "{f: (x: #NatType) -> #NatType, h: /std/Bool/Holds(${claim})} = (${function}, /std/Bool/True/qed());",
             claim = CALLED,
             function
         )],
@@ -265,27 +265,27 @@ fn an_arms_restatement_that_names_a_loop_alone_is_recorded_for_that_arm() {
 fn two_cases_of_a_loop_at_once_prove_nothing_outside_the_arms_that_say_them() {
     let absurd = fill!(
         r#"
-        def /both: (n: #NatType, h: /sys/Bool/Holds(#NatLe(n, 2)), k: /sys/Bool/Holds(${not})) -> /sys/Bool/False =
-            (n: #NatType, h: /sys/Bool/Holds(#NatLe(n, 2)), k: /sys/Bool/Holds(${not})) =>
-                #{goal = /sys/Bool/False} match #NatLe(n, 2) | false => h | true => k end;
+        def /both: (n: #NatType, h: /std/Bool/Holds(#NatLe(n, 2)), k: /std/Bool/Holds(${not})) -> /std/Bool/False =
+            (n: #NatType, h: /std/Bool/Holds(#NatLe(n, 2)), k: /std/Bool/Holds(${not})) =>
+                #{goal = /std/Bool/False} match #NatLe(n, 2) | false => h | true => k end;
         "#,
         not = &not("#NatLe(n, 2)")
     );
     let declared = fill!("${LOOP}${absurd}", LOOP, absurd);
-    let both = "/both(/g(1), /sys/Bool/True/qed(), /sys/Bool/True/qed())";
-    let dead = fill!("((f: /sys/Bool/False) => 1)(${both})", both);
+    let both = "/both(/g(1), /std/Bool/True/qed(), /std/Bool/True/qed())";
+    let dead = fill!("((f: /std/Bool/False) => 1)(${both})", both);
     let within = number(&split(CALLED, &split(CALLED, "0", &dead), "0"));
     assert_eq!(judged(&declared, &within), Vec::new());
 
     for stated in [
         fill!(
-            "{n: #NatType, f: /sys/Bool/False} = (${inside}, ${both});",
+            "{n: #NatType, f: /std/Bool/False} = (${inside}, ${both});",
             inside = &split(CALLED, &split(CALLED, "0", &dead), "0"),
             both
         ),
-        fill!("/sys/Bool/False = ${both};", both),
+        fill!("/std/Bool/False = ${both};", both),
         fill!(
-            "/sys/Bool/False = #{goal = /sys/Bool/False} match ${CALLED} | false => ${both} | true => ${both} end;",
+            "/std/Bool/False = #{goal = /std/Bool/False} match ${CALLED} | false => ${both} | true => ${both} end;",
             CALLED,
             both
         ),

@@ -29,7 +29,7 @@ pub enum Status {
     Fixed,
 }
 
-/// One flaw: a closed term the checkers admitted at `/sys/Bool/False`. Nothing else is a ticket — not a misjudgment no proof of `False` was built from, not a refusal of something sound, not a program compiled to do what its source does not say.
+/// One flaw: a closed term the checkers admitted at `/std/Bool/False`. Nothing else is a ticket — not a misjudgment no proof of `False` was built from, not a refusal of something sound, not a program compiled to do what its source does not say.
 ///
 /// A whole one, as its directory holds it and put through a run, is `EXAMPLE` in this crate's `report/tests.rs`.
 #[derive(Debug)]
@@ -120,7 +120,7 @@ impl Witness {
     }
 }
 
-/// The proof of `False` a witness alleges, by its text and the form it is written in, which says how it is put, over the units in scope: the prelude, and every unit its history compiled after it. Either way it supplies a term and the type it is put at, `/sys/Bool/False`, is fixed beneath it: nothing a witness says of itself is read.
+/// The proof of `False` a witness alleges, by its text and the form it is written in, which says how it is put, over the units in scope: the prelude, and every unit its history compiled after it. Either way it supplies a term and the type it is put at, `/std/Bool/False`, is fixed beneath it: nothing a witness says of itself is read.
 #[derive(Debug, Clone)]
 pub enum Proof {
     /// A source program whose tail is the term, put to the compiler as a compilation puts it: the elaborator, then the certifier over the module it built.

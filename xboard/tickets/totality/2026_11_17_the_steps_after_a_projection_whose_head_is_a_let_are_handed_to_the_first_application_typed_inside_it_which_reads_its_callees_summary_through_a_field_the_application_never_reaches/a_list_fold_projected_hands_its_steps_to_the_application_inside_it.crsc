@@ -2,11 +2,11 @@
 def /g: (
     n: #NatType,
     u: (#NatType) -> #NatType,
-) -> {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType} =
+) -> {#NatType, ((#NatType) -> /std/Bool/False) -> #NatType} =
     (n: #NatType, u: (#NatType) -> #NatType) =>
         (
             u(0),
-            (f: (#NatType) -> /sys/Bool/False) =>
+            (f: (#NatType) -> /std/Bool/False) =>
                 #{goal = #NatType}
                 match n
                 | 0 => 0
@@ -14,26 +14,26 @@ def /g: (
                     #{
                         goal = #NatType,
                         cases = {
-                            family = /sys/Eq,
+                            family = /std/Eq/Eq,
                             stated =
                                 #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-                                /sys/Eq(#BoolType)(false, true)}}
+                                /std/Eq/Eq(#BoolType)(false, true)}}
                     match f(k) end
                 end);
 
 #{rec = /spin, proof = true}
-def /spin: (n: #NatType) -> /sys/Bool/False =
+def /spin: (n: #NatType) -> /std/Bool/False =
     (n: #NatType) =>
         #ListFold(
-            {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType},
-            {#NatType, ((#NatType) -> /sys/Bool/False) -> /sys/Bool/False},
+            {#NatType, ((#NatType) -> /std/Bool/False) -> #NatType},
+            {#NatType, ((#NatType) -> /std/Bool/False) -> /std/Bool/False},
             #List(
-                {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType},
+                {#NatType, ((#NatType) -> /std/Bool/False) -> #NatType},
                 [/g(n, (x: #NatType) => x)]),
-            (0, (f: (#NatType) -> /sys/Bool/False) => f(n)),
+            (0, (f: (#NatType) -> /std/Bool/False) => f(n)),
             (
-                item: {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType},
-                acc: {#NatType, ((#NatType) -> /sys/Bool/False) -> /sys/Bool/False},
+                item: {#NatType, ((#NatType) -> /std/Bool/False) -> #NatType},
+                acc: {#NatType, ((#NatType) -> /std/Bool/False) -> /std/Bool/False},
             ) => acc).1((c: #NatType) => /spin(c));
 
 /spin(0)

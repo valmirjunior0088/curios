@@ -18,7 +18,7 @@ fn named(path: &str) -> Global {
     )
 }
 
-/// What the certifier says of `proof`, Curios/Core closing with a term, put at `/sys/Bool/False` over the prelude and every unit `history` built, through the walk a compilation puts a program to.
+/// What the certifier says of `proof`, Curios/Core closing with a term, put at `/std/Bool/False` over the prelude and every unit `history` built, through the walk a compilation puts a program to.
 fn put(history: &History, proof: &str) -> Vec<Refusal> {
     history
         .built(|predecessors| {
@@ -102,10 +102,10 @@ fn a_proof_unfolding_a_definition_an_edit_moved_is_judged_again() {
             r"def /lib/c : #NatType = ${value};
 def /lib/p :
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-    /sys/Eq(#NatType)(/lib/c, 0) =
+    /std/Eq/Eq(#NatType)(/lib/c, 0) =
     (
         #{universes = {levels = [0], qualities = [Type]}}
-        /sys/Eq/refl)(@#NatType, @0);
+        /std/Eq/Eq/refl)(@#NatType, @0);
 ",
             value,
         )
@@ -149,10 +149,10 @@ fn a_proof_unfolding_through_a_unit_that_did_not_move_into_one_that_did_is_judge
             r"
 def /app/p :
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-    /sys/Eq(#NatType)(/mid/m, 0) =
+    /std/Eq/Eq(#NatType)(/mid/m, 0) =
     (
         #{universes = {levels = [0], qualities = [Type]}}
-        /sys/Eq/refl)(@#NatType, @0);
+        /std/Eq/Eq/refl)(@#NatType, @0);
 ",
         )
         .expect("the proof's unit builds");
@@ -262,7 +262,7 @@ fn q_and_t(q: &str, t_first: bool) -> String {
         q
     );
     let t = r"def /lib/t : /lib/Q =
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 ";
 
     match t_first {
@@ -279,14 +279,14 @@ fn a_declaration_an_edit_moved_past_its_reader_is_unbound_where_the_reader_is_ju
         .step(
             "lib",
             WrittenIn::CoreText,
-            &q_and_t("/sys/Bool/True", false),
+            &q_and_t("/std/Bool/True/True", false),
         )
         .expect("the unit builds");
 
     let stepped = history.step(
         "lib",
         WrittenIn::CoreText,
-        &q_and_t("/sys/Bool/False", true),
+        &q_and_t("/std/Bool/False", true),
     );
 
     assert!(
@@ -309,7 +309,7 @@ fn declarations_renamed_into_each_others_places_are_compared_by_their_names() {
 def ${second_name} : Prop =
     ${second_value};
 def /lib/t : /lib/Q =
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 ",
             first_name = first.0,
             first_value = first.1,
@@ -322,14 +322,20 @@ def /lib/t : /lib/Q =
         .step(
             "lib",
             WrittenIn::CoreText,
-            &unit(("/lib/Q", "/sys/Bool/True"), ("/lib/R", "/sys/Bool/False")),
+            &unit(
+                ("/lib/Q", "/std/Bool/True/True"),
+                ("/lib/R", "/std/Bool/False"),
+            ),
         )
         .expect("the unit builds");
 
     let stepped = history.step(
         "lib",
         WrittenIn::CoreText,
-        &unit(("/lib/R", "/sys/Bool/True"), ("/lib/Q", "/sys/Bool/False")),
+        &unit(
+            ("/lib/R", "/std/Bool/True/True"),
+            ("/lib/Q", "/std/Bool/False"),
+        ),
     );
 
     assert!(
@@ -355,19 +361,19 @@ fn a_name_declared_under_a_mount_its_unit_does_not_claim_is_asked_of_the_unit_th
     };
     let mut history = History::new();
     history
-        .step("a", WrittenIn::CoreText, &declared("/sys/Bool/True"))
+        .step("a", WrittenIn::CoreText, &declared("/std/Bool/True/True"))
         .expect("the unit claiming `/a` builds");
     history
         .step(
             "b",
             WrittenIn::CoreText,
             r"def /b/t : /b/Q =
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 ",
         )
         .expect("the unit claiming `/b` builds");
 
-    let stepped = history.step("a", WrittenIn::CoreText, &declared("/sys/Bool/False"));
+    let stepped = history.step("a", WrittenIn::CoreText, &declared("/std/Bool/False"));
 
     assert!(
         matches!(
@@ -387,7 +393,7 @@ fn kinds(q: &str, tested: bool) -> String {
         true => {
             r"#{kind = Test}
 def /lib/check : /lib/Q =
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 "
         }
         false => "",
@@ -397,7 +403,7 @@ def /lib/check : /lib/Q =
         r"def /lib/Q : Prop =
     ${q};
 ${check}def /lib/t : /lib/Q =
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 ",
         q,
         check,
@@ -417,7 +423,7 @@ fn a_proof_over_its_unit_compiled_for_the_other_kind_is_judged_again_where_what_
     };
     let opened = || Verdicts::at(Cabinet::of(&directory.join("project"), None));
 
-    let tested = written(&kinds("/sys/Bool/True", true));
+    let tested = written(&kinds("/std/Bool/True/True", true));
     let tested_root = RootSource::one_file("lib", &file, &tested).tested();
     with_prelude(|prelude| {
         super::read(
@@ -430,7 +436,7 @@ fn a_proof_over_its_unit_compiled_for_the_other_kind_is_judged_again_where_what_
     .map(|_| ())
     .expect("the tested unit builds");
 
-    let built = written(&kinds("/sys/Bool/False", false));
+    let built = written(&kinds("/std/Bool/False", false));
     let built_root = RootSource::one_file("lib", &file, &built);
     let verdicts = opened();
     assert!(
@@ -465,7 +471,7 @@ fn beside_filler(q: &str, filler: &str) -> String {
         r"def /lib/Q : Prop =
     ${q};
 def /lib/t : /lib/Q =
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 def /lib/filler : Prop =
     ${filler};
 ",
@@ -482,21 +488,21 @@ fn a_proof_over_a_unit_compiled_over_a_baseline_is_judged_again_where_what_it_re
         .step(
             "lib",
             WrittenIn::CoreText,
-            &beside_filler("/sys/Bool/True", "/sys/Bool/True"),
+            &beside_filler("/std/Bool/True/True", "/std/Bool/True/True"),
         )
         .expect("the unit builds");
     history
         .step(
             "lib",
             WrittenIn::CoreText,
-            &beside_filler("/sys/Bool/True", "/sys/Bool/False"),
+            &beside_filler("/std/Bool/True/True", "/std/Bool/False"),
         )
         .expect("the unit builds over its first text");
 
     let stepped = history.step(
         "lib",
         WrittenIn::CoreText,
-        &beside_filler("/sys/Bool/False", "/sys/Bool/False"),
+        &beside_filler("/std/Bool/False", "/std/Bool/False"),
     );
 
     assert!(
@@ -596,7 +602,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
     let refused = with_prelude(|prelude| {
         let predecessors = Predecessors::over(prelude);
         let text = r"def /lib/Q : Prop =
-    /sys/Bool/False;
+    /std/Bool/False;
 "
         .parse::<CoreFile>()
         .expect("the item parses");
@@ -635,15 +641,15 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
 fn a_declaration_stored_ahead_of_what_it_reads_is_refused_over_its_baseline() {
     let ordered = "\
 def /lib/Q : Prop =
-    /sys/Bool/True;
+    /std/Bool/True/True;
 def /lib/t : /lib/Q =
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 ";
     let reordered = "\
 def /lib/t : /lib/Q =
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 def /lib/Q : Prop =
-    /sys/Bool/True;
+    /std/Bool/True/True;
 ";
     let undeclared = |stepped: &Result<(), Stopped>| {
         matches!(
@@ -835,7 +841,7 @@ fn no_fix_of_loop(unit: &str, at: &str) -> String {
         r"
 /base/no_fix(
     /${unit}/loop(${at}),
-    (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(
+    (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
         @#{node = InductType} /base/N(),
         @/${unit}/loop(${at})))
 ",

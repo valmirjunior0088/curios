@@ -534,7 +534,7 @@ def /lowered : (n: #NatType, h: #{node = InductType, universes = {levels = [1]}}
 def /moved : (n: #NatType, h: #{node = InductType, universes = {levels = [1]}} /Dropped(n)) -> #{node = InductType, universes = {levels = [0]}} /Dropped(n) =
     (n: #NatType, h: #{node = InductType, universes = {levels = [1]}} /Dropped(n)) =>
         h;
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 // A level a group in a payload holds is compared, and one a reduction of the group removes is not: granted irrelevant, `held(0, Type 0) : Held@{1}(0)` read at `Held@{0}(0)` would hold `Type 0` at `Type 0`. So `lowered` is refused, `Lied` is denied the irrelevance it carries, and `moved` stands.
@@ -635,7 +635,7 @@ def /same : (n: #NatType, x: (#{universes = {levels = [0, 0]}} /f)(#NatType, n))
 def /held : (n: #NatType, x: (#{universes = {levels = [0, 0]}} /f)(#NatType, n)) -> (#{universes = {levels = [1, 0]}} /f)(#NatType, n) =
     (n: #NatType, x: (#{universes = {levels = [0, 0]}} /f)(#NatType, n)) =>
         x;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // Two instances of one group apart only at a position no unfolding holds unfold to terms apart only there, again and again, so they are one: `same` stands, its two calls stuck on `n` and apart in `v` alone. Apart where the zero arm answers a `Type`, two unequal ground levels are two terms, and `held` is refused.
@@ -826,7 +826,7 @@ def /coerce_value : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_value
     (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_value)(n)) => x;
 def /coerce_definition : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_definition)(n)) -> (#{universes = {levels = [3, 1]}} /by_definition)(n) =
     (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_definition)(n)) => x;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // A level a group's unfolding reaches by any route tells two of its instances apart: through a sibling the member calls, an argument it calls itself at, another group called in an arm, a family or a constructor's value at a level the family is invariant in, and a definition the walk unfolds. Each coercion is refused, and nothing it reads is.
@@ -907,7 +907,7 @@ def /m: (B: #{level = u} Type, k: #NatType) -> #NatType = (B: #{level = u} Type,
 
 def /same : (n: #NatType, p: #{node = InductType} /Is((#{universes = {levels = [0]}} /m)(#NatType, n))) -> #{node = InductType} /Is((#{universes = {levels = [1]}} /m)(#NatType, n)) =
     (n: #NatType, p: #{node = InductType} /Is((#{universes = {levels = [0]}} /m)(#NatType, n))) => p;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // A group not shown to end holds every position, its unfolding being one neither checker makes: the two instances are compared as they stand, and the level apart in them refuses `same` a mismatch, with nothing unfolded on the way.
@@ -967,7 +967,7 @@ def /attack0: (x: #BoolType) -> (
                 y: (
                     (#{universes = {levels = [1]}} /m)(x, 0))) => y
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // Two instances of a group are generalized at levels nothing in scope names: `attack0` binds a level and matches on `g` at it, so its arm's case equation is keyed at that level, and the two groups, apart in `g`'s level alone and naming no parameter, are generalized above it, the walk meeting `g` at a level the equation says nothing of, reading the stuck match as written and holding the position. So the identity from one group to the other is refused, and nothing it reads is.

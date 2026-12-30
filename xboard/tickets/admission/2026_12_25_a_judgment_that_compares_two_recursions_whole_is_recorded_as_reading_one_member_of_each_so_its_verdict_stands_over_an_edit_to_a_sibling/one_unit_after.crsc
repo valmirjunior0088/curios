@@ -26,7 +26,7 @@ end
 def /p/Zero: (m: #NatType) -> Prop =
     (m: #NatType) =>
         #{goal = Prop}
-        match m | 0 => /sys/Bool/True | _ + 1 => /sys/Bool/False end;
+        match m | 0 => /std/Bool/True/True | _ + 1 => /std/Bool/False end;
 
 def /p/same: #{node = InductType} /p/Same()(/p/f2) =
     #{node = Variant} /p/Same/mk();
@@ -34,4 +34,4 @@ def /p/same: #{node = InductType} /p/Same()(/p/f2) =
 def /p/cast: (h: (#NatType) -> #NatType, s: #{node = InductType} /p/Same()(h)) -> /p/Zero(h(1)) =
     (h: (#NatType) -> #NatType, s: #{node = InductType} /p/Same()(h)) =>
         #{goal = /p/Zero(h(1)), cases = {family = /p/Same}}
-        match s | mk() => /sys/Bool/True/qed() end;
+        match s | mk() => /std/Bool/True/qed() end;

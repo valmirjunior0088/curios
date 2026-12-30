@@ -11,7 +11,7 @@ induct /B: pub Type
 end
 
 ((sa: (x: #{node = InductType} /B()) -> #{node = InductType} /E()) =>
-    #{goal = /sys/Bool/False, cases = {family = /E}}
+    #{goal = /std/Bool/False, cases = {family = /E}}
     match sa(#{node = Variant} /B/b(#{node = Variant} /A/a(sa))) end)((
     x2: #{node = InductType} /B(),
 ) =>

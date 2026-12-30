@@ -348,14 +348,14 @@ fn a_name_under_a_family_and_a_record_is_refused() {
 
 /// The reflection a library states its bounds in, declared again under the name the registry knows it by and true of every decision, and the reflection again under a name of the module's own, `/G`, by which every byte is below 256 with nothing written: were a bound stated by that name, a byte narrowed from 300 would carry its own by `qed`, and `/G` at it is `/G(300 < 256)`, which is `False`.
 const HOLDS_RESTATED_TO_GAUGE_A_BYTE: &str = r#"
-def /sys/Bool/Holds : (b: #BoolType) -> Prop =
-    (b: #BoolType) => /sys/Bool/True;
+def /std/Bool/Holds : (b: #BoolType) -> Prop =
+    (b: #BoolType) => /std/Bool/True;
 def /G : (b2: #BoolType) -> Prop =
     (b3: #BoolType) =>
         #{goal = Prop}
         match b3
-        | false => /sys/Bool/False
-        | true => /sys/Bool/True
+        | false => /std/Bool/False
+        | true => /std/Bool/True
         end;
 ((
     below: (b4: #ByteType) -> /G(#NatLe(#NatAdd(#ByteToNat(b4), 1), 256))
@@ -364,12 +364,12 @@ def /G : (b2: #BoolType) -> Prop =
         #NatToByte(
             300,
             #{node = Variant}
-            /sys/Bool/True/qed()
+            /std/Bool/True/qed()
         )
     ))(
     (b5: #ByteType) =>
         #{node = Variant}
-        /sys/Bool/True/qed()
+        /std/Bool/True/qed()
 )
 "#;
 
@@ -394,7 +394,7 @@ fn the_registrys_reflection_is_not_declared_again() {
 #[test]
 fn a_reflection_a_module_states_for_itself_moves_no_bound() {
     let verdicts = core_text_refusals(&fill!(
-        "induct /sys/Bool/False: pub Prop\nend\ninduct /sys/Bool/True: pub Prop\n| qed()\nend\n${HOLDS_RESTATED_TO_GAUGE_A_BYTE}",
+        "induct /std/Bool/False: pub Prop\nend\ninduct /std/Bool/True: pub Prop\n| qed()\nend\n${HOLDS_RESTATED_TO_GAUGE_A_BYTE}",
         HOLDS_RESTATED_TO_GAUGE_A_BYTE
     ));
 

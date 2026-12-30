@@ -10,6 +10,6 @@ def /thm: /p =
     #{node = Variant} /Holds/qed();
 
 def /p: Prop =
-    ((x: #{node = InductType} /Holds()) => /sys/Bool/False)(/thm);
+    ((x: #{node = InductType} /Holds()) => /std/Bool/False)(/thm);
 
 /thm

@@ -167,9 +167,9 @@ fn absurd(carrier: &str, parted: [&str; 2], claim: &str) -> String {
     let [first, second] = parted;
     fill!(
         r#"#{proof = true}
-def /absurd: /sys/Bool/False =
+def /absurd: /std/Bool/False =
     (let parted: #{node = InductType} /Eq(${carrier})(${first}, ${second}) = ${claim};
-    #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /Eq}}
+    #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Eq}}
     match parted end);
 "#,
         carrier,

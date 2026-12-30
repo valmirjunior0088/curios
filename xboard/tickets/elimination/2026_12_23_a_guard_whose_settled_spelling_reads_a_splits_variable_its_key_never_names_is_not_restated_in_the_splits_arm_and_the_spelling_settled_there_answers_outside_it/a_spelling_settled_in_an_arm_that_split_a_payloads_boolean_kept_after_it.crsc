@@ -20,10 +20,13 @@ induct /Pack: Type
 | pack(c: #BoolType, h: (/F(c), /F(c)) -> #NatType, p: /F(c), q: /F(c))
 end
 
-def /Told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) -> Prop =
-    (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) =>
+def /Told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/std/Bool/False)) -> Prop =
+    (r: #{node = InductType, universes = {levels = [0]}} /Got(/std/Bool/False)) =>
         #{goal = Prop, cases = {family = /Got}}
-        match r | got(_e) => /sys/Bool/False | none() => /sys/Bool/True end;
+        match r
+        | got(_e) => /std/Bool/False
+        | none() => /std/Bool/True/True
+        end;
 
 def /kept: (e: #{node = InductType} /Pack()) -> #{node = InductType} /Pack() =
     (e: #{node = InductType} /Pack()) => e;
@@ -38,10 +41,10 @@ def /test: (k: (#NatType) -> #BoolType, e: #{node = InductType} /Pack()) -> #Boo
         end;
 
 #{proof = true}
-def /told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) -> /Told(r) =
-    (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) =>
+def /told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/std/Bool/False)) -> /Told(r) =
+    (r: #{node = InductType, universes = {levels = [0]}} /Got(/std/Bool/False)) =>
         #{goal = /Told(r), cases = {family = /Got}}
-        match r | got(e) => e | none() => /sys/Bool/True/qed() end;
+        match r | got(e) => e | none() => /std/Bool/True/qed() end;
 
 #{universe_context = {parameter_count = 1}}
 def /lemma: (
@@ -49,14 +52,14 @@ def /lemma: (
     g: (#NatType) -> #{node = InductType} /Pack(),
     y: #NatType,
     R: #{level = u} Prop,
-    t: (/sys/Bool/Holds(k(0))) -> R,
+    t: (/std/Bool/Holds(k(0))) -> R,
 ) -> #{node = InductType, universes = {levels = [u]}} /Got(R) =
     (
         k: (#NatType) -> #BoolType,
         g: (#NatType) -> #{node = InductType} /Pack(),
         y: #NatType,
         R: #{level = u} Prop,
-        t: (/sys/Bool/Holds(k(0))) -> R,
+        t: (/std/Bool/Holds(k(0))) -> R,
     ) =>
         #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R), cases = {family = /Pack}}
         match g(y)
@@ -70,8 +73,8 @@ def /lemma: (
                 | true =>
                     let _first:
                         #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-                        /sys/Eq(#BoolType)(/same(k(5)), k(5)) =
-                        (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(
+                        /std/Eq/Eq(#BoolType)(/same(k(5)), k(5)) =
+                        (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
                             @#BoolType,
                             @/same(k(5)));
                     #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R)}
@@ -87,13 +90,15 @@ def /lemma: (
                                     #{
                                         node = InductType,
                                         universes = {levels = [0], qualities = [Type]}}
-                                    /sys/Eq(#{node = InductType} /Pack())(/kept(g(5)), g(5)) =
+                                    /std/Eq/Eq(#{node = InductType} /Pack())(/kept(g(5)), g(5)) =
                                     (
                                         #{universes = {levels = [0], qualities = [Type]}}
-                                        /sys/Eq/refl)(@#{node = InductType} /Pack(), @/kept(g(5)));
+                                        /std/Eq/Eq/refl)(
+                                        @#{node = InductType} /Pack(),
+                                        @/kept(g(5)));
                                 1
                             end;
-                        let after: /sys/Bool/Holds(k(0)) = /sys/Bool/True/qed();
+                        let after: /std/Bool/Holds(k(0)) = /std/Bool/True/qed();
                         (#{universes = {levels = [u]}} /Got/got)(@R, t(after))
                     end
                 end
@@ -106,5 +111,5 @@ def /lemma: (
         /k,
         (_y: #NatType) => /Pack/pack(false, (n: /F(false), n2: /F(false)) => n, 0, 1),
         0,
-        /sys/Bool/False,
-        (e: /sys/Bool/Holds(/k(0))) => e))
+        /std/Bool/False,
+        (e: /std/Bool/Holds(/k(0))) => e))

@@ -56,10 +56,6 @@ pub fn nat_lit(n: u64) -> Term {
     }
 }
 
-pub fn bool_() -> Term {
-    intrinsic(Intrinsic::BoolType)
-}
-
 pub fn unit() -> Term {
     Subterm::TupleType(TupleType { fields: vec![] }).into()
 }

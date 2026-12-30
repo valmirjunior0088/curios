@@ -104,7 +104,7 @@ fn core_text_that_states_another_type_for_its_term_is_refused_by_the_reader() {
         matches!(&answer, Answer::Stopped(Stop { at, reported, .. }) if at == "text" && reported.contains("states another type"))
     );
 
-    let stated = put(&[], &Proof::Module("0\n: /sys/Bool/False".to_string()));
+    let stated = put(&[], &Proof::Module("0\n: /std/Bool/False".to_string()));
     assert!(stated.certifier_asked());
     assert!(
         !stated.refusals().is_empty()
@@ -137,7 +137,7 @@ fn a_history_puts_its_proof_over_the_units_its_steps_compiled() {
                 .to_string(),
         }],
         proof: Proof::Module(
-            "def /read: /lib/Carrier = 1;\ndef /paradox: /sys/Bool/False = /lib/carrier;\n/paradox"
+            "def /read: /lib/Carrier = 1;\ndef /paradox: /std/Bool/False = /lib/carrier;\n/paradox"
                 .to_string(),
         ),
         expect: vec![by_certifier(

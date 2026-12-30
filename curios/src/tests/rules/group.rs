@@ -25,7 +25,7 @@ fn a_recursion_that_does_not_descend_stands_for_nothing_in_what_reads_it() {
         ("| k + 1 => b(k) end", "| _ + 1 => b(n) end"),
     ])
     .by_elaborator_in("/c", |error| {
-        matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/sys/Bool/True" && pinned(expected) == "/sys/Bool/Holds(/b(1))")
+        matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Bool/True/True" && pinned(expected) == "/std/Bool/Holds(/b(1))")
     });
 }
 

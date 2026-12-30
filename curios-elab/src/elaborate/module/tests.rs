@@ -282,6 +282,32 @@ fn the_concept_a_proof_crosses_to_an_equation_by_is_settled_before_the_lemmas_ar
     assert_eq!(*suffix.traces.before(), BTreeSet::from([crossing]));
 }
 
+/// `False` is of the prover's vocabulary: a refused bound asks the facts in scope for it, and the library that declares it is one the walk elaborates.
+#[test]
+fn the_proposition_a_contradiction_is_asked_at_is_settled_before_the_lemmas_are_offered() {
+    let empty = Global::Authored(SYNTAX.proof.false_type.authored());
+    let declarations = declarations(vec![
+        def_item("a", nat(), nat_lit(1)),
+        def_named(empty, nat(), nat_lit(2)),
+    ]);
+
+    let suffix = grown(|| {
+        elaborate_declarations_suffix(
+            &mut context(),
+            nothing(),
+            None,
+            (&declarations, &[]),
+            &Places::of(&declarations),
+            &Rc::default(),
+            None,
+        )
+    })
+    .expect("the walk ends");
+
+    assert!(suffix.refusals.is_empty(), "{:?}", suffix.refusals);
+    assert_eq!(*suffix.traces.before(), BTreeSet::from([empty]));
+}
+
 /// Two items that read each other are elaborated as one recursion, its members in the order of their names whichever is written first, and what reads either reads that item.
 #[test]
 fn two_items_that_read_each_other_elaborate_as_one_recursion() {

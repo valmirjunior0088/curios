@@ -68,10 +68,10 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         string: name(&[STD, "Str", "Str"]),
     },
     proof: ProofSyntax {
-        true_qed: name(&[SYS, "Bool", "True", "qed"]),
-        true_type: name(&[SYS, "Bool", "True"]),
-        false_type: name(&[SYS, "Bool", "False"]),
-        holds: name(&[SYS, "Bool", "Holds"]),
+        true_qed: name(&[STD, "Bool", "True", "qed"]),
+        true_type: name(&[STD, "Bool", "True", "True"]),
+        false_type: name(&[STD, "Bool", "False"]),
+        holds: name(&[STD, "Bool", "Holds"]),
         known_of_holds: name(&[STD, "internal", "known_of_holds"]),
     },
     bounded: BoundedSyntax {
@@ -91,8 +91,8 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         list_slice: name(&[STD, "List", "slice", "slice"]),
     },
     equality: EqualitySyntax {
-        family: name(&[SYS, "Eq"]),
-        refl: name(&[SYS, "Eq", "refl"]),
+        family: name(&[STD, "Eq", "Eq"]),
+        refl: name(&[STD, "Eq", "Eq", "refl"]),
         sym: name(&[STD, "Eq", "sym"]),
         subst: name(&[STD, "Eq", "subst"]),
         cong: name(&[STD, "Eq", "cong"]),

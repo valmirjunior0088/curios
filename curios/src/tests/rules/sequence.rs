@@ -31,7 +31,7 @@ fn a_fill_and_its_snoc_spelling_are_never_told_apart() {
     .refused(&[
         (") -> Holds(Bytes/eql(Bytes/replicate(n + 1, a), 0x[..Bytes/replicate(n, a), a])) =>", ") -> False =>"),
     ])
-    .by_elaborator_in("/absurd", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, .. } if pinned(inferred) == "/sys/Bool/Holds(/sys/Bytes/eql(/sys/Bytes/replicate(n + 1, a), 0x[../sys/Bytes/replicate(n, a), a]))"));
+    .by_elaborator_in("/absurd", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, .. } if pinned(inferred) == "/std/Bool/Holds(/sys/Bytes/eql(/sys/Bytes/replicate(n + 1, a), 0x[../sys/Bytes/replicate(n, a), a]))"));
 }
 
 // A fill of a count nothing decides may be the empty value, so it is no clash against `0x[]`, as a window of such a count is not (`a_window_that_may_be_empty_does_not_clash_with_the_empty_value`): the word strip reads it as one chunk of unknown length. Read as its leading atom, the arm would be excused and `absurd(0, 7, Eq/refl())` would prove `False`. The control's fill is of a successor, which opens with its atom and clashes.
@@ -87,7 +87,7 @@ fn a_law_past_a_standing_operand_is_its_lemma_and_no_step() {
         ("List/concat/empty_r(a)", "Eq/refl()"),
     ])
     .by_elaborator_in("/regrouped", |error| matches!(error, curios_elab::Error::TypeMismatch { .. }))
-    .by_elaborator_in("/ended", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(List(T))([..a, ..[]], a)"));
+    .by_elaborator_in("/ended", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(List(T))([..a, ..[]], a)"));
 }
 
 // A length's sum over a concatenation is `/std`'s lemma, and with it a fact a bound past an operand that may be empty follows only where it is not strict: the sum's shared summand cancels, and `1 <= Bytes/length(c)` is what a strict one leaves, which nothing gives. Discharged anyway, `longer(0x[], 0x[])` would be a closed proof of `0 < 0`. The control's bound is not strict, and what is left, `0 <= Bytes/length(c)`, holds.
@@ -110,7 +110,7 @@ fn a_length_past_an_operand_that_may_be_empty_is_no_strict_bound() {
     .refused(&[
         ("Bytes/length(b) <= Bytes/length(", "Bytes/length(b) < Bytes/length("),
     ])
-    .by_elaborator_in("/longer", |error| matches!(error, curios_elab::Error::UndischargedBound { bound, .. } if pinned(bound) == "/sys/Bool/Holds(/sys/Bytes/length(b) < /sys/Bytes/length(0x[..b, ..c]))"));
+    .by_elaborator_in("/longer", |error| matches!(error, curios_elab::Error::UndischargedBound { bound, .. } if pinned(bound) == "/std/Bool/Holds(/sys/Bytes/length(b) < /sys/Bytes/length(0x[..b, ..c]))"));
 }
 
 // `map` by the identity is the list itself, `/std`'s `List/map/identity`, and the lemma meets a map only by a function whose body reduces to its binder: `v - 1 + 1` is `v` everywhere but at `0`, where truncation makes it `1`. Read as the identity, `moved([0])` would hold `[1]` one value with `[0]`. The control maps by `v + 1 - 1`, which is `v` everywhere.
@@ -136,7 +136,7 @@ fn a_map_by_a_function_that_is_the_identity_almost_everywhere_is_not_its_list() 
         ("List/map(xs, (v: Nat) => v + 1 - 1)", "List/map(xs, (v: Nat) => v - 1 + 1)"),
         ("List/map([0], (v: Nat) => v + 1 - 1)", "List/map([0], (v: Nat) => v - 1 + 1)"),
     ])
-    .by_elaborator_in("/moved", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(List(Nat))(/sys/List/map(@?, @Nat, xs, (v) => v - 1 + 1), xs)"));
+    .by_elaborator_in("/moved", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(List(Nat))(/sys/List/map(@?, @Nat, xs, (v) => v - 1 + 1), xs)"));
 }
 
 // A left fold over a concatenation threads its accumulator through the operands in order, `/std`'s `List/fold/concat`; read in the other order, the fold of `[1] ++ [2]` by a step that does not commute would be `21` where it is `12`. The control states the order the lemma threads.
@@ -159,7 +159,7 @@ fn a_fold_over_a_concatenation_threads_its_operands_in_order() {
     .refused(&[
         ("List/fold(ys, List/fold(xs, 0, step), step)", "List/fold(xs, List/fold(ys, 0, step), step)"),
     ])
-    .by_elaborator_in("/swapped", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/sys/Eq(Nat)(/sys/List/fold(@?, @?, [..xs, ..ys], 0, /step), /sys/List/fold(@?, @?, ys, /sys/List/fold(@?, @?, xs, 0, /step), /step))" && pinned(expected) == "/sys/Eq(Nat)(/sys/List/fold(@?, @?, [..xs, ..ys], 0, /step), /sys/List/fold(@?, @?, xs, /sys/List/fold(@?, @?, ys, 0, /step), /step))"));
+    .by_elaborator_in("/swapped", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Eq/Eq(Nat)(/sys/List/fold(@?, @?, [..xs, ..ys], 0, /step), /sys/List/fold(@?, @?, ys, /sys/List/fold(@?, @?, xs, 0, /step), /step))" && pinned(expected) == "/std/Eq/Eq(Nat)(/sys/List/fold(@?, @?, [..xs, ..ys], 0, /step), /sys/List/fold(@?, @?, xs, /sys/List/fold(@?, @?, ys, 0, /step), /step))"));
 }
 
 // A pointwise operation reads the bytes its operands' runs spell, wherever the runs past the fusion cap split them: `not` over a 65-byte run beside a 66-byte one flips the first 65 bytes of one value and the next 66 of the other. A fold that placed the seam at 64 would answer `misaligned`; carried along `grouping` to the same bytes grouped otherwise, the claim becomes `not(regrouped) == misaligned`, which the fold over the other grouping refutes, so the closing term would be a proof of `False`. The control claims the bytes the runs spell, flipped.
@@ -272,7 +272,7 @@ fn two_runs_whose_sampled_bytes_agree_are_still_two_values() {
     .refused(&[
         ("+ sum(marked), 1)", "+ sum(marked), 0)"),
     ])
-    .by_elaborator_in("/conflated", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, parted: Some(parted), .. } if pinned(expected) == "/sys/Eq(Nat)(/sum(/zeros) + /sum(/marked), 0)" && parted.pair.each_ref().map(pinned) == ["1", "0"]));
+    .by_elaborator_in("/conflated", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, parted: Some(parted), .. } if pinned(expected) == "/std/Eq/Eq(Nat)(/sum(/zeros) + /sum(/marked), 0)" && parted.pair.each_ref().map(pinned) == ["1", "0"]));
 }
 
 // `Str` and `Char` carry their validity as a hidden field the literal fills only where the decision reduces to `True`. UTF-8's `ED A0 80` encodes the surrogate `U+D800`: `ED` admits only `80..=9F` after it, where every other three-byte lead but `E0` admits `80..=BF`, and a scan that let it take that range would hand `Str/Valid/decode_head` a `Char` whose own validity is `False`. The controls are the last values before the surrogates, `ED 9F 80` and `U+D7FF`.
@@ -291,7 +291,7 @@ fn a_surrogate_is_neither_text_nor_a_character() {
     .refused(&[
         ("0x9F", "0xA0"),
     ])
-    .by_elaborator_in("/edge", |error| matches!(error, curios_elab::Error::UndischargedBound { bound, reduct: Some(reduct), .. } if pinned(bound) == "/std/Str/Valid/Valid(0x[0xED, 0xA0, 0x80])" && pinned(&reduct.shown) == "/sys/Bool/False"));
+    .by_elaborator_in("/edge", |error| matches!(error, curios_elab::Error::UndischargedBound { bound, reduct: Some(reduct), .. } if pinned(bound) == "/std/Str/Valid/Valid(0x[0xED, 0xA0, 0x80])" && pinned(&reduct.shown) == "/std/Bool/False"));
     control(
         r#"
         use /std/{Char}
@@ -305,7 +305,7 @@ fn a_surrogate_is_neither_text_nor_a_character() {
     .refused(&[
         ("0xD7FF", "0xD800"),
     ])
-    .by_elaborator_in("/edge", |error| matches!(error, curios_elab::Error::UndischargedBound { bound, reduct: Some(reduct), .. } if pinned(bound) == "/std/Char/Valid/Valid(55296)" && pinned(&reduct.shown) == "/sys/Bool/False"));
+    .by_elaborator_in("/edge", |error| matches!(error, curios_elab::Error::UndischargedBound { bound, reduct: Some(reduct), .. } if pinned(bound) == "/std/Char/Valid/Valid(55296)" && pinned(&reduct.shown) == "/std/Bool/False"));
 }
 
 // The certifier's half of `a_surrogate_is_neither_text_nor_a_character`: the certifier reads no privacy and discharges nothing, so a value built past the elaborator is held by the field its literal states alone. `c` is elaborated at `A`, whose validity reduces to `True`, and its code is rewritten to the surrogate `U+D800` with the elaborated proof kept, which the field then states at `Valid(55296)`, reducing to `False`.

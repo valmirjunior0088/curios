@@ -1,12 +1,12 @@
 -- `/app/X` was taken from the cabinet's record of it, filed while `F` was positive, because `F` digests alike with no vector on record whatever the walk mounting `/lib` computes for it (`recheck::stored`, `baseline::read_digest`); `X` holds a function out of `X`, and `self_app` applies one to itself.
-let /self_app: (x: #{node = InductType} /app/X()) -> /sys/Bool/False =
+let /self_app: (x: #{node = InductType} /app/X()) -> /std/Bool/False =
     (x: #{node = InductType} /app/X()) =>
-        #{goal = /sys/Bool/False}
+        #{goal = /std/Bool/False}
         match x
         | c(m) =>
-            #{goal = /sys/Bool/False}
+            #{goal = /std/Bool/False}
             match m
-            | mk(g) => #{goal = /sys/Bool/False} match g | gmk(f) => f(x) end
+            | mk(g) => #{goal = /std/Bool/False} match g | gmk(f) => f(x) end
             end
         end;
 

@@ -569,7 +569,7 @@ fn a_type_whose_sort_its_argument_computes_is_a_proposition_only_where_the_argum
         ("def one(x: F(true), y: F(true))", "def two(x: F(false), y: F(false))"),
     ])
     .by_elaborator_in("/two", |error| {
-        matches!(error, Error::TypeMismatch { inferred, expected, parted: Some(parted), .. } if pinned(inferred) == "/sys/Eq(/F(false))(x, x)" && pinned(expected) == "/sys/Eq(/F(false))(x, y)" && parted.pair.each_ref().map(pinned) == ["x", "y"])
+        matches!(error, Error::TypeMismatch { inferred, expected, parted: Some(parted), .. } if pinned(inferred) == "/std/Eq/Eq(/F(false))(x, x)" && pinned(expected) == "/std/Eq/Eq(/F(false))(x, y)" && parted.pair.each_ref().map(pinned) == ["x", "y"])
     });
 
     control(

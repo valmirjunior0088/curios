@@ -28,18 +28,18 @@ def /m: (x: /Two, c: #BoolType) -> /Two =
 
 def /case: (
     c: #BoolType,
-    h: /sys/Bool/Holds(c),
+    h: /std/Bool/Holds(c),
     X: (y: #BoolType) -> #BoolType,
 ) ->
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-    /sys/Eq(#BoolType)(
+    /std/Eq/Eq(#BoolType)(
         #{goal = #BoolType} match c | false => true | true => X(c) end,
         X(c)) =
-    (c: #BoolType, h: /sys/Bool/Holds(c), X: (y: #BoolType) -> #BoolType) =>
+    (c: #BoolType, h: /std/Bool/Holds(c), X: (y: #BoolType) -> #BoolType) =>
         #{
             goal =
                 #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-                /sys/Eq(#BoolType)(
+                /std/Eq/Eq(#BoolType)(
                     #{goal = #BoolType} match c | false => true | true => X(c) end,
                     X(c))}
         match c
@@ -47,46 +47,48 @@ def /case: (
             #{
                 goal =
                     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-                    /sys/Eq(#BoolType)(true, X(false)),
-                cases = {family = /sys/Eq}}
+                    /std/Eq/Eq(#BoolType)(true, X(false)),
+                cases = {family = /std/Eq/Eq}}
             match h end
         | true =>
-            (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(@#BoolType, @X(true))
+            (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
+                @#BoolType,
+                @X(true))
         end;
 
 def /step: (
     c: #BoolType,
-    h: /sys/Bool/Holds(c),
+    h: /std/Bool/Holds(c),
 ) ->
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-    /sys/Eq(#BoolType)(
+    /std/Eq/Eq(#BoolType)(
         (#{field = Struct(/Two, 1)} /m(/base, c).1)(0),
         /not((#{field = Struct(/Two, 1)} /m(/base, c).1)(0))) =
-    (c: #BoolType, h: /sys/Bool/Holds(c)) =>
+    (c: #BoolType, h: /std/Bool/Holds(c)) =>
         /case(c, h, (y: #BoolType) => /not(/at(#{field = Struct(/Two, 0)} /m(/m(/base, y), y).0)));
 
 def /no: (
     b: #BoolType,
     e:
         #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-        /sys/Eq(#BoolType)(b, /not(b)),
-) -> /sys/Bool/False =
+        /std/Eq/Eq(#BoolType)(b, /not(b)),
+) -> /std/Bool/False =
     (
         b: #BoolType,
         e:
             #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-            /sys/Eq(#BoolType)(b, /not(b)),
+            /std/Eq/Eq(#BoolType)(b, /not(b)),
     ) =>
-        #{goal = /sys/Bool/False}
+        #{goal = /std/Bool/False}
         match b
         | false =>
-            #{goal = /sys/Bool/False, cases = {family = /sys/Eq}} match e end
+            #{goal = /std/Bool/False, cases = {family = /std/Eq/Eq}} match e end
         | true =>
-            #{goal = /sys/Bool/False, cases = {family = /sys/Eq}} match e end
+            #{goal = /std/Bool/False, cases = {family = /std/Eq/Eq}} match e end
         end;
 
-def /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> /sys/Bool/False =
-    (c: #BoolType, h: /sys/Bool/Holds(c)) =>
+def /absurd: (c: #BoolType, h: /std/Bool/Holds(c)) -> /std/Bool/False =
+    (c: #BoolType, h: /std/Bool/Holds(c)) =>
         /no((#{field = Struct(/Two, 1)} /m(/base, c).1)(0), /step(c, h));
 
-/absurd(true, /sys/Bool/True/qed())
+/absurd(true, /std/Bool/True/qed())

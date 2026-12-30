@@ -214,10 +214,10 @@ fn a_unit_read_over_its_earlier_reading_is_the_unit_read_whole() {
 }
 
 /// `/lib/T` is `Bool`, written with a decorator stating that its value is a proposition, and `/lib/H` a predicate over it.
-const FORGED: &str = "#{value_sort = Prop}\ndef /lib/T : Type = #BoolType;\ndef /lib/H : (x: /lib/T) -> Prop = (x: /lib/T) => /sys/Bool/Holds(x);\n";
+const FORGED: &str = "#{value_sort = Prop}\ndef /lib/T : Type = #BoolType;\ndef /lib/H : (x: /lib/T) -> Prop = (x: /lib/T) => /std/Bool/Holds(x);\n";
 
 /// A term at `/lib/H(false)` built from one at `/lib/H(true)`: it stands at `Holds(false)`, which is `False`, wherever `true` and `false` are one at `/lib/T`, as irrelevance makes them where `/lib/T` is a proposition by its publication.
-const CROSSED: &str = "((h: /lib/H(false)) => h)(((k: /lib/H(true)) => k)(/sys/Bool/True/qed()))\n";
+const CROSSED: &str = "((h: /lib/H(false)) => h)(((k: /lib/H(true)) => k)(/std/Bool/True/qed()))\n";
 
 /// What the certifier says of the term `text` closes with, read as Curios/Core over the prelude and `units` and put at `False` as a module built by hand is.
 fn closing_over(units: &[&Unit], text: &str) -> Vec<curios_cert::Refusal> {

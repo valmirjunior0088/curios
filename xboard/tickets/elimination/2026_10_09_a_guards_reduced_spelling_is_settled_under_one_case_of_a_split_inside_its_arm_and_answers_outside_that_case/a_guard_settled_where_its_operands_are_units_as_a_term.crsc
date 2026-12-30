@@ -8,34 +8,34 @@
     k: (n: #NatType) -> #BoolType,
     p: #{goal = Type} match c | false => #NatType | true => {} end,
     q: #{goal = Type} match c | false => #NatType | true => {} end,
-    nought: /sys/Bool/Holds(#NatEql(h(p, q), 0)),
-    guard: /sys/Bool/Holds(
+    nought: /std/Bool/Holds(#NatEql(h(p, q), 0)),
+    guard: /std/Bool/Holds(
         #{goal = #BoolType}
         match #NatEql(h(q, p), 0) | false => k(1) | true => k(0) end),
 ) =>
-    #{goal = /sys/Bool/Holds(k(0))}
+    #{goal = /std/Bool/Holds(k(0))}
     match h(p, q)
     | 0 =>
-        #{goal = /sys/Bool/Holds(k(0))}
+        #{goal = /std/Bool/Holds(k(0))}
         match
             #{goal = #BoolType}
             match #NatEql(h(q, p), 0) | false => k(1) | true => k(0) end
         | false =>
-            #{goal = /sys/Bool/Holds(k(0)), cases = {family = /sys/Eq}}
+            #{goal = /std/Bool/Holds(k(0)), cases = {family = /std/Eq/Eq}}
             match guard end
         | true =>
-            let w: /sys/Bool/True =
-                #{goal = /sys/Bool/True}
+            let w: /std/Bool/True/True =
+                #{goal = /std/Bool/True/True}
                 match c
-                | false => /sys/Bool/True/qed()
+                | false => /std/Bool/True/qed()
                 | true =>
-                    let u: /sys/Bool/Holds(k(0)) = /sys/Bool/True/qed();
-                    /sys/Bool/True/qed()
+                    let u: /std/Bool/Holds(k(0)) = /std/Bool/True/qed();
+                    /std/Bool/True/qed()
                 end;
-            /sys/Bool/True/qed()
+            /std/Bool/True/qed()
         end
     | j + 1 =>
-        #{goal = /sys/Bool/Holds(k(0)), cases = {family = /sys/Eq}}
+        #{goal = /std/Bool/Holds(k(0)), cases = {family = /std/Eq/Eq}}
         match nought end
     end)(
     false,
@@ -43,5 +43,5 @@
     (n3: #NatType) => #NatEql(n3, 1),
     0,
     1,
-    /sys/Bool/True/qed(),
-    /sys/Bool/True/qed())
+    /std/Bool/True/qed(),
+    /std/Bool/True/qed())

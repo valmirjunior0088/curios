@@ -2,7 +2,7 @@
 -- Each attack matches on `g.{u}(x)`, so its arm is checked under the case equation `g.{u}(x) = wrap(T)`, and there it reads its argument, typed by `m.{1}(x, 0)` (for `attack1`, `m.{2}(x, 0)`), which matches on `g.{1}(x)`, at `m.{0}(x, 0)` (for `attack1`, `m.{1}(x, 0)`), which matches on `g.{0}(x)`. The two are instances of one recursion apart in their level alone, so `rec_instances` asks `held_pairs`, which generalizes the pair at a level of its own, a parameter above every one the two terms name. They name none, so that level is parameter 0 — the item's own `u` — and `group_held`'s walk, forcing the generalized member under the arm's equations, meets `g.{u}(x)`, which the equation answers by its key: the member reduces to `T`, holds nothing, and the two instances are one. At `x = true` they are `Type 1` and `Type 0`, the arm is the identity, and `lo0(A)` is `A` at `Type 0`.
 -- Refused once the level each differing position is generalized at is one no key in force can name — above the item's own parameters, or of a kind no term spells — the walk then meets `g` at a level the arm says nothing of, reads the stuck match's head as written, and holds the position: `attack0`'s identity meets two groups apart where their member answers, a `Mismatch`.
 struct /Boxed: pub Type {
-    proof: /sys/Bool/False,
+    proof: /std/Bool/False,
 }
 
 #{universe_context = {parameter_count = 1}}

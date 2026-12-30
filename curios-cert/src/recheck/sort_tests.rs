@@ -523,7 +523,7 @@ const A_PAYLOAD_READ_AT_TYPE: &str = r#"
 induct /Box(A: Sort): pub Type
 | box(x: A)
 end
-((h: /sys/Bool/Holds(
+((h: /std/Bool/Holds(
     #{goal = #BoolType, cases = {family = /Box}}
     match (
         #{universes = {qualities = [Type]}}
@@ -533,7 +533,7 @@ end
     end
 )) => h)(
     #{node = Variant}
-    /sys/Bool/True/qed()
+    /std/Bool/True/qed()
 )
 "#;
 

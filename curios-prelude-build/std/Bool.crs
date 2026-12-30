@@ -1,5 +1,4 @@
 pub use /sys/{def Bool}
-pub use /sys/Bool/{False, Holds}
 
 --- The proposition that always holds, with its proof.
 pub mod True
@@ -23,6 +22,16 @@ pub use eql/{def eql}
 
 use /std/{Str, Option, Eq, Show, Spell, Ordering, Hash}
 use /std/ops/{Cmp, Ord, Eql, Or, And}
+
+--- The proposition with no proof, which anything may be concluded from.
+pub def False: Prop =
+    Eq()(false, true);
+
+--- That `b` is `true`, as a proposition: the equation `Eq()(b, true)`, which is `True` where it is and `False` where it is not.
+---
+--- The claim a decision makes, which is what every decided bound is made of. A literal operand discharges the bound of an operation because the decision reduces, and the equation then has one side twice.
+pub def Holds(b: Bool) -> Prop =>
+    Eq()(b, true);
 
 --- The other value.
 pub def not(b: Bool) -> Bool =>

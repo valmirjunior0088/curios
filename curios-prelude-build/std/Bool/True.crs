@@ -1,2 +1,9 @@
-pub use /sys/Bool/{def True}
-pub use /sys/Bool/True/{qed}
+use /std/{Eq}
+
+--- The proposition that always holds.
+pub def True: Prop =
+    Eq()(true, true);
+
+--- Its proof, which anything may produce.
+pub def qed() -> True =>
+    Eq/refl();

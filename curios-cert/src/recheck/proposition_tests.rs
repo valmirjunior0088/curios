@@ -223,11 +223,11 @@ fn a_groups_member_is_stated_a_proof_where_its_type_is_a_proposition() {
 const FORGED_VALUE_SORT: &str = r#"
 #{value_sort = Prop}
 def /T : Type = #BoolType;
-def /H : (x: /T) -> Prop = (x: /T) => /sys/Bool/Holds(x);
+def /H : (x: /T) -> Prop = (x: /T) => /std/Bool/Holds(x);
 ((h: /H(false)) => h)(
     ((k: /H(true)) => k)(
         #{node = Variant}
-        /sys/Bool/True/qed()
+        /std/Bool/True/qed()
     )
 )
 "#;
@@ -271,7 +271,7 @@ def /H : (
     ) =>
         #{goal = Prop, cases = {family = /Box}} match b
         | box(x) =>
-            /sys/Bool/Holds(x)
+            /std/Bool/Holds(x)
         end;
 ((h: /H(
     (
@@ -284,7 +284,7 @@ def /H : (
             /Box/box)(@#BoolType, true)
     )) => k)(
         #{node = Variant}
-        /sys/Bool/True/qed()
+        /std/Bool/True/qed()
     )
 )
 "#;
@@ -315,7 +315,7 @@ const A_PROOF_READ_OFF_A_LOOP_AT_EACH_POSITION: &str = r#"
 struct /Box: pub Type {
     p:
         #{node = InductType}
-        /sys/Bool/False()
+        /std/Bool/False()
 }
 #{rec = /spin}
 def /spin : (u: {}) ->
@@ -326,19 +326,19 @@ induct /Wit: pub Type
 | w(
     p:
         #{node = InductType}
-        /sys/Bool/False()
+        /std/Bool/False()
 )
 end
 concept /Lawful(A: Type): pub Type {
     op: (A) -> A,
     law: (x: A) ->
         #{node = InductType}
-        /sys/Bool/False()
+        /std/Bool/False()
 }
 def /in_a_let : #NatType =
     (let q:
         #{node = InductType}
-        /sys/Bool/False() =
+        /std/Bool/False() =
         #{field = Struct(/Box, 0)}
         (/spin(())).0;
     0);
@@ -360,12 +360,12 @@ def /in_a_payload :
 def /take : (
     @p:
         #{node = InductType}
-        /sys/Bool/False()
+        /std/Bool/False()
 ) -> #NatType =
     (
         @p:
             #{node = InductType}
-            /sys/Bool/False()
+            /std/Bool/False()
     ) => 0;
 def /in_an_implicit : #NatType =
     /take(@#{field = Struct(/Box, 0)} (/spin(())).0);
@@ -382,7 +382,7 @@ def /in_a_method :
 def /in_a_test : #NatType =
     (let q:
         #{node = InductType}
-        /sys/Bool/False() =
+        /std/Bool/False() =
         #{field = Struct(/Box, 0)}
         (/spin(())).0;
     0);
@@ -416,9 +416,9 @@ def /held : Type =
     #{node = InductType}
     /Holder(
         #{node = InductType}
-        /sys/Bool/False()
+        /std/Bool/False()
     );
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 // An occurrence's parameters are checked as arguments are, by subsumption, which holds no proposition below a type: the head rule `certifier::infer::tests::sort`'s `the_head_rules_still_decide_a_bare_sort` pins, reached through a family's occurrence. `curios`'s `tests::rules::subsumption` puts the program to the elaborator under this name.
@@ -464,18 +464,18 @@ induct /Accessible(
 ): (x)
 end
 def /R : (y: #NatType, x: #NatType) -> Prop =
-    (y: #NatType, x: #NatType) => /sys/Bool/Holds(#NatLe(#NatAdd(x, 1), y));
+    (y: #NatType, x: #NatType) => /std/Bool/Holds(#NatLe(#NatAdd(x, 1), y));
 #{rec = /f}
 def /f : (
     n: #NatType,
-    lt: (k: #NatType) -> /sys/Bool/Holds(#NatLe(#NatAdd(k, 1), #NatAdd(k, 1))),
+    lt: (k: #NatType) -> /std/Bool/Holds(#NatLe(#NatAdd(k, 1), #NatAdd(k, 1))),
     a:
         #{node = InductType, universes = {levels = [0, 0]}}
         /Accessible(#NatType, /R)(n)
 ) -> #NatType =
     (
         n: #NatType,
-        lt: (k: #NatType) -> /sys/Bool/Holds(#NatLe(#NatAdd(k, 1), #NatAdd(k, 1))),
+        lt: (k: #NatType) -> /std/Bool/Holds(#NatLe(#NatAdd(k, 1), #NatAdd(k, 1))),
         a:
             #{node = InductType, universes = {levels = [0, 0]}}
             /Accessible(#NatType, /R)(n)
@@ -485,7 +485,7 @@ def /f : (
         | intro(@x, below) =>
             /f(#NatAdd(n, 1), lt, below(#NatAdd(n, 1), lt(n)))
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // The elimination whose conversion Carneiro (*The Type Theory of Lean*, 2019, §3.1) shows no checker decides transitively is refused at its source: a proposition is taken apart into data only where its indices pin every payload, and `below` is a proof no index pins. `curios`'s `tests::rules::proposition_elimination` puts the program to the elaborator under this name.

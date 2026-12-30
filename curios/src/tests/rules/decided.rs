@@ -100,7 +100,7 @@ fn a_bound_written_as_the_equation_is_filled() {
     )
     .refused(&[("n = 5", "n = 300")])
     .by_elaborator_in("/small", |error| {
-        matches!(error, Error::UndischargedBound { reduct: Some(reduct), refuted: true, .. } if pinned(&reduct.shown) == "/sys/Bool/False")
+        matches!(error, Error::UndischargedBound { reduct: Some(reduct), refuted: true, .. } if pinned(&reduct.shown) == "/std/Bool/False")
     });
 }
 

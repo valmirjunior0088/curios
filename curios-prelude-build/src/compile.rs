@@ -374,7 +374,7 @@ fn write_documentation(directory: &Path, root: &str, record: &Documentation) {
 
 /// Check every registered syntax target against the lowered prelude, over the **union** of its roots, each `(prefix, definitions)`: a target under none of them is refused, and every one under them is declared there.
 ///
-/// The union rather than each root in turn, because the registry spans them: `/sys` holds the intrinsic preconditions and `/std` everything the compiler emits by name, so either half alone would report the other's slots as absent. One under neither is a name the fill misplaced, which no compilation would declare, so it is refused here rather than at the first program that reaches it.
+/// The union rather than one root, since which root declares a target is the registry's to say: each is `/std`'s as it stands. One under neither is a name the fill misplaced, which no compilation would declare, so it is refused here rather than at the first program that reaches it.
 fn validate_syntax_targets(roots: &[(&str, &Declarations<Lowered>)]) {
     let names = roots
         .iter()

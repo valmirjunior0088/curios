@@ -979,7 +979,7 @@ fn an_arms_goal_takes_the_case_where_an_operator_spells_the_scrutinee() {
         "#,
     );
 
-    for answered in ["0", "/g(a, b, @/sys/Bool/True/qed())"] {
+    for answered in ["0", "/g(a, b, @/std/Bool/True/qed())"] {
         assert!(
             unlaid(&elaborated).contains(&unlaid(&fill!("(${answered}, 1))} match k", answered))),
             "{answered}: {elaborated}"

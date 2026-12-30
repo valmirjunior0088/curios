@@ -1,9 +1,9 @@
 -- `/g`'s field lambda applies `w` below `n`, and its leading lambdas apply `w` at `n` itself, in the field they answer beside it. `/spin` projects a field out of a `let` whose value is `/g((c) => /spin(c), n)` and whose tail is another record: the steps after the projection are handed to the first application typed inside the `let`, so `/g`'s call is graded as a call of its field lambda, whose summary bounds `c` below `n`. The tail reads `/g`'s other field, which applies the callback at `n`, so `/spin(0)` is `/spin(0)` again.
 def /g: (
-    w: (#NatType) -> /sys/Bool/False,
+    w: (#NatType) -> /std/Bool/False,
     n: #NatType,
-) -> {(#NatType) -> #NatType, /sys/Bool/False} =
-    (w: (#NatType) -> /sys/Bool/False, n: #NatType) =>
+) -> {(#NatType) -> #NatType, /std/Bool/False} =
+    (w: (#NatType) -> /std/Bool/False, n: #NatType) =>
         (
             (m: #NatType) =>
                 #{goal = #NatType}
@@ -13,19 +13,19 @@ def /g: (
                     #{
                         goal = #NatType,
                         cases = {
-                            family = /sys/Eq,
+                            family = /std/Eq/Eq,
                             stated =
                                 #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-                                /sys/Eq(#BoolType)(false, true)}}
+                                /std/Eq/Eq(#BoolType)(false, true)}}
                     match w(k) end
                 end,
             w(n));
 
 #{rec = /spin, proof = true}
-def /spin: (n: #NatType) -> /sys/Bool/False =
+def /spin: (n: #NatType) -> /std/Bool/False =
     (n: #NatType) =>
         (
-            let r: {(#NatType) -> #NatType, /sys/Bool/False} = /g((c: #NatType) => /spin(c), n);
+            let r: {(#NatType) -> #NatType, /std/Bool/False} = /g((c: #NatType) => /spin(c), n);
             ((m: #NatType) => r.1,)).0(0);
 
 /spin(0)

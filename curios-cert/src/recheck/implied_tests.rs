@@ -8,7 +8,7 @@ use {
 };
 
 /// A concept whose one method answers `False`.
-const BOTTOMED: &str = "concept /C: pub Type { bot: /sys/Bool/False }";
+const BOTTOMED: &str = "concept /C: pub Type { bot: /std/Bool/False }";
 
 /// `/C/bot`, the path the method is named by.
 fn method() -> Global {
@@ -36,7 +36,7 @@ const CONSTRUCTOR_STATED_AT_FALSE: &str = r#"
 induct /T: pub Prop
 | mk()
 end
-def /T/mk : /sys/Bool/False =
+def /T/mk : /std/Bool/False =
     #{node = Variant}
     /T/mk();
 /T/mk
@@ -66,15 +66,15 @@ fn a_definition_under_a_constructors_name_is_a_second_declaration_of_it() {
 
 /// A family of no case whose former the text would state as another proposition, one with a proof, and a match on a proof of the former's name over the family's no case: were the name read as the statement, the match would be one on `True`, and were it read as the node with the statement's proof, a proof of anything.
 const FORMER_STATED_OTHERWISE: &str = r#"
-#{type_ = Prop, body = /sys/Bool/True}
+#{type_ = Prop, body = /std/Bool/True}
 induct /E: pub Prop
 end
 ((x: /E) =>
-    #{goal = /sys/Bool/False, cases = {family = /E}}
+    #{goal = /std/Bool/False, cases = {family = /E}}
     match x
     end)(
     #{node = Variant}
-    /sys/Bool/True/qed()
+    /std/Bool/True/qed()
 )
 "#;
 
@@ -105,9 +105,9 @@ fn a_former_stated_otherwise_is_refused_as_it_is_read() {
 const TWO_CASES_ONE_TAG: &str = r#"
 induct /D: pub Type
 | mk()
-| mk(h: /sys/Bool/False)
+| mk(h: /std/Bool/False)
 end
-#{goal = /sys/Bool/False, cases = {family = /D}}
+#{goal = /std/Bool/False, cases = {family = /D}}
 match
     #{node = Variant}
     /D/mk()

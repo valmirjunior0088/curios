@@ -160,7 +160,7 @@ fn tree() -> Temporary {
         ("work/app/lib.crs", "pub mod util\n"),
         ("work/app/util.crs", ""),
         ("work/app/stray.crs", ""),
-        ("work/app/proof.crsc", "/sys/Bool/True()\n"),
+        ("work/app/proof.crsc", "/std/Bool/True/True()\n"),
         ("work/app/serve.crs", "mod helper\n/std/print(\"\")\n"),
         ("work/app/helper.crs", "mod deep\n"),
         ("work/app/helper/deep.crs", ""),

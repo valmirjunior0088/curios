@@ -211,7 +211,7 @@ fn a_float_equality_arm_learns_no_equation_of_its_operands() {
     ])
     .by_elaborator_in(
         "/eq_of_eql",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Flt)(a, b)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Flt)(a, b)"),
     );
 }
 
@@ -246,7 +246,7 @@ fn a_false_float_comparison_arm_learns_no_mirror() {
     ])
     .by_elaborator_in(
         "/mirror",
-        |error| matches!(error, Error::UndischargedBound { bound, .. } if pinned(bound) == "/sys/Bool/Holds(/sys/Flt/le(b, a))"),
+        |error| matches!(error, Error::UndischargedBound { bound, .. } if pinned(bound) == "/std/Bool/Holds(/sys/Flt/le(b, a))"),
     );
 }
 

@@ -48,14 +48,14 @@ fn a_text_is_a_module_when_no_final_term_follows_its_declarations() {
     assert_eq!(form(declared, WrittenIn::CoreText), Form::Module);
     assert_eq!(
         form(
-            &format!("{declared}\n/sys/Bool/True()\n"),
+            &format!("{declared}\n/std/Bool/True/True()\n"),
             WrittenIn::CoreText
         ),
         Form::Program
     );
     assert_eq!(form("", WrittenIn::CoreText), Form::Module);
     assert_eq!(
-        form("/sys/Bool/True()\n", WrittenIn::CoreText),
+        form("/std/Bool/True/True()\n", WrittenIn::CoreText),
         Form::Program
     );
     assert_eq!(

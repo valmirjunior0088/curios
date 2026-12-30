@@ -3,7 +3,7 @@ def /Cut: (
     k: #NatType,
     t: #ListType(#NatType),
     n: #NatType,
-    @w: /sys/Bool/Holds(
+    @w: /std/Bool/Holds(
         #NatLe(
             #NatAdd(0, n),
             #ListLen(
@@ -14,7 +14,7 @@ def /Cut: (
         k: #NatType,
         t: #ListType(#NatType),
         n: #NatType,
-        @w: /sys/Bool/Holds(
+        @w: /std/Bool/Holds(
             #NatLe(
                 #NatAdd(0, n),
                 #ListLen(
@@ -35,12 +35,12 @@ def /Cut: (
                 w));
 
 def /Claim: (v: #ListType(#NatType)) -> Prop =
-    (v: #ListType(#NatType)) => /sys/Bool/Holds(#NatEql(#ListLen(#NatType, v), 0));
+    (v: #ListType(#NatType)) => /std/Bool/Holds(#NatEql(#ListLen(#NatType, v), 0));
 
 def /zero: (
     k: #NatType,
     t: #ListType(#NatType),
-    @w: /sys/Bool/Holds(
+    @w: /std/Bool/Holds(
         #NatLe(
             #NatAdd(0, 0),
             #ListLen(
@@ -50,18 +50,18 @@ def /zero: (
     (
         k: #NatType,
         t: #ListType(#NatType),
-        @w: /sys/Bool/Holds(
+        @w: /std/Bool/Holds(
             #NatLe(
                 #NatAdd(0, 0),
                 #ListLen(
                     #NatType,
                     #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
-    ) => /sys/Bool/True/qed();
+    ) => /std/Bool/True/qed();
 
 def /moved: (
     k: #NatType,
     t: #ListType(#NatType),
-    @w: /sys/Bool/Holds(
+    @w: /std/Bool/Holds(
         #NatLe(
             #NatAdd(0, 0),
             #ListLen(
@@ -71,7 +71,7 @@ def /moved: (
     (
         k: #NatType,
         t: #ListType(#NatType),
-        @w: /sys/Bool/Holds(
+        @w: /std/Bool/Holds(
             #NatLe(
                 #NatAdd(0, 0),
                 #ListLen(
@@ -82,17 +82,17 @@ def /moved: (
 def /bad: (
     k: #NatType,
     t: #ListType(#NatType),
-    @w: /sys/Bool/Holds(
+    @w: /std/Bool/Holds(
         #NatLe(
             #NatAdd(0, 0),
             #ListLen(
                 #NatType,
                 #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
-) -> /sys/Bool/Holds(false) =
+) -> /std/Bool/Holds(false) =
     (
         k: #NatType,
         t: #ListType(#NatType),
-        @w: /sys/Bool/Holds(
+        @w: /std/Bool/Holds(
             #NatLe(
                 #NatAdd(0, 0),
                 #ListLen(
@@ -100,4 +100,4 @@ def /bad: (
                     #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
     ) => /moved(k, t, @w);
 
-/bad(1, #List(#NatType, []), @/sys/Bool/True/qed())
+/bad(1, #List(#NatType, []), @/std/Bool/True/qed())

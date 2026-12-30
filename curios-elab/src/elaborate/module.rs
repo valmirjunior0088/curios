@@ -1821,7 +1821,12 @@ fn vocabulary(context: &Context, places: &Places) -> BTreeSet<Global> {
     let syntax = context.syntax();
     syntax
         .entailment
-        .targets(syntax.equality, syntax.conjunction, syntax.eql)
+        .targets(
+            syntax.equality,
+            syntax.conjunction,
+            syntax.eql,
+            syntax.proof,
+        )
         .map(|name| Global::Authored(name.authored()))
         .filter(|name| places.declaration(name).is_some())
         .collect()

@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_surface::{DefSignature, FuncSignature, Intrinsic, SYNTAX, Subterm, Term, TopItem},
+    curios_surface::{DefSignature, FuncSignature, Intrinsic, Subterm, Term, TopItem},
 };
 
 // `sys` is the trusted intrinsic substrate, reachable only from the standard library. A user entrypoint that names it — through a `use` or a bare term reference — is rejected at resolution; the `/std` wrappers are the door.
@@ -24,10 +24,10 @@ fn rejects_sys_reference_in_term_from_user_code() {
     );
 }
 
-// An absolute path is guarded at the root it names, and a walk on through the standard library's facade reaches what the facade shows: `/std/Bool/True` is `/sys`'s, re-exported, and the proof beside it is walked into through the facade rather than past it.
+// An absolute path is guarded at the root it names, and a walk on through the standard library's facade reaches what the facade shows: `/std/Io/Latch` is `/sys`'s, re-exported, and the operation beside it is walked into through the facade rather than past it.
 #[test]
 fn an_absolute_path_reaches_a_name_the_facade_shows() {
-    lower_with_prelude("/std/Bool/True/qed()").unwrap();
+    lower_with_prelude("/std/Io/Latch/new()").unwrap();
 }
 
 // Another unit is no name of a program's top level, so a path to `/sys` with no slash is refused as any name that is not in scope, and offered no way into the root it may not name.
@@ -151,16 +151,16 @@ fn does_not_offer_a_path_through_a_private_module() {
     );
 }
 
-// **A type re-exported out of a closed root carries its constructors with it.** The `use` naming it was vetted against the facade where it was written, so walking into what it holds is reaching through that facade rather than past it: the guard answers for the reach an author spelled, not for where the library keeps the declaration. Without it no spelling would write `True/qed` outside the library.
+// **A type re-exported out of a closed root carries what stands beside it.** The `use` naming it was vetted against the facade where it was written, so walking into what it holds is reaching through that facade rather than past it: the guard answers for the reach an author spelled, not for where the library keeps the declaration.
 #[test]
-fn allows_a_constructor_of_a_type_re_exported_out_of_a_closed_root() {
-    assert!(lower_with_prelude("use /std/{Bool} Bool/True/qed()").is_ok());
+fn allows_an_operation_beside_a_type_re_exported_out_of_a_closed_root() {
+    assert!(lower_with_prelude("use /std/{Io} Io/Latch/new()").is_ok());
 }
 
 // The same declaration reached through its `/std` facade resolves, which is the door every consumer goes through.
 #[test]
 fn allows_a_closed_root_declaration_through_its_std_facade() {
-    assert!(lower_with_prelude("use /std/Bool/{True} Type").is_ok());
+    assert!(lower_with_prelude("use /std/Io/{Latch} Type").is_ok());
 }
 
 // **The desugaring never spells the concept it reaches.** An operator lowers to a projection of a witness of an identity the registry holds, so a program writes one with nothing of `/std/ops` in scope, and this fixture's `/std` holds no such module.
@@ -217,7 +217,7 @@ fn the_sys_io_roster_offers_no_eliminator() {
         }
     }
 
-    let sys = sys_module(&SYNTAX);
+    let sys = sys_module();
 
     let io = sys
         .items

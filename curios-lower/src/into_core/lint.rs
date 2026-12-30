@@ -50,7 +50,12 @@ pub fn unused_module(module: &Qualifier, at: Option<curios_core::Extent>, opens:
 pub fn prover_roots(syntax: &SyntaxRegistry) -> BTreeSet<curios_core::Global> {
     syntax
         .entailment
-        .targets(syntax.equality, syntax.conjunction, syntax.eql)
+        .targets(
+            syntax.equality,
+            syntax.conjunction,
+            syntax.eql,
+            syntax.proof,
+        )
         .map(|name| curios_core::Global::Authored(name.authored()))
         .collect()
 }

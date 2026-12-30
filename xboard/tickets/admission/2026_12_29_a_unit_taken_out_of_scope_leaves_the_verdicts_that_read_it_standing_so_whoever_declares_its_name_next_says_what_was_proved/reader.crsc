@@ -5,4 +5,4 @@ def /b/Held: Prop =
 
 #{proof = true}
 def /b/t: /b/Held =
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();

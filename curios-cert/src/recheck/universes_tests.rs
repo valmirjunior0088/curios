@@ -919,7 +919,7 @@ def /cast : (
         ) -> X
     ) =>
         f;
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 // Every table is cleared where the budget is restored, and `cast`'s judgment restores it, so its comparison of the two levels is asked again under its own constraints and refused; the closing term, a proposition and no proof of one, is refused where it stands.
@@ -989,7 +989,7 @@ def /goalLowered : (n: #NatType) -> #{level = 7} Type =
             #{level = 6}
             Type
         end;
-/sys/Bool/False
+/std/Bool/False
 "#;
 
 /// A recursion named inside a recursion, and one a goal names, are read at the levels the instance of the declaration holding them states, as the four sites [`a_declared_type_that_is_a_recursions_member_is_read_at_its_instances_levels`] and its neighbours hold read a recursion named alone: `Type 5` inhabits `Nested@{5}` and an arm of `Type 5` stands at `Goal@{5}`, where `Type 6` does neither, whatever the reader's own level is held to.
@@ -1038,7 +1038,7 @@ def /b: (k: #NatType) -> #{level = u + 1} Type =
         | 0 => #{level = u} Type
         | s + 1 => (#{universes = {levels = [0]}} /a)(s)
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // A member's levels are its declaration's: naming a sibling by its declaration at another instance is a call of a name the group is still defining, so the group is refused for it, though the calls it does make of itself descend.

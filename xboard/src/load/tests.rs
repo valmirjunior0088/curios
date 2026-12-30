@@ -307,6 +307,15 @@ fn a_unit_is_unmounted_once_a_step_mounts_it() {
 }
 
 #[test]
+fn a_proof_is_put_over_the_archived_library() {
+    let standing_in = HISTORY.replace("\"/lib\"", "\"/std\"");
+    assert!(read(&standing_in, &[]).is_ok());
+
+    let left = standing_in.replace("    [[witness.step]]\n    unmount = \"/std\"\n\n", "");
+    assert!(refusal(&left).contains("`/std` is unmounted before it"));
+}
+
+#[test]
 fn a_unit_is_mounted_at_a_path_of_one_name() {
     assert!(
         refusal(&HISTORY.replace("mount = \"/lib\"", "mount = \"/lib/deep\""))

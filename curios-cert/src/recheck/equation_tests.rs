@@ -9,7 +9,7 @@ def /G : (n: #NatType) -> #NatType =
         n;
 def /w : {
     f: (x: #NatType) -> #BoolType,
-    p: /sys/Bool/Holds(#NatLe(/G(3), 2))
+    p: /std/Bool/Holds(#NatLe(/G(3), 2))
 } =
     (
         (x: #NatType) =>
@@ -19,13 +19,13 @@ def /w : {
             | true =>
                 #{goal = #BoolType} match x
                 | 3 =>
-                    ((k: /sys/Bool/Holds(#NatLe(/G(3), 2))) =>
-                        true)(/sys/Bool/True/qed())
+                    ((k: /std/Bool/Holds(#NatLe(/G(3), 2))) =>
+                        true)(/std/Bool/True/qed())
                 | _ =>
                     true
                 end
             end,
-        /sys/Bool/True/qed()
+        /std/Bool/True/qed()
     );
 /w.1
 "#;
@@ -71,12 +71,12 @@ const ON_C: Split = Split {
     operand: "#{goal = Type} match c | false => #NatType | true => {} end",
     facts: "",
     around: (
-        "#{goal = #{node = InductType} /sys/Bool/True()} match h(p, q) | 0 => ",
-        " | j + 1 => #{node = Variant} /sys/Bool/True/qed() end",
+        "#{goal = #{node = InductType} /std/Bool/True()} match h(p, q) | 0 => ",
+        " | j + 1 => #{node = Variant} /std/Bool/True/qed() end",
     ),
     guard: "#{goal = #BoolType} match #NatEql(h(q, p), 0) | false => k(1) | true => k(0) end",
     split: (
-        "match c | false => #{node = Variant} /sys/Bool/True/qed() | true => ",
+        "match c | false => #{node = Variant} /std/Bool/True/qed() | true => ",
         " end",
     ),
 };
@@ -108,15 +108,15 @@ impl Split {
         );
         let claimed = fill!(
             r#"
-            #{goal = #{node = InductType} /sys/Bool/True()} match ${guard}
-            | false => #{node = Variant} /sys/Bool/True/qed()
+            #{goal = #{node = InductType} /std/Bool/True()} match ${guard}
+            | false => #{node = Variant} /std/Bool/True/qed()
             | true =>
-                let split: #{node = InductType} /sys/Bool/True() =
-                    #{goal = #{node = InductType} /sys/Bool/True()} ${opens}
-                        (let inside: /sys/Bool/Holds(${inside}) = #{node = Variant} /sys/Bool/True/qed();
-                        #{node = Variant} /sys/Bool/True/qed())${closes};
-                let after: /sys/Bool/Holds(${after}) = #{node = Variant} /sys/Bool/True/qed();
-                #{node = Variant} /sys/Bool/True/qed()
+                let split: #{node = InductType} /std/Bool/True() =
+                    #{goal = #{node = InductType} /std/Bool/True()} ${opens}
+                        (let inside: /std/Bool/Holds(${inside}) = #{node = Variant} /std/Bool/True/qed();
+                        #{node = Variant} /std/Bool/True/qed())${closes};
+                let after: /std/Bool/Holds(${after}) = #{node = Variant} /std/Bool/True/qed();
+                #{node = Variant} /std/Bool/True/qed()
             end"#,
             guard = self.guard,
             opens = self.split.0,
@@ -129,9 +129,9 @@ impl Split {
             r#"
             ${PROPOSITIONS}
             ${declared}
-            def /probe : ${binders} -> #{node = InductType} /sys/Bool/True() =
+            def /probe : ${binders} -> #{node = InductType} /std/Bool/True() =
                 ${binders} => ${opens}${claimed}${closes};
-            /sys/Bool/True/qed()
+            /std/Bool/True/qed()
             "#,
             PROPOSITIONS,
             declared = self.declared,
@@ -157,7 +157,7 @@ fn a_guard_settled_under_an_inner_arms_equation_answers_nothing_after_that_arm()
         given: "g: (b: #BoolType) -> #BoolType, c: #BoolType, k: (n: #NatType) -> #BoolType",
         operand: "#{goal = Type} match g(c) | false => #NatType | true => {} end",
         split: (
-            "match g(c) | false => #{node = Variant} /sys/Bool/True/qed() | true => ",
+            "match g(c) | false => #{node = Variant} /std/Bool/True/qed() | true => ",
             " end",
         ),
         ..BY_A_PROOF
@@ -174,7 +174,7 @@ fn a_guard_settled_under_a_character_arm_answers_nothing_after_that_arm() {
         operand: "#{goal = Type} match #{field = Struct(/C, 0)} c.0 | 97 => {} | _ => #NatType end",
         split: (
             "match #{field = Struct(/C, 0)} c.0 | 97 => ",
-            " | _ => #{node = Variant} /sys/Bool/True/qed() end",
+            " | _ => #{node = Variant} /std/Bool/True/qed() end",
         ),
         ..BY_A_PROOF
     }
@@ -185,7 +185,7 @@ fn a_guard_settled_under_a_character_arm_answers_nothing_after_that_arm() {
 #[test]
 fn a_conversions_answer_through_a_restated_guard_answers_nothing_after_the_split() {
     Split {
-        given: "c: #BoolType, k: (n: #BoolType) -> #BoolType, m: (t: #{node = InductType} /sys/Bool/True()) -> #BoolType, m2: #BoolType, r: #{node = InductType} /sys/Bool/True(), s: #{node = InductType} /sys/Bool/True()",
+        given: "c: #BoolType, k: (n: #BoolType) -> #BoolType, m: (t: #{node = InductType} /std/Bool/True()) -> #BoolType, m2: #BoolType, r: #{node = InductType} /std/Bool/True(), s: #{node = InductType} /std/Bool/True()",
         guard: "#{goal = #BoolType} match #NatEql(h(q, p), 0) | false => k(m2) | true => k(m(r)) end",
         ..ON_C
     }
@@ -209,8 +209,8 @@ fn a_guard_over_an_inversions_solutions_answers_nothing_after_the_split() {
     Split {
         declared: SAME,
         around: (
-            "#{goal = #{node = InductType} /sys/Bool/True()} match h(p, q) | 0 => ((x: #NatType, e: #{node = InductType} /Same()(x, h(q, p))) => #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /Same}} match e | refl(n) => ",
-            " end)(h(q, p), #{node = Variant} /Same/refl(h(q, p))) | j + 1 => #{node = Variant} /sys/Bool/True/qed() end",
+            "#{goal = #{node = InductType} /std/Bool/True()} match h(p, q) | 0 => ((x: #NatType, e: #{node = InductType} /Same()(x, h(q, p))) => #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Same}} match e | refl(n) => ",
+            " end)(h(q, p), #{node = Variant} /Same/refl(h(q, p))) | j + 1 => #{node = Variant} /std/Bool/True/qed() end",
         ),
         guard: "#{goal = #BoolType} match #NatEql(n, 0) | false => k(1) | true => k(0) end",
         ..ON_C
@@ -230,26 +230,26 @@ end
     let split: #BoolType =
         #{goal = #BoolType, cases = {family = /Two}} match w(())
         | a() =>
-            let inside: /sys/Bool/Holds(#{goal = #BoolType, cases = {family = /Two}} match w(())
+            let inside: /std/Bool/Holds(#{goal = #BoolType, cases = {family = /Two}} match w(())
                 | a() =>
                     true
                 | b() =>
                     false
                 end) =
                 #{node = Variant}
-                /sys/Bool/True/qed();
+                /std/Bool/True/qed();
             true
         | b() =>
             false
         end;
-    let after: /sys/Bool/Holds(#{goal = #BoolType, cases = {family = /Two}} match w(())
+    let after: /std/Bool/Holds(#{goal = #BoolType, cases = {family = /Two}} match w(())
         | a() =>
             true
         | b() =>
             false
         end) =
         #{node = Variant}
-        /sys/Bool/True/qed();
+        /std/Bool/True/qed();
     after)(
     0,
     (u2: {}) =>
@@ -281,18 +281,18 @@ fn an_arms_own_equation_restated_at_its_index_solution_answers_nothing_after_the
 
 /// The `false` arm of `match g(e)` records `g(e) = false`, under which `h : Holds(g(e))` is `False` and is taken apart by an empty match, and `k` forces `g(e)` as a comparison's operand, the reduction a refused arm is withdrawn by, so the arm reduces `g(e)` to `false` through its equation at both demands. The `true` arm hands `True/qed()` on at `False`.
 const A_REFUSED_ARM_BESIDE_ITS_SIBLINGS_EQUATION: &str = r#"
-def /w : (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /sys/Bool/Holds(g(e))) -> /sys/Bool/False =
-    (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /sys/Bool/Holds(g(e))) =>
-        #{goal = /sys/Bool/False} match g(e)
+def /w : (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /std/Bool/Holds(g(e))) -> /std/Bool/False =
+    (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /std/Bool/Holds(g(e))) =>
+        #{goal = /std/Bool/False} match g(e)
         | false =>
-            let k: /sys/Bool/Holds(/std/Bool/eql(g(e), false)) =
-                /sys/Bool/True/qed();
-            #{goal = /sys/Bool/False, cases = {family = /sys/Bool/False}} match h
+            let k: /std/Bool/Holds(/std/Bool/eql(g(e), false)) =
+                /std/Bool/True/qed();
+            #{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match h
             end
         | true =>
-            /sys/Bool/True/qed()
+            /std/Bool/True/qed()
         end;
-/w((b: #BoolType) => b, true, /sys/Bool/True/qed())
+/w((b: #BoolType) => b, true, /std/Bool/True/qed())
 "#;
 
 // A refused arm is withdrawn where its scrutinee computes to another case, and `g(e)` is computed with the `true` arm's bracket and its sibling's closed, so it stands stuck and the `true` arm's refusal stands. Read where the `false` arm's equation still answered it, or off a reduct remembered under that equation, `g(e)` would be `false`, the `true` arm would be withdrawn untyped, and the closing term, `/w` at the identity, would be admitted at `False`: `/w`'s refusal is all that stands between the module and `False`. `curios`'s `tests::rules::arm` holds the elaborator to the same program.
@@ -319,8 +319,8 @@ const A_RESTATEMENT_PAST_A_BRACKET_OF_ITS_ARM: &str = r#"
 def /G : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         n;
-def /f : (x: #NatType, h: /sys/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) -> #BoolType =
-    (x: #NatType, h: /sys/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) =>
+def /f : (x: #NatType, h: /std/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) -> #BoolType =
+    (x: #NatType, h: /std/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) =>
         #{goal = #BoolType} match #NatLe(#NatAdd(/G(x), 1), 5)
         | false =>
             false
@@ -328,24 +328,24 @@ def /f : (x: #NatType, h: /sys/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) -> #Boo
             #{goal = #BoolType} match x
             | 0 =>
                 let l: #BoolType = ((z: #BoolType) => z)(true);
-                ((k: /sys/Bool/Holds(#NatEql(#NatSub(
-                    #{goal = #NatType, cases = {family = /sys/Bool/True, stated = #{node = InductType} /sys/Bool/True()}}
+                ((k: /std/Bool/Holds(#NatEql(#NatSub(
+                    #{goal = #NatType, cases = {family = /std/Bool/True, stated = #{node = InductType} /std/Bool/True()}}
                     match h
                     | qed() =>
                         3
                     end,
-                    #{goal = #NatType, cases = {family = /sys/Bool/True, stated = #{node = InductType} /sys/Bool/True()}}
+                    #{goal = #NatType, cases = {family = /std/Bool/True, stated = #{node = InductType} /std/Bool/True()}}
                     match h
                     | qed() =>
                         3
                     end
                 ), 0))) =>
-                    true)(/sys/Bool/True/qed())
+                    true)(/std/Bool/True/qed())
             | _ =>
                 true
             end
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 // An equation an arm restated stands aside until the arm closes, past every bracket the arm opens inside: `match h` names only a proof, so its typing asks the equations in force for their reduced spellings, and the recorded `G(x) < 5`, revived there by the `let`'s bracket, was settled by name while `x` is bound by value, which aborted the walk. Standing aside, it is asked nothing, and `/f` is admitted.
@@ -369,14 +369,14 @@ def /M : (b: #BoolType, x: #FltType, y: #FltType) -> Prop =
     (b: #BoolType, x: #FltType, y: #FltType) =>
         #{goal = Prop}
         match b
-        | false => /sys/Bool/Holds(#FltLe(y, x))
-        | true => #{node = InductType} /sys/Bool/True()
+        | false => /std/Bool/Holds(#FltLe(y, x))
+        | true => #{node = InductType} /std/Bool/True()
         end;
 def /f : (x: #FltType, y: #FltType) -> /M(#FltLt(x, y), x, y) =
     (x: #FltType, y: #FltType) =>
         #{goal = /M(#FltLt(x, y), x, y)} match #FltLt(x, y)
-        | false => /sys/Bool/True/qed()
-        | true => /sys/Bool/True/qed()
+        | false => /std/Bool/True/qed()
+        | true => /std/Bool/True/qed()
         end;
 /f(+nan.0, 0.0)
 "#;
@@ -408,19 +408,19 @@ def /M : (a: #BoolType, b: #BoolType) -> Prop =
         | false =>
             #{goal = Prop}
             match b
-            | false => #{node = InductType} /sys/Bool/True()
-            | true => #{node = InductType} /sys/Bool/True()
+            | false => #{node = InductType} /std/Bool/True()
+            | true => #{node = InductType} /std/Bool/True()
             end
-        | true => #{node = InductType} /sys/Bool/True()
+        | true => #{node = InductType} /std/Bool/True()
         end;
 def /f : (i: #IntType) -> /M(#IntEql(i, -1), #IntEql(i, +2)) =
     (i: #IntType) =>
         #{goal = /M(#IntEql(i, -1), #IntEql(i, +2))} match i
-        | -1 => /sys/Bool/True/qed()
-        | +2 => /sys/Bool/True/qed()
-        | _ => /sys/Bool/True/qed()
+        | -1 => /std/Bool/True/qed()
+        | +2 => /std/Bool/True/qed()
+        | _ => /std/Bool/True/qed()
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 /// `/pick(b)` is a dispatch on `b` keyed at `0`, stuck where `b` is no literal. In the catch-all of `/past`'s dispatch on `b` the key's test is `false`, so `/pick(b)` takes its own catch-all and `Holds(/pick(b) == 2)` is asked of `qed`; under `/at`'s guard `b == 0` the test is `true`, so it takes the key's arm and `Holds(/pick(b) == 1)` is. Both are admitted, and the term the module closes with is refused at `False` alone.
@@ -436,18 +436,18 @@ def /past : (b: #ByteType) -> #BoolType =
         #{goal = #BoolType} match b
         | #Byte(0) => false
         | _ =>
-            ((k: /sys/Bool/Holds(#NatEql(/pick(b), 2))) =>
-                true)(/sys/Bool/True/qed())
+            ((k: /std/Bool/Holds(#NatEql(/pick(b), 2))) =>
+                true)(/std/Bool/True/qed())
         end;
 def /at : (b: #ByteType) -> #BoolType =
     (b: #ByteType) =>
         #{goal = #BoolType} match #NatEql(#ByteToNat(b), 0)
         | false => false
         | true =>
-            ((k: /sys/Bool/Holds(#NatEql(/pick(b), 1))) =>
-                true)(/sys/Bool/True/qed())
+            ((k: /std/Bool/Holds(#NatEql(/pick(b), 1))) =>
+                true)(/std/Bool/True/qed())
         end;
-/sys/Bool/True/qed()
+/std/Bool/True/qed()
 "#;
 
 #[test]
@@ -487,7 +487,7 @@ end
 def /F : (n: #NatType) -> Type =
     (n: #NatType) =>
         #{goal = Type} match n
-        | 0 => (x: #NatType, p: #{node = InductType} /sys/Bool/True()) -> #BoolType
+        | 0 => (x: #NatType, p: #{node = InductType} /std/Bool/True()) -> #BoolType
         | m + 1 => (x: #NatType, p: #NatType) -> #BoolType
         end;
 "#;
@@ -496,18 +496,18 @@ def /F : (n: #NatType) -> Type =
 fn past_a_proof(of: &str, claimed: &str) -> String {
     fill!(
         r#"
-        let proved: (f: /F(${of}), a: #NatType, q: #{node = InductType} /sys/Bool/True(), z: #NatType, mk: (y: #NatType) -> #{node = InductType} /sys/Bool/True()) -> #NatType =
-            (f: /F(${of}), a: #NatType, q: #{node = InductType} /sys/Bool/True(), z: #NatType, mk: (y: #NatType) -> #{node = InductType} /sys/Bool/True()) =>
+        let proved: (f: /F(${of}), a: #NatType, q: #{node = InductType} /std/Bool/True(), z: #NatType, mk: (y: #NatType) -> #{node = InductType} /std/Bool/True()) -> #NatType =
+            (f: /F(${of}), a: #NatType, q: #{node = InductType} /std/Bool/True(), z: #NatType, mk: (y: #NatType) -> #{node = InductType} /std/Bool/True()) =>
                 #{goal = #NatType} match f(a, q)
                 | false => 1
-                | true => let held: /sys/Bool/Holds(f(${claimed}, mk(z))) = #{node = Variant} /sys/Bool/True/qed(); 0
+                | true => let held: /std/Bool/Holds(f(${claimed}, mk(z))) = #{node = Variant} /std/Bool/True/qed(); 0
                 end;
         proved(
-            (x: #NatType, p: #{node = InductType} /sys/Bool/True()) => true,
+            (x: #NatType, p: #{node = InductType} /std/Bool/True()) => true,
             1,
-            #{node = Variant} /sys/Bool/True/qed(),
+            #{node = Variant} /std/Bool/True/qed(),
             2,
-            (y: #NatType) => #{node = Variant} /sys/Bool/True/qed())"#,
+            (y: #NatType) => #{node = Variant} /std/Bool/True/qed())"#,
         of,
         claimed
     )
@@ -521,7 +521,7 @@ fn past_a_number(claimed: &str) -> String {
             (f: /F(n), a: #NatType, q: #NatType, z: #NatType) =>
                 #{goal = #NatType} match f(a, q)
                 | false => 1
-                | true => let held: /sys/Bool/Holds(f(a, #NatAdd(${claimed}, #NatMul(0, z)))) = #{node = Variant} /sys/Bool/True/qed(); 0
+                | true => let held: /std/Bool/Holds(f(a, #NatAdd(${claimed}, #NatMul(0, z)))) = #{node = Variant} /std/Bool/True/qed(); 0
                 end;
         counted((x: #NatType, p: #NatType) => true, 1, 1, 2)"#,
         claimed
@@ -537,7 +537,7 @@ fn typed_by_a_variable(body: &str) -> Vec<Refusal> {
         def /probe : (n: #NatType, m: #NatType, u: (x: #NatType) -> #BoolType, t: (x: #NatType) -> #{node = InductType} /Tag()(n), c: #NatType) -> #NatType =
             (n: #NatType, m: #NatType, u: (x: #NatType) -> #BoolType, t: (x: #NatType) -> #{node = InductType} /Tag()(n), c: #NatType) =>
                 ${body};
-        /sys/Bool/True/qed()
+        /std/Bool/True/qed()
         "#,
         PROPOSITIONS,
         TYPED_BY_A_VARIABLE,

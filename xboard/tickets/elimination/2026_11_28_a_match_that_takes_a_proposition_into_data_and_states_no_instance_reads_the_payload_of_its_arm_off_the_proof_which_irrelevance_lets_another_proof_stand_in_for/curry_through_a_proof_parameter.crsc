@@ -46,7 +46,7 @@ def /sa: (x: #{node = InductType} /E()) -> #{node = InductType} /Void() =
         #{goal = #{node = InductType} /Void(), cases = {family = /E}}
         match x | e(d) => /open(d)(x) end;
 
-#{goal = /sys/Bool/False, cases = {family = /Void}}
+#{goal = /std/Bool/False, cases = {family = /Void}}
 match /sa(
     #{node = Variant}
     /E/e(

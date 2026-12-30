@@ -16,12 +16,12 @@ induct /Q: (i: #{node = InductType} /Box()) -> pub Prop
 end
 
 #{rec = /f}
-def /f: (t: #{node = InductType} /Box(), q: #{node = InductType} /Q()(t)) -> /sys/Bool/False =
+def /f: (t: #{node = InductType} /Box(), q: #{node = InductType} /Q()(t)) -> /std/Bool/False =
     (t2: #{node = InductType} /Box(), q2: #{node = InductType} /Q()(t2)) =>
-        #{goal = /sys/Bool/False, cases = {family = /Q}}
+        #{goal = /std/Bool/False, cases = {family = /Q}}
         match q2
         | c(n) =>
-            #{goal = /sys/Bool/False, cases = {family = /Box}}
+            #{goal = /std/Bool/False, cases = {family = /Box}}
             match n | box(p) => /f(n, q2) end
         end;
 

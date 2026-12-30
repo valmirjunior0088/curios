@@ -1,4 +1,4 @@
-def /paradox: /sys/Bool/False =
+def /paradox: /std/Bool/False =
     /p/cast(/p/f2, /p/same);
 
 /paradox

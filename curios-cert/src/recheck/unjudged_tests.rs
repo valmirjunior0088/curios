@@ -23,9 +23,9 @@ fn mismatched(verdicts: &[Refusal], name: &str) -> bool {
 
 /// `E : (x: F(0)) -> False`, a match with no arm, stored before `D : Nat = 0` and `induct F : (n: Nat) -> Type | c() : (D)`, and closed with `E(c())`: the case `c` is excused only where its target `D` clashes with `0`, and `c()` stands at `F(D)`, which is `F(0)` once `D` is defined.
 const A_TARGET_NAMING_A_LATER_DEFINITION: &str = r#"
-def /E : (x: #{node = InductType} /F()(0)) -> /sys/Bool/False =
+def /E : (x: #{node = InductType} /F()(0)) -> /std/Bool/False =
     (x: #{node = InductType} /F()(0)) =>
-        #{goal = /sys/Bool/False, cases = {family = /F}}
+        #{goal = /std/Bool/False, cases = {family = /F}}
         match x
         end;
 def /D : #NatType = 0;
@@ -59,20 +59,20 @@ def /E : (
     f: (s: #{node = StructType} /S()) -> #NatType,
     a: #{node = StructType} /S(),
     b: #{node = StructType} /S(),
-    h: /sys/Bool/Holds(#NatEql(f(a), 0))
-) -> /sys/Bool/Holds(#NatEql(f(b), 0)) =
+    h: /std/Bool/Holds(#NatEql(f(a), 0))
+) -> /std/Bool/Holds(#NatEql(f(b), 0)) =
     (
         f: (s: #{node = StructType} /S()) -> #NatType,
         a: #{node = StructType} /S(),
         b: #{node = StructType} /S(),
-        h: /sys/Bool/Holds(#NatEql(f(a), 0))
+        h: /std/Bool/Holds(#NatEql(f(a), 0))
     ) => h;
 struct /S: pub Prop { n: #NatType }
 /E(
     (s: #{node = StructType} /S()) => #{field = Struct(/S, 0)} s.0,
     /S() { 0 },
     /S() { 1 },
-    #{node = Variant} /sys/Bool/True/qed()
+    #{node = Variant} /std/Bool/True/qed()
 )
 "#;
 
@@ -116,21 +116,21 @@ fn a_singleton_read_ahead_of_its_family_finds_no_entry() {
 
 /// `E : Holds((match c(2 + 3, qed) | c(n, h) => n end) == 5) = qed`, stored before `induct F : Type | c(n: Nat, h: True) end`, whose closed run takes `F`'s value apart while `F` states no payload a proof, and closed with `E`, a proof of `True`.
 const A_RUN_BEFORE_THE_MARKS_ARE_STATED: &str = r#"
-def /E : /sys/Bool/Holds(
+def /E : /std/Bool/Holds(
     #NatEql(
         #{goal = #NatType, cases = {family = /F}}
         match
             #{node = Variant}
-            /F/c(#NatAdd(2, 3), #{node = Variant} /sys/Bool/True/qed())
+            /F/c(#NatAdd(2, 3), #{node = Variant} /std/Bool/True/qed())
         | c(n, h) => n
         end,
         5
     )
 ) =
     #{node = Variant}
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 induct /F: pub Type
-| c(n: #NatType, h: #{node = InductType} /sys/Bool/True())
+| c(n: #NatType, h: #{node = InductType} /std/Bool/True())
 end
 /E
 "#;
@@ -138,21 +138,21 @@ end
 /// [`A_RUN_BEFORE_THE_MARKS_ARE_STATED`] with `F` stored first, so its run binds the proof `h` as written.
 const A_RUN_AFTER_THE_MARKS_ARE_STATED: &str = r#"
 induct /F: pub Type
-| c(n: #NatType, h: #{node = InductType} /sys/Bool/True())
+| c(n: #NatType, h: #{node = InductType} /std/Bool/True())
 end
-def /E : /sys/Bool/Holds(
+def /E : /std/Bool/Holds(
     #NatEql(
         #{goal = #NatType, cases = {family = /F}}
         match
             #{node = Variant}
-            /F/c(#NatAdd(2, 3), #{node = Variant} /sys/Bool/True/qed())
+            /F/c(#NatAdd(2, 3), #{node = Variant} /std/Bool/True/qed())
         | c(n, h) => n
         end,
         5
     )
 ) =
     #{node = Variant}
-    /sys/Bool/True/qed();
+    /std/Bool/True/qed();
 /E
 "#;
 
@@ -236,9 +236,9 @@ fn an_instance_of_a_family_stored_after_it_finds_no_entry() {
 /// `rec loop(x: F) : False = match x | c(f) => loop(f(F)(x)) end`, stored before `induct F : Prop | c(f: (A: Prop) -> (a: A) -> A) end`, and closed with `loop(c((A) => (a) => a))`: a payload quantifying over the sort `F` stands at may hand `x` back, so a size kept of what `f(F)(x)` answers would show `loop` to end.
 const A_DESCENT_THROUGH_A_LATER_OVERSIZED_PAYLOAD: &str = r#"
 #{rec = /loop}
-def /loop : (x: #{node = InductType} /F()) -> /sys/Bool/False =
+def /loop : (x: #{node = InductType} /F()) -> /std/Bool/False =
     (x: #{node = InductType} /F()) =>
-        #{goal = /sys/Bool/False, cases = {family = /F}}
+        #{goal = /std/Bool/False, cases = {family = /F}}
         match x
         | c(f) => /loop(f(#{node = InductType} /F())(x))
         end;
@@ -280,7 +280,7 @@ end
         match x
         | b(y) => (#{field = Struct(/A, 0)} y.0)(x)
         end;
-    #{goal = /sys/Bool/False, cases = {family = /E}}
+    #{goal = /std/Bool/False, cases = {family = /E}}
     match sa(
         #{node = Variant}
         /B/b(/A() { sa })
@@ -314,7 +314,7 @@ fn a_record_and_a_family_declared_apart_that_hold_each_other_negatively_are_each
 fn two_records_holding_each_other_declared_apart_are_refused_in_either_order() {
     for (first, second) in [("A", "B"), ("B", "A")] {
         let verdicts = refusals_of(&fill!(
-            "struct /${first}: pub Type { held: #{node = StructType} /${second}() }\nstruct /${second}: pub Type { held: #{node = StructType} /${first}() }\n/sys/Bool/True/qed()\n",
+            "struct /${first}: pub Type { held: #{node = StructType} /${second}() }\nstruct /${second}: pub Type { held: #{node = StructType} /${first}() }\n/std/Bool/True/qed()\n",
             first,
             second,
         ));

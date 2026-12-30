@@ -1,5 +1,10 @@
-pub use /sys/{def Eq}
-pub use /sys/Eq/{refl}
+pub use Eq/{refl}
+
+--- Propositional equality: `x` and `y` are one value.
+pub induct Eq(@A: Sort): (A, A) -> pub Prop
+--- A value equals itself, which is the only way an equality is made.
+| refl(@z: A): (z, z)
+end
 
 --- Symmetry.
 pub def sym(@A: Sort, @x: A, @y: A, p: Eq()(x, y)) -> Eq()(y, x) =>

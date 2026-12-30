@@ -95,6 +95,6 @@ fn a_hidden_member_reduces_at_its_own_position() {
     ])
     .by_elaborator_in(
         "/lie",
-        |error| matches!(error, Error::TypeMismatch { expected, parted: Some(parted), .. } if pinned(expected) == "/sys/Bool/Holds(/f(1, @2, 3) + /read(/Tagged/tag(1, @2, 3)) + /s.2 == 6)" && parted.pair.each_ref().map(pinned) == ["true", "false"]),
+        |error| matches!(error, Error::TypeMismatch { expected, parted: Some(parted), .. } if pinned(expected) == "/std/Bool/Holds(/f(1, @2, 3) + /read(/Tagged/tag(1, @2, 3)) + /s.2 == 6)" && parted.pair.each_ref().map(pinned) == ["true", "false"]),
     );
 }
