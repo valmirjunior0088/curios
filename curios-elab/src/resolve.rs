@@ -1133,11 +1133,25 @@ pub fn resolve_witness(
     why: Option<&WitnessOrigin>,
     origin: &Lowered,
 ) -> Result<Resolution, Error> {
+    match witness_for(context, goal, why)? {
+        Ok((witness, goal)) => instantiate(context, &witness, &goal, origin),
+        Err(answer) => Ok(answer),
+    }
+}
+
+// Kept apart from `resolve_witness`, its one caller: all it works out has ended before a premise is looked for, and folded in it would be paid at every level of that search, as `curios_common::recurse` states.
+/// The witness declared at the key of `goal`, with the goal at its weak head, or what the goal comes to where none is to be instantiated: a binder in scope answers it, it waits, or nothing stands for it. `why` names the slot that asks, where one does.
+#[inline(never)]
+fn witness_for(
+    context: &mut Context,
+    goal: &Term,
+    why: Option<&WitnessOrigin>,
+) -> Result<Result<(Witness, Term), Resolution>, Error> {
     let goal_whnf = reduce_with(context, goal)?;
 
     // A goal whose whole type is still a hole offers nothing to match on.
     if flex_head(context, &goal_whnf).is_some() {
-        return Ok(Resolution::Flex);
+        return Ok(Err(Resolution::Flex));
     }
 
     let concept_app = as_concept_app(context, &goal_whnf);
@@ -1146,12 +1160,12 @@ pub fn resolve_witness(
     if let Some((_, _, params)) = &concept_app
         && open_at_a_head(context, params)?
     {
-        return Ok(Resolution::Flex);
+        return Ok(Err(Resolution::Flex));
     }
 
     // A non-concept goal still carrying holes is likewise premature.
     if concept_app.is_none() && context.any_unsolved([&goal_whnf]) {
-        return Ok(Resolution::Flex);
+        return Ok(Err(Resolution::Flex));
     }
 
     // Step 1: local `use` binders, innermost-first, first match wins.
@@ -1169,15 +1183,15 @@ pub fn resolve_witness(
             continue;
         }
         match commit_match(context, type_, &goal_whnf)? {
-            Probe::Yes => return Ok(Resolution::Solved(Term::free_var(name))),
-            Probe::Undecided => return Ok(Resolution::Flex),
+            Probe::Yes => return Ok(Err(Resolution::Solved(Term::free_var(name)))),
+            Probe::Undecided => return Ok(Err(Resolution::Flex)),
             Probe::No => {}
         }
     }
 
     // Steps 2–3 need a concept goal; anything else has no projections and no table to consult.
     let Some((concept_name, _, params)) = concept_app else {
-        return Ok(Resolution::NoMatch);
+        return Ok(Err(Resolution::NoMatch));
     };
     // Step 2: superclass projections of local binders, breadth-first by depth. The graph is acyclic (checked at registration), so this is finite; two matches at the same minimal depth are ambiguous.
     let mut frontier: Vec<Reached> = Vec::new();
@@ -1204,7 +1218,7 @@ pub fn resolve_witness(
                 };
                 match probe {
                     Probe::Yes => matched.push(projection.clone()),
-                    Probe::Undecided => return Ok(Resolution::Flex),
+                    Probe::Undecided => return Ok(Err(Resolution::Flex)),
                     Probe::No => {}
                 }
                 next.push(projection);
@@ -1217,7 +1231,7 @@ pub fn resolve_witness(
                 let projection = matched.into_iter().next().expect("one projection matched");
                 // Re-run committing: the probe rolled its solutions back.
                 match commit_match(context, &projection.type_, &goal_whnf)? {
-                    Probe::Yes => return Ok(Resolution::Solved(projection.term)),
+                    Probe::Yes => return Ok(Err(Resolution::Solved(projection.term))),
                     _ => unreachable!("a probed match commits deterministically"),
                 }
             }
@@ -1268,7 +1282,7 @@ pub fn resolve_witness(
     if let Some(key) = &spelled
         && let Some(witness) = context.witness(&concept_name, key)
     {
-        return instantiate(context, &witness, &goal_whnf, origin);
+        return Ok(Ok((witness, goal_whnf)));
     }
     // None stands there, or the goal spells no key: a parameter that is a function is read beneath its binders, where its body may compute a former it does not name.
     let mut heads = Vec::with_capacity(reduced.len());
@@ -1277,16 +1291,16 @@ pub fn resolve_witness(
         match key_beneath(context, head)? {
             KeyedBy::Head(head) => heads.push(head),
             KeyedBy::Open(_) => open = true,
-            KeyedBy::Variable(_) | KeyedBy::Nothing => return Ok(Resolution::NoMatch),
+            KeyedBy::Variable(_) | KeyedBy::Nothing => return Ok(Err(Resolution::NoMatch)),
         }
     }
     // Open beneath its binder, `(A) => ?F(Bool, A)`, a function has no key until the argument that gives `F` is read, and "none" is no answer meanwhile.
     if open {
-        return Ok(Resolution::Flex);
+        return Ok(Err(Resolution::Flex));
     }
     // A concept with nothing to key on.
     if heads.is_empty() {
-        return Ok(Resolution::NoMatch);
+        return Ok(Err(Resolution::NoMatch));
     }
     let key = WitnessKey::from(heads);
 
@@ -1309,13 +1323,13 @@ pub fn resolve_witness(
                 witness: Some((concept_name, key)),
             });
         }
-        return Ok(match withheld_at(context, &concept_name, &key) {
+        return Ok(Err(match withheld_at(context, &concept_name, &key) {
             true => Resolution::Poisoned,
             false => Resolution::NoMatch,
-        });
+        }));
     };
 
-    instantiate(context, &witness, &goal_whnf, origin)
+    Ok(Ok((witness, goal_whnf)))
 }
 
 /// Whether a witness of `goal` resolves where the context stands, with everything it rests on: asked as the check of a term that names the witness asks, as an oracle, so the two answer alike. What the question solved is rolled back ([`Context::asking`]).

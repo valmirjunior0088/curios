@@ -831,9 +831,8 @@ impl<'s> Context<'s> {
         self.closing_after(work, |answered| answered.as_ref().is_ok_and(stands))
     }
 
+    // Folded into its caller, and so are the two that ask it: some of what is tried is a recursion, as comparing two types is, and a call here would be a frame at each of its levels, as `curios_common::recurse` states.
     /// `work` between a mark and the end of what it opened, with what it solved undone unless `stands` says otherwise of what it came to.
-    ///
-    /// **Folded into its caller, and so are the two that ask it.** Some of what is tried is a recursion, as comparing two types is, and a call of its own here is a frame of every level of it, on a page whose engine gives one stack of a fixed size.
     #[inline(always)]
     fn closing_after<R>(
         &mut self,

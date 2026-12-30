@@ -21,6 +21,8 @@ const STACK_GROWTH: usize = 32 * 1024 * 1024;
 /// Run `walk` with room to recurse over data-shaped depth.
 ///
 /// Cheap enough to sit at the head of a hot recursive function: the common case is one comparison against the remaining stack. Guard the *entry point* of a recursive walk rather than each internal step — one check per level is the intent, and the segment is sized so that levels are rarely what triggers it.
+///
+/// **A level takes the whole frame of every function on its way round**, and a frame is as large as its function's busiest moment, whatever is still held where it recurses. Depth is gained by taking out what has ended by then, into a function of its own marked `#[inline(never)]`, and by folding in what only stands around the recursion, as a scope opened and closed does, marked `#[inline(always)]`. Natively that takes a segment later; in a page, whose engine's stack is fixed, it is how deep a program may nest.
 pub fn recurse<T>(walk: impl FnOnce() -> T) -> T {
     stacker::maybe_grow(RED_ZONE, STACK_GROWTH, walk)
 }
