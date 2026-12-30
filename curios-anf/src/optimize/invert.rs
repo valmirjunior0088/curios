@@ -19,7 +19,7 @@ use {
     crate::{
         Analysis, Atom, Block, BlockId, Case, Constant, Function, FunctionId, Keys, Module,
         Operation, Rhs, SequenceGrain, SequenceOp, Statement, StatementId, Summary, Terminator,
-        ValueId, control_blocks, only_chooses, self_references,
+        ValueId, control_blocks, only_chooses, references,
     },
     curios_common::recurse,
     curios_num::Natural,
@@ -234,7 +234,10 @@ impl Inversion {
             }
         };
 
-        if self_references(module, function) != 1 {
+        let recursing = references(module, function)
+            .into_iter()
+            .filter(|&named| named == function);
+        if recursing.count() != 1 {
             return None;
         }
         let (analysis, summary) = facts.get_or_insert_with(|| {

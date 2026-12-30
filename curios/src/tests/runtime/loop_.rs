@@ -562,3 +562,40 @@ fn a_list_past_one_allocation_stops_on_the_heap() {
         "the program must stop on the heap it has not: {refusal}"
     );
 }
+
+/// Two recursions that only a proof ties together are each what they are alone: `every` adds to a conjunction what its own call answers, and `hue`, which calls nothing, answers a colour, a constructor of one shape with a truth value and of another type, so no conjunction is taken of it.
+#[test]
+fn recursions_a_proof_alone_ties_together_answer_as_each_does_alone() {
+    assert_eq!(
+        run(r#"
+        use /std/{Nat, Bool, Eq, List, Proc}
+        pub induct Colour: pub Type
+        | red()
+        | green()
+        | blue()
+        end
+        def both(a: Bool, b: Bool) -> Bool => match b | true => a | false => false end;
+        def every(n: Nat, seen: Bool) -> Bool =>
+            match n
+            | 0 => true
+            | k + 1 =>
+                let _held: Eq()(hue(k), hue(k)) = Eq/refl();
+                both(every(k, seen), seen)
+            end;
+        def hue(n: Nat) -> Colour =>
+            match n
+            | 0 => Colour/red()
+            | k + 1 =>
+                let _held: Eq()(every(k, true), every(k, true)) = Eq/refl();
+                match k | 0 => Colour/green() | _ + 1 => Colour/blue() end
+            end;
+        def told(c: Colour) -> Nat => match c | red() => 0 | green() => 1 | blue() => 2 end;
+        def entry() -> /std/Io({}) =>
+            let n = List/length(Proc/args()!) + 2;
+            let one = match every(n, true) | true => 1 | false => 0 end;
+            /std/print(Nat/to_str(told(hue(n)) * 10 + one));
+        entry()
+        "#),
+        b"21"
+    );
+}

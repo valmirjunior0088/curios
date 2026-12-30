@@ -180,9 +180,13 @@ pub fn only_chooses(module: &Module, function: FunctionId) -> bool {
     true
 }
 
-/// Count every reference to `function` inside its own region, including nested function bodies.
-pub fn self_references(module: &Module, function: FunctionId) -> usize {
-    let mut count = 0usize;
+/// Every function named inside `function`'s own region, nested function bodies among it, once for each place that names it.
+pub fn references(module: &Module, function: FunctionId) -> Vec<FunctionId> {
+    let function_of = |atom: Atom| match atom {
+        Atom::Function(named) => Some(named),
+        _ => None,
+    };
+    let mut named = Vec::new();
     let mut functions = vec![function];
     let mut seen = BTreeSet::new();
     while let Some(current) = functions.pop() {
@@ -199,11 +203,7 @@ pub fn self_references(module: &Module, function: FunctionId) -> usize {
             for &statement in &block.statements {
                 match module.statement(statement) {
                     Some(Statement::Let { rhs, .. }) => {
-                        for atom in rhs.operands() {
-                            if atom == Atom::Function(function) {
-                                count += 1;
-                            }
-                        }
+                        named.extend(rhs.operands().into_iter().filter_map(function_of));
                     }
                     Some(Statement::Functions {
                         functions: nested, ..
@@ -216,12 +216,10 @@ pub fn self_references(module: &Module, function: FunctionId) -> usize {
                     None => {}
                 }
             }
-            if block.terminator.atoms().contains(&Atom::Function(function)) {
-                count += 1;
-            }
+            named.extend(block.terminator.atoms().into_iter().filter_map(function_of));
         }
     }
-    count
+    named
 }
 
 #[cfg(test)]

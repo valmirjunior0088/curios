@@ -273,6 +273,43 @@ fn a_scanner_written_as_three_functions_is_one_loop() {
             /std/print(Nat/to_str(outside(bytes, 0)));
         entry()
         "#;
+    is_one_loop(
+        source,
+        &["/outside", "/inside", "/quoted"],
+        &[("", b"0"), ("ab  cd", b"2"), ("ab \"c d\" e\"f g\"h", b"3")],
+    );
+}
+
+/// A scanner whose states add to what the next answers is the loop it is where each hands its count on: the count is an accumulator each state threads, and none keeps a call waiting.
+#[test]
+fn a_scanner_that_adds_to_what_the_next_state_answers_is_one_loop() {
+    let source = r#"
+        use /std/{Nat, Bytes, Byte, List, Option, Proc}
+        def outside(b: Bytes) -> Nat =>
+            match b
+            | 0x[] => 0
+            | 0x[h, ..t] => match Byte/to_nat(h) | 32 => outside(t) | _ => inside(t) + 1 end
+            end;
+        def inside(b: Bytes) -> Nat =>
+            match b
+            | 0x[] => 0
+            | 0x[h, ..t] => match Byte/to_nat(h) | 32 => outside(t) | _ => inside(t) end
+            end;
+        def entry() -> /std/Io({}) =>
+            let arguments = Proc/args()!;
+            let bytes = Option/unwrap_or(List/first(arguments), 0x[]);
+            /std/print(Nat/to_str(outside(bytes)));
+        entry()
+        "#;
+    is_one_loop(
+        source,
+        &["/outside@w", "/inside@w"],
+        &[("", b"0"), ("ab  cd", b"2"), (" a b c ", b"3")],
+    );
+}
+
+/// `source`, whose entry reads one argument, is one loop: each of `states` is one continuation its text reaches as a window, and each case prints what is expected of it.
+fn is_one_loop(source: &str, states: &[&str], cases: &[(&str, &[u8])]) {
     let entrypoint = source.parse::<Entrypoint>().unwrap();
     let mut captured = None;
     let (wasm, foreigns) = compile_with_prelude(
@@ -287,7 +324,7 @@ fn a_scanner_written_as_three_functions_is_one_loop() {
     )
     .expect("the scanner compiles");
     let module = captured.expect("the pipeline observes cps-optm");
-    for state in ["/outside", "/inside", "/quoted"] {
+    for &state in states {
         assert_eq!(
             groups_of(&module, state),
             [Some(vec![FieldGroup { start: 0, width: 3 }])],
@@ -296,11 +333,7 @@ fn a_scanner_written_as_three_functions_is_one_loop() {
     }
 
     let compiled = to_compiled(&wasm, foreigns).expect("the scanner compiles to a program");
-    for (argument, expected) in [
-        ("", b"0".as_slice()),
-        ("ab  cd", b"2".as_slice()),
-        ("ab \"c d\" e\"f g\"h", b"3".as_slice()),
-    ] {
+    for &(argument, expected) in cases {
         let (system, io) = MockHost::builder().args(named(&[argument])).build();
         assert_eq!(compiled.run(system, ForeignBindings::empty()), Ok(0));
         assert_eq!(io.output(), expected);

@@ -1,4 +1,4 @@
-//! The monoid worker/wrapper: a recursion whose answer is its own call's answer combined under a monoid becomes a loop over accumulators — tail recursion modulo a monoid context, as Leijen and Lorenzen derive it (*Tail Recursion Modulo Context*, POPL 2023, §4.4–4.5). Why, and what it rejects, is [`curios-anf`'s README](../../README.md#a-recursion-closed-by-a-monoid-is-a-loop).
+//! The monoid worker/wrapper: a recursion, of one function or of several that call one another, whose answer is its call's answer combined under a monoid becomes a loop over accumulators — tail recursion modulo a monoid context, as Leijen and Lorenzen derive it (*Tail Recursion Modulo Context*, POPL 2023, §4.4–4.5). Why, and what it rejects, is [`curios-anf`'s README](../../README.md#a-recursion-closed-by-a-monoid-is-a-loop).
 //!
 //! A recursion whose result feeds a monoid combine (`count(t) + 1`, `Bool/and(x == y, eql(xs, ys))`, `[h, ..take(t, k)]`) is no tail call: the combine runs after the recursion returns, so every level keeps a frame and pays a return. But a worker that folds the combine's other operands into an accumulator ahead of the call is a loop:
 //!
@@ -10,9 +10,9 @@
 //!
 //! A cost transform, on every target: a recursion left as written is as deep as the heap allows, its frames past a budget run on the heap ([A recursion is as deep as the heap allows](../../../documentation/design/compilation/a-recursion-is-as-deep-as-the-heap-allows.md)), so what the rewrite removes is a frame and a return an element, and past the budget a heap frame. It is sound-but-incomplete: outside the recognized envelope it is a no-op, never a miscompile.
 //!
-//! **The envelope, structural in ANF.** A leaf tail block ends in a self-call followed by a chain of combines of one monoid — each reading the answer of the one before it, the call's first, exactly once and in a place the monoid's product takes, every other operand a value from before the call — and returns the chain's last answer; or it ends in a bare tail self-call; or it is a base. The chain is one word `l ⊕ □ ⊕ r` of the monoid, its later links wrapping the earlier: `l₂ ⊕ (l₁ ⊕ □ ⊕ r₁) ⊕ r₂`. Only the combines move across the call, so nothing observable is reordered: Koka's liberal context, whose operands after the hole are values. Every combine leaf shares one monoid, and every self-reference in the function's whole region stands on the spine.
+//! **The envelope, structural in ANF.** A leaf tail block ends in a call of the recursion, of the function itself or of one bound with it, followed by a chain of combines of one monoid — each reading the answer of the one before it, the call's first, exactly once and in a place the monoid's product takes, every other operand a value from before the call — and returns the chain's last answer; or it ends in a bare tail call of it; or it is a base. The chain is one word `l ⊕ □ ⊕ r` of the monoid, its later links wrapping the earlier: `l₂ ⊕ (l₁ ⊕ □ ⊕ r₁) ⊕ r₂`. Only the combines move across the call, so nothing observable is reordered: Koka's liberal context, whose operands after the hole are values. Every combine leaf of the functions that call one another shares one monoid, and every reference among them stands on a spine.
 //!
-//! **The answer is of the monoid's carrier, and the type says so.** A combine reads as one only in the arm it stands in, and a base in another arm may answer something else: where a match computes the answer's type, `count(b, n) : Held(b)` adds to a number at `true` and answers a text at `false`, and the worker would combine that text with its sum. So the body's own dispatch, whose result is the function's answer, must state the row's carrier ([`BinderShape`]), as erasure does wherever that type is settled, and a recursion whose dispatch does not is left as written.
+//! **The answer is of the monoid's carrier, and the type says so.** A combine reads as one only in the arm it stands in, and a base in another arm may answer something else: where a match computes the answer's type, `count(b, n) : Held(b)` adds to a number at `true` and answers a text at `false`, and the worker would combine that text with its sum. So each body's own dispatch, whose result is the function's answer, must state the row's carrier ([`BinderShape`]), as erasure does wherever that type is settled, and a recursion whose dispatch does not is left as written.
 //!
 //! **The placement rule.** A monoid that commutes folds both sides of every leaf into one accumulator, `a ⊕ l ⊕ r`. One that does not — a sequence's concatenation — threads the left side's accumulator where a leaf has a left side, the right side's where one has a right side, and both where both occur, as Koka's product context does: a builder written `[h, ..f(t)]` takes `a ++ [h]`, and one written `[..f(t), x]` takes `[x] ++ b`.
 //!
@@ -28,8 +28,9 @@ use {
     crate::{
         Atom, BinderShape, Block, BlockId, Constant, FreeMonoidPart, Function, FunctionId, Module,
         Operation, Rhs, Semantics, SequenceGrain, SequenceOp, Statement, StatementId, Terminator,
-        ValueId, droppable_functions, only_chooses, self_references,
+        ValueId, droppable_functions, only_chooses, references,
     },
+    curios_common::strongly_connected,
     curios_num::Binary,
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
@@ -462,83 +463,145 @@ fn resolve_forwarder(module: &Module, function: FunctionId, budget: usize) -> Op
 
 /// How one leaf tail block ends.
 enum Leaf {
-    /// `…, a = f(args), b₁ = C₁[a], …, bₙ = Cₙ[bₙ₋₁]; return bₙ` — a self-call closed by a chain of combines, read as one context.
+    /// `…, a = g(args), b₁ = C₁[a], …, bₙ = Cₙ[bₙ₋₁]; return bₙ` — a call of the recursion closed by a chain of combines, read as one context.
     Combine {
         block: BlockId,
         call: StatementId,
         context: Context,
     },
-    /// `a = f(args); return a`.
+    /// `a = g(args); return a`.
     Bare { call: StatementId },
     /// Any other returning leaf: its answer goes between the accumulators.
     Base { block: BlockId },
 }
 
-/// Rebase every recognized function, module-wide.
+/// The accumulators one worker threads, its last parameters: what goes before the answer and what goes after it, each where a leaf of the recursion has that side.
+#[derive(Clone, Copy)]
+struct Accumulators {
+    left: Option<ValueId>,
+    right: Option<ValueId>,
+}
+
+impl Accumulators {
+    fn values(self) -> impl Iterator<Item = ValueId> {
+        self.left.into_iter().chain(self.right)
+    }
+}
+
+/// Rebase every recognized recursion, module-wide.
 pub fn rebase_monoid_recursion(module: &mut Module) {
     profile!("rebase_monoid_recursion");
-    // Targets: self-recursive functions bound by a `Functions` statement (anywhere — item or block), recognized one at a time. Collect first; rewriting appends statements and functions but never disturbs another target's blocks.
-    let targets: Vec<(StatementId, FunctionId)> = module
+    // Targets: the functions a `Functions` statement binds together (anywhere — item or block), recognized one statement at a time. Collect first; rewriting appends statements and functions but never disturbs another target's blocks.
+    let targets: Vec<(StatementId, Vec<FunctionId>)> = module
         .statements()
         .iter()
         .enumerate()
         .filter_map(|(index, slot)| match slot {
-            Some(Statement::Functions { functions }) => match functions.as_slice() {
-                [function] => Some((StatementId(index as u32), *function)),
-                _ => None,
-            },
+            Some(Statement::Functions { functions }) => {
+                Some((StatementId(index as u32), functions.clone()))
+            }
             _ => None,
         })
         .collect();
 
     let mut asked = Asked::default();
-    for (binding, function) in targets {
-        rebase_one(module, binding, function, &mut asked);
+    for (binding, members) in targets {
+        let named: BTreeMap<FunctionId, Vec<FunctionId>> = members
+            .iter()
+            .map(|&member| (member, references(module, member)))
+            .collect();
+        // The recursions among them, by what each names as it runs: functions a proof or a type alone tied together are bound together, and what the one answers says nothing of what the other does.
+        let recursions = strongly_connected(members.iter().copied(), |member| {
+            named[&member]
+                .iter()
+                .copied()
+                .filter(|callee| named.contains_key(callee))
+        });
+        for recursion in recursions {
+            rebase_group(module, binding, &recursion, &named, &mut asked);
+        }
     }
 }
 
-fn rebase_one(module: &mut Module, binding: StatementId, function: FunctionId, asked: &mut Asked) {
-    let Some(definition) = module.function(function) else {
-        return;
-    };
-    let body = definition.body;
-    let params = definition.params.clone();
-    let debug_name = definition.debug_name.clone();
-
-    // Recognize the tail spine.
-    let Some((row, leaves)) = recognize(module, asked, function, body) else {
+fn rebase_group(
+    module: &mut Module,
+    binding: StatementId,
+    members: &[FunctionId],
+    named: &BTreeMap<FunctionId, Vec<FunctionId>>,
+    asked: &mut Asked,
+) {
+    // Recognize every member's tail spine.
+    let Some((row, spines)) = recognize(module, asked, members, named) else {
         return;
     };
 
     // A recursion every leaf closes under a deciding first operand, `a && f(t)`, is left as written where it may be dropped: placement runs it only where that first does not decide, as a tail call, and the loop that makes ends at the first operand that decides it, where an accumulator would carry the answer to the end.
-    let decided = leaves.iter().all(|leaf| match leaf {
+    let decided = spines.iter().flatten().all(|leaf| match leaf {
         Leaf::Combine { context, .. } => context.decided,
         Leaf::Bare { .. } | Leaf::Base { .. } => true,
     });
-    // Its own call hands what it was handed, so placement runs it as a tail call only where it is droppable whatever it is handed.
-    if decided && asked.droppable(module, function) {
+    // Its own calls hand what they were handed, so placement runs each as a tail call only where its callee is droppable whatever it is handed.
+    if decided
+        && members
+            .iter()
+            .all(|&member| asked.droppable(module, member))
+    {
         return;
     }
 
-    // The accumulators the worker threads: one for a monoid that commutes, and for one that does not, the left side's where a leaf has a left side and the right side's where one has a right side.
+    // The accumulators every worker threads: one for a monoid that commutes, and for one that does not, the left side's where a leaf has a left side and the right side's where one has a right side.
     let sided = |side: fn(&Context) -> &Vec<Piece>| {
-        leaves
+        spines
             .iter()
+            .flatten()
             .any(|leaf| matches!(leaf, Leaf::Combine { context, .. } if !side(context).is_empty()))
     };
-    let (threads_left, threads_right) = match row.commutes() {
+    let threads = match row.commutes() {
         true => (true, false),
         false => (
             sided(|context| &context.left),
             sided(|context| &context.right),
         ),
     };
-    let left = threads_left.then(|| module.add_value(Some("acc".into())));
-    let right = threads_right.then(|| module.add_value(Some("acc_after".into())));
-    let accumulators: Vec<Atom> = left.into_iter().chain(right).map(Atom::Value).collect();
 
-    // The wrapper keeps the function's identity: fresh parameters, a new body that seeds each accumulator with the monoid's identity. The worker takes the original parameters plus the accumulators, and the original body.
-    let worker = module.reserve_function();
+    // Every worker is reserved before a body is rewritten, since a member's leaf may call another's.
+    let workers: BTreeMap<FunctionId, FunctionId> = members
+        .iter()
+        .map(|&member| (member, module.reserve_function()))
+        .collect();
+    for (&member, leaves) in members.iter().zip(spines) {
+        let accumulators = split(module, &row, member, workers[&member], threads);
+        for leaf in leaves {
+            rewrite(module, &row, &workers, accumulators, leaf);
+        }
+    }
+
+    // Bind the workers beside what is bound there, another recursion's among it.
+    let Some(Statement::Functions { functions }) = module.statement(binding) else {
+        unreachable!("a recursion's binding is a `Functions` statement")
+    };
+    let functions = functions.iter().chain(workers.values()).copied().collect();
+    module.set_statement(binding, Statement::Functions { functions });
+}
+
+/// Split `member` in two. Its wrapper keeps the function's identity: fresh parameters, a new body that seeds each accumulator with the monoid's identity. `worker` takes the original parameters plus the accumulators, which are answered, and the original body.
+fn split(
+    module: &mut Module,
+    row: &Row,
+    member: FunctionId,
+    worker: FunctionId,
+    (threads_left, threads_right): (bool, bool),
+) -> Accumulators {
+    let accumulators = Accumulators {
+        left: threads_left.then(|| module.add_value(Some("acc".into()))),
+        right: threads_right.then(|| module.add_value(Some("acc_after".into()))),
+    };
+    let definition = module.function(member).expect("a split function is live");
+    let (body, params) = (definition.body, definition.params.clone());
+    let debug_name = definition.debug_name.clone();
+    // Both halves are what the split function was, and the termination verdict is the split definition's: re-basing a recursion moves where the accumulators live, never what the recursion is part of or whether it descends.
+    let (role, total, lineage) = (definition.role, definition.total, definition.lineage);
+
     let wrapper_params: Vec<_> = params
         .iter()
         .map(|&param| {
@@ -557,7 +620,7 @@ fn rebase_one(module: &mut Module, binding: StatementId, function: FunctionId, a
             arguments: wrapper_params
                 .iter()
                 .map(|&param| Atom::Value(param))
-                .chain(accumulators.iter().map(|_| seed))
+                .chain(accumulators.values().map(|_| seed))
                 .collect(),
         },
     );
@@ -568,11 +631,8 @@ fn rebase_one(module: &mut Module, binding: StatementId, function: FunctionId, a
     });
 
     let mut worker_params = params;
-    worker_params.extend(left.into_iter().chain(right));
+    worker_params.extend(accumulators.values());
     let worker_name = debug_name.as_ref().map(|name| format!("{name}@w"));
-    // Both halves are what the split function was, and the termination verdict is the split definition's: re-basing a recursion moves where the accumulators live, never what the recursion is part of or whether it descends.
-    let split = module.function(function).expect("a split function is live");
-    let (role, total, lineage) = (split.role, split.total, split.lineage);
     module.define_function(
         worker,
         Function {
@@ -585,7 +645,7 @@ fn rebase_one(module: &mut Module, binding: StatementId, function: FunctionId, a
         },
     );
     module.set_function(
-        function,
+        member,
         Function {
             lineage,
             debug_name,
@@ -596,123 +656,149 @@ fn rebase_one(module: &mut Module, binding: StatementId, function: FunctionId, a
         },
     );
 
-    // Rewrite the leaf tail blocks of the (now worker-owned) body.
-    for leaf in leaves {
-        match leaf {
-            Leaf::Combine {
-                block,
-                call,
-                context,
-            } => {
-                let Some(Statement::Let {
-                    result: call_result,
-                    rhs: Rhs::Apply { arguments, .. },
-                }) = module.statement(call).cloned()
-                else {
-                    continue;
-                };
-                let Some(mut statements) = module.block(block).and_then(|definition| {
-                    let position = definition.statements.iter().position(|&s| s == call)?;
-                    Some(definition.statements[..position].to_vec())
-                }) else {
-                    continue;
-                };
-                // The context folds into the accumulators ahead of the call, which becomes a tail call to the worker threading them: `a ⊕ l` on the left and `r ⊕ b` on the right, or, where the monoid commutes, `a ⊕ l ⊕ r` in its one accumulator. The chain's own statements are left in no block, and the prune after the rebase drops them.
-                let mut arguments = arguments;
-                if let Some(left) = left {
-                    let pieces: Vec<Piece> = match row.commutes() {
-                        true => context.left.iter().chain(&context.right).copied().collect(),
-                        false => context.left,
-                    };
-                    let mut operands = vec![Atom::Value(left)];
-                    operands.extend(row.values(module, &mut statements, &pieces));
-                    arguments.push(row.combine(module, &mut statements, operands));
-                }
-                if let Some(right) = right {
-                    let mut operands = row.values(module, &mut statements, &context.right);
-                    operands.push(Atom::Value(right));
-                    arguments.push(row.combine(module, &mut statements, operands));
-                }
-                module.set_statement(
-                    call,
-                    Statement::Let {
-                        result: call_result,
-                        rhs: Rhs::Apply {
-                            callee: Atom::Function(worker),
-                            arguments,
-                        },
-                    },
-                );
-                statements.push(call);
-                module.set_block_statements(block, statements);
-                module.set_block_terminator(block, Terminator::Return(Atom::Value(call_result)));
-            }
-            Leaf::Bare { call } => {
-                let Some(Statement::Let {
-                    result,
-                    rhs: Rhs::Apply { arguments, .. },
-                }) = module.statement(call).cloned()
-                else {
-                    continue;
-                };
-                let mut arguments = arguments;
-                arguments.extend(&accumulators);
-                module.set_statement(
-                    call,
-                    Statement::Let {
-                        result,
-                        rhs: Rhs::Apply {
-                            callee: Atom::Function(worker),
-                            arguments,
-                        },
-                    },
-                );
-            }
-            Leaf::Base { block } => {
-                let Some(definition) = module.block(block) else {
-                    continue;
-                };
-                let Terminator::Return(returned) = definition.terminator else {
-                    continue;
-                };
-                // The answer goes between the accumulators, `a ⊕ v ⊕ b`, and drops out where it is the identity.
-                let answer = (!row.is_identity(module, definition, returned)).then_some(returned);
-                let operands: Vec<Atom> = left
-                    .map(Atom::Value)
-                    .into_iter()
-                    .chain(answer)
-                    .chain(right.map(Atom::Value))
-                    .collect();
-                if operands.is_empty() || operands == [returned] {
-                    continue;
-                }
-                let mut statements = definition.statements.clone();
-                let combined = row.combine(module, &mut statements, operands);
-                module.set_block_statements(block, statements);
-                module.set_block_terminator(block, Terminator::Return(combined));
-            }
-        }
-    }
-
-    // Bind the worker beside its wrapper.
-    module.set_statement(
-        binding,
-        Statement::Functions {
-            functions: vec![function, worker],
-        },
-    );
+    accumulators
 }
 
-/// Recognize a function's tail spine: one uniform monoid whose carrier the function answers, at least one combine leaf, and every self-call in the function's whole region accounted for on the spine.
+/// Rewrite one leaf of a body its worker now owns, over the accumulators that worker threads.
+fn rewrite(
+    module: &mut Module,
+    row: &Row,
+    workers: &BTreeMap<FunctionId, FunctionId>,
+    accumulators: Accumulators,
+    leaf: Leaf,
+) {
+    let Accumulators { left, right } = accumulators;
+    match leaf {
+        Leaf::Combine {
+            block,
+            call,
+            context,
+        } => {
+            let ahead = module.block(block).and_then(|definition| {
+                let position = definition.statements.iter().position(|&s| s == call)?;
+                Some(definition.statements[..position].to_vec())
+            });
+            let mut statements = ahead.expect("a recognized leaf's block holds its call");
+            // The context folds into the accumulators ahead of the call, which becomes a tail call to its callee's worker threading them: `a ⊕ l` on the left and `r ⊕ b` on the right, or, where the monoid commutes, `a ⊕ l ⊕ r` in its one accumulator. The chain's own statements are left in no block, and the prune after the rebase drops them.
+            let mut threaded = Vec::new();
+            if let Some(left) = left {
+                let pieces: Vec<Piece> = match row.commutes() {
+                    true => context.left.iter().chain(&context.right).copied().collect(),
+                    false => context.left,
+                };
+                let mut operands = vec![Atom::Value(left)];
+                operands.extend(row.values(module, &mut statements, &pieces));
+                threaded.push(row.combine(module, &mut statements, operands));
+            }
+            if let Some(right) = right {
+                let mut operands = row.values(module, &mut statements, &context.right);
+                operands.push(Atom::Value(right));
+                threaded.push(row.combine(module, &mut statements, operands));
+            }
+            let answer = hand(module, workers, call, threaded);
+            statements.push(call);
+            module.set_block_statements(block, statements);
+            module.set_block_terminator(block, Terminator::Return(Atom::Value(answer)));
+        }
+        Leaf::Bare { call } => {
+            hand(
+                module,
+                workers,
+                call,
+                accumulators.values().map(Atom::Value).collect(),
+            );
+        }
+        Leaf::Base { block } => {
+            let definition = module.block(block).expect("a recognized leaf is a block");
+            let Terminator::Return(returned) = definition.terminator else {
+                unreachable!("a recognized base returns")
+            };
+            // The answer goes between the accumulators, `a ⊕ v ⊕ b`, and drops out where it is the identity.
+            let answer = (!row.is_identity(module, definition, returned)).then_some(returned);
+            let operands: Vec<Atom> = left
+                .map(Atom::Value)
+                .into_iter()
+                .chain(answer)
+                .chain(right.map(Atom::Value))
+                .collect();
+            if operands.is_empty() || operands == [returned] {
+                return;
+            }
+            let mut statements = definition.statements.clone();
+            let combined = row.combine(module, &mut statements, operands);
+            module.set_block_statements(block, statements);
+            module.set_block_terminator(block, Terminator::Return(combined));
+        }
+    }
+}
+
+/// Make `call`, a recognized leaf's, a call of its callee's worker, handed `threaded` after what it hands, and answer what it binds.
+fn hand(
+    module: &mut Module,
+    workers: &BTreeMap<FunctionId, FunctionId>,
+    call: StatementId,
+    threaded: Vec<Atom>,
+) -> ValueId {
+    let Some(Statement::Let {
+        result,
+        rhs:
+            Rhs::Apply {
+                callee: Atom::Function(callee),
+                mut arguments,
+            },
+    }) = module.statement(call).cloned()
+    else {
+        unreachable!("a recognized leaf's call is one of a member")
+    };
+    arguments.extend(threaded);
+    module.set_statement(
+        call,
+        Statement::Let {
+            result,
+            rhs: Rhs::Apply {
+                callee: Atom::Function(workers[&callee]),
+                arguments,
+            },
+        },
+    );
+
+    result
+}
+
+/// Recognize a recursion's tail spines, one for each of `members`, the functions that call one another, `named` holding what each names: one uniform monoid whose carrier every member answers, and at least one combine leaf among them all.
 fn recognize(
     module: &Module,
     asked: &mut Asked,
-    function: FunctionId,
-    body: BlockId,
-) -> Option<(Row, Vec<Leaf>)> {
+    members: &[FunctionId],
+    named: &BTreeMap<FunctionId, Vec<FunctionId>>,
+) -> Option<(Row, Vec<Vec<Leaf>>)> {
+    let mut row = None;
+    let (spines, answered): (Vec<_>, Vec<_>) = members
+        .iter()
+        .map(|&member| spine(module, asked, members, (member, &named[&member]), &mut row))
+        .collect::<Option<Vec<_>>>()?
+        .into_iter()
+        .unzip();
+    let row = row?;
+
+    // An arm of another type would have its answer combined as one of the carrier's.
+    let carrier = row.carrier()?;
+    answered
+        .iter()
+        .all(|&shape| shape == Some(carrier))
+        .then_some((row, spines))
+}
+
+/// The leaves of the tail spine of `member`, whose region names `named`, and the shape its body's own dispatch is stated at. `row` is the monoid the leaves read so far share. `None` where a leaf closes by another, or where a member is named off the spine.
+fn spine(
+    module: &Module,
+    asked: &mut Asked,
+    members: &[FunctionId],
+    (member, named): (FunctionId, &[FunctionId]),
+    row: &mut Option<Row>,
+) -> Option<(Vec<Leaf>, Option<BinderShape>)> {
+    let body = module.function(member)?.body;
     let mut leaves = Vec::new();
-    let mut row: Option<Row> = None;
-    let mut combines = 0usize;
     let mut spine_calls = 0usize;
     let mut answered = None;
 
@@ -748,18 +834,15 @@ fn recognize(
         }
 
         // Leaf: classify its ending.
-        match ending(module, asked, function, definition, returned) {
+        match ending(module, asked, members, definition, returned) {
             Ending::Combine {
                 call,
                 row: found,
                 context,
             } => {
-                match &row {
-                    None => row = Some(found),
-                    Some(previous) if *previous == found => {}
-                    Some(_) => return None,
+                if *row.get_or_insert_with(|| found.clone()) != found {
+                    return None;
                 }
-                combines += 1;
                 spine_calls += 1;
                 leaves.push(Leaf::Combine {
                     block,
@@ -775,23 +858,9 @@ fn recognize(
         }
     }
 
-    if combines == 0 {
-        return None;
-    }
-    let row = row?;
-
-    // An arm of another type would have its answer combined as one of the carrier's.
-    let carrier = row.carrier()?;
-    if answered != Some(carrier) {
-        return None;
-    }
-
-    // Every self-reference in the function's whole region must be one of the spine calls: a self-call off the spine (or the function escaping as a value from its own body) declines the transform.
-    if self_references(module, function) != spine_calls {
-        return None;
-    }
-
-    Some((row, leaves))
+    // Every reference to a member in the function's whole region must be one of the spine calls: a call off the spine (or a member escaping as a value) declines the transform.
+    let recursing = named.iter().filter(|callee| members.contains(callee));
+    (recursing.count() == spine_calls).then_some((leaves, answered))
 }
 
 /// How a leaf block that returns `returned` ends.
@@ -807,15 +876,15 @@ enum Ending {
     Base,
 }
 
-/// Read a leaf's ending: its last self-call, and every statement after it a combine of one monoid that reads the answer before it exactly once and nothing else the call or the chain computed. Anything else is a base, and a self-call it holds is then off the spine, which declines the whole function.
+/// Read a leaf's ending: its last call of a member, and every statement after it a combine of one monoid that reads the answer before it exactly once and nothing else the call or the chain computed. Anything else is a base, and a call of a member it holds is then off the spine, which declines them all.
 fn ending(
     module: &Module,
     asked: &mut Asked,
-    function: FunctionId,
+    members: &[FunctionId],
     block: &Block,
     returned: Atom,
 ) -> Ending {
-    let is_self_call = |&statement: &StatementId| {
+    let calls_a_member = |&statement: &StatementId| {
         matches!(
             module.statement(statement),
             Some(Statement::Let {
@@ -824,10 +893,10 @@ fn ending(
                     ..
                 },
                 ..
-            }) if *callee == function
+            }) if members.contains(callee)
         )
     };
-    let Some(position) = block.statements.iter().rposition(is_self_call) else {
+    let Some(position) = block.statements.iter().rposition(calls_a_member) else {
         return Ending::Base;
     };
     let call = block.statements[position];

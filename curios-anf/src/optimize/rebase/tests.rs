@@ -21,11 +21,27 @@ fn optimized_where(
 ) -> String {
     let mut builder = Builder::new();
     let f = builder.reserve_function();
+    define(&mut builder, f, "f", base, |builder, n, pred| {
+        leaf(builder, f, n, pred)
+    });
+    builder.item_functions(vec![f]);
+
+    entered(builder, f, total)
+}
+
+/// Defines `function`, named `name`, as a dispatch on its `n`: `0` answers what `base` builds, and any other `n` what `leaf` builds, handed the builder, `n` and `n - 1`. The dispatch is stated at the shape `base` gives.
+fn define(
+    builder: &mut Builder,
+    function: FunctionId,
+    name: &str,
+    base: impl FnOnce(&mut Builder) -> (Atom, Option<BinderShape>),
+    leaf: impl FnOnce(&mut Builder, ValueId, ValueId) -> Atom,
+) {
     let n = builder.value(Some("n".into()));
     let one = builder.constant(Constant::Nat(Natural::from(1u32)));
 
     builder.open_block();
-    let (base, stated) = base(&mut builder);
+    let (base, stated) = base(builder);
     let zero_arm = builder.seal_block(Terminator::Return(base));
     builder.open_block();
     let pred = builder.let_value(
@@ -35,7 +51,7 @@ fn optimized_where(
             operands: vec![Atom::Value(n), Atom::Constant(one)],
         },
     );
-    let answer = leaf(&mut builder, f, n, pred);
+    let answer = leaf(builder, n, pred);
     let default = builder.seal_block(Terminator::Return(answer));
     builder.open_block();
     let switched = builder.let_value(
@@ -53,9 +69,11 @@ fn optimized_where(
         builder.state(switched, shape);
     }
     let body = builder.seal_block(Terminator::Return(Atom::Value(switched)));
-    builder.define_function(f, Some("f".into()), vec![n], body);
-    builder.item_functions(vec![f]);
+    builder.define_function(function, Some(name.into()), vec![n], body);
+}
 
+/// The module `builder` holds, optimized and printed, where its entry calls `f` on a `Nat` a host call answers, and `f` is marked as a definition the certifier found total where `total` says so.
+fn entered(mut builder: Builder, f: FunctionId, total: bool) -> String {
     builder.open_block();
     let row = Arc::new(ForeignFunction {
         name: "/poll".into(),
@@ -151,13 +169,14 @@ fn empty_list(builder: &mut Builder) -> Atom {
     sequence(builder, SequenceOp::ListBuild, vec![])
 }
 
-/// The worker's parameter list, as its definition prints it, bound beside its wrapper.
-fn worker_params(printed: &str) -> &str {
+/// The parameter list of `name`'s worker, as its definition prints it, bound beside its wrapper.
+fn worker_params<'a>(printed: &'a str, name: &str) -> &'a str {
+    let worker = format!("${name}@w(");
     let line = printed
         .lines()
-        .find(|line| line.trim_start().starts_with("and ") && line.contains("$f@w("))
+        .find(|line| line.trim_start().starts_with("and ") && line.contains(&worker))
         .unwrap_or_else(|| panic!("a worker:\n{printed}"));
-    let start = line.find("$f@w(").expect("the worker's name") + "$f@w(".len();
+    let start = line.find(&worker).expect("the worker's name") + worker.len();
     let end = start + line[start..].find(')').expect("its parameters close");
     &line[start..end]
 }
@@ -263,7 +282,7 @@ fn a_list_built_under_a_cons_threads_its_left_side() {
         let recursion = recur(builder, f, pred);
         sequence(builder, SequenceOp::ListConcat, vec![head, recursion])
     });
-    let params = worker_params(&printed);
+    let params = worker_params(&printed, "f");
     assert!(
         params.ends_with("$acc") && !params.contains("acc_after"),
         "{printed}"
@@ -285,7 +304,7 @@ fn a_list_appended_to_its_recursion_threads_its_right_side() {
             vec![recursion, Atom::Value(n)],
         )
     });
-    let params = worker_params(&printed);
+    let params = worker_params(&printed, "f");
     assert!(
         params.ends_with("$acc_after") && !params.contains("$acc,"),
         "{printed}"
@@ -305,7 +324,7 @@ fn a_word_around_the_recursion_threads_both_sides() {
         );
         sequence(builder, SequenceOp::ListConcat, vec![head, appended])
     });
-    let params = worker_params(&printed);
+    let params = worker_params(&printed, "f");
     assert!(
         params.contains("$acc, ") && params.ends_with("$acc_after"),
         "{printed}"
@@ -441,4 +460,153 @@ fn a_function_its_first_operand_decides_leaves_a_droppable_recursion_to_placemen
 fn a_recursion_closed_by_a_function_of_its_own_leaf_is_left_as_written() {
     let printed = closed_by(CONJUNCTION, false, false);
     assert!(!printed.contains("f@w"), "{printed}");
+}
+
+/// `f(n)` and `g(n)`, which call one another, optimized: each dispatches on `n`, where `0` answers its base and any other `n` what its leaf builds, handed the builder, the two functions, `n` and `n - 1`. The entry calls `f` as [`optimized`]'s does.
+fn optimized_pair(
+    [f_base, g_base]: [(Constant, Option<BinderShape>); 2],
+    f_leaf: impl FnOnce(&mut Builder, [FunctionId; 2], ValueId, ValueId) -> Atom,
+    g_leaf: impl FnOnce(&mut Builder, [FunctionId; 2], ValueId, ValueId) -> Atom,
+) -> String {
+    let mut builder = Builder::new();
+    let pair @ [f, g] = [builder.reserve_function(), builder.reserve_function()];
+    let answering = |(value, stated): (Constant, Option<BinderShape>)| {
+        move |builder: &mut Builder| (Atom::Constant(builder.constant(value)), stated)
+    };
+    define(
+        &mut builder,
+        f,
+        "f",
+        answering(f_base),
+        |builder, n, pred| f_leaf(builder, pair, n, pred),
+    );
+    define(
+        &mut builder,
+        g,
+        "g",
+        answering(g_base),
+        |builder, n, pred| g_leaf(builder, pair, n, pred),
+    );
+    builder.item_functions(vec![f, g]);
+
+    entered(builder, f, false)
+}
+
+/// A base answering `value`, stated at a number's shape.
+fn number(value: u32) -> (Constant, Option<BinderShape>) {
+    (
+        Constant::Nat(Natural::from(value)),
+        Some(BinderShape::Number),
+    )
+}
+
+/// A base answering no byte, stated at a run of bytes' shape.
+fn no_bytes() -> (Constant, Option<BinderShape>) {
+    (Constant::Bytes(Binary::empty()), Some(BinderShape::Bytes))
+}
+
+fn one_byte(builder: &mut Builder) -> Atom {
+    Atom::Constant(builder.constant(Constant::Bytes(Binary::from_bytes(vec![0x61]))))
+}
+
+/// `function(argument) + 1`.
+fn add_one(builder: &mut Builder, function: FunctionId, argument: ValueId) -> Atom {
+    let one = Atom::Constant(builder.constant(Constant::Nat(Natural::from(1u32))));
+    let recursion = recur(builder, function, argument);
+    operation(builder, Operation::NatAdd, recursion, one)
+}
+
+/// `f(n) = g(n - 1) + 1` and `g(n) = f(n - 1)`: two states of one count, each a worker.
+#[test]
+fn two_functions_closed_by_one_monoid_gain_a_worker_each() {
+    let printed = optimized_pair(
+        [number(0), number(0)],
+        |builder, [_, g], _, pred| add_one(builder, g, pred),
+        |builder, [f, _], _, pred| recur(builder, f, pred),
+    );
+    assert!(
+        printed.contains("$f@w(") && printed.contains("$g@w("),
+        "{printed}"
+    );
+}
+
+/// Two functions that call one another are left as written where no accumulator is both's: where the one closes its call by a sum and the other by a product, where the other answers a text, its shape stated or not, and where the one hands the other a call of itself.
+#[test]
+fn two_functions_that_share_no_accumulator_are_left_as_written() {
+    let zero = || number(0);
+    let text = |stated| (Constant::Bytes(Binary::from_bytes(vec![0x61])), stated);
+    let back = |builder: &mut Builder, [f, _]: [FunctionId; 2], _: ValueId, pred: ValueId| {
+        recur(builder, f, pred)
+    };
+    for printed in [
+        optimized_pair(
+            [zero(), number(1)],
+            |builder, [_, g], _, pred| add_one(builder, g, pred),
+            |builder, [f, _], n, pred| {
+                let recursion = recur(builder, f, pred);
+                operation(builder, Operation::NatMul, recursion, Atom::Value(n))
+            },
+        ),
+        optimized_pair(
+            [zero(), text(None)],
+            |builder, [_, g], _, pred| add_one(builder, g, pred),
+            back,
+        ),
+        optimized_pair(
+            [zero(), text(Some(BinderShape::Bytes))],
+            |builder, [_, g], _, pred| add_one(builder, g, pred),
+            back,
+        ),
+        optimized_pair(
+            [zero(), zero()],
+            |builder, [f, g], _, pred| {
+                let Atom::Value(inner) = recur(builder, f, pred) else {
+                    unreachable!("a call's answer is a value")
+                };
+                add_one(builder, g, inner)
+            },
+            back,
+        ),
+    ] {
+        assert!(!printed.contains("@w"), "{printed}");
+    }
+}
+
+/// Two functions bound together that no call ties are no recursion: the one that calls itself gains a worker, and the one beside it, whose answer has the same shape and may be of another type, is left as written.
+#[test]
+fn a_function_no_call_ties_to_a_recursion_is_left_as_written() {
+    let printed = optimized_pair(
+        [number(0), number(7)],
+        |builder, [f, _], _, pred| add_one(builder, f, pred),
+        |_, _, n, _| Atom::Value(n),
+    );
+    assert!(
+        printed.contains("$f@w(") && !printed.contains("$g@w("),
+        "{printed}"
+    );
+}
+
+/// `f(n) = 0x[0x61, ..g(n - 1)]` and `g(n) = 0x[..f(n - 1), 0x61]`: the one has a left side and the other a right, so both workers thread both.
+#[test]
+fn two_functions_thread_every_side_either_has() {
+    let printed = optimized_pair(
+        [no_bytes(), no_bytes()],
+        |builder, [_, g], _, pred| {
+            let byte = one_byte(builder);
+            let recursion = recur(builder, g, pred);
+            sequence(builder, SequenceOp::BytesConcat, vec![byte, recursion])
+        },
+        |builder, [f, _], _, pred| {
+            let byte = one_byte(builder);
+            let recursion = recur(builder, f, pred);
+            sequence(builder, SequenceOp::BytesConcat, vec![recursion, byte])
+        },
+    );
+    for name in ["f", "g"] {
+        let params = worker_params(&printed, name);
+        assert!(
+            params.contains("$acc, ") && params.ends_with("$acc_after"),
+            "{printed}"
+        );
+    }
 }
