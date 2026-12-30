@@ -349,6 +349,53 @@ pub struct EquationInView<'e> {
     pub value: &'e Term,
 }
 
+/// Whether an equation standing for `value`, brought into view, leaves what the filter admits as it was, whatever else is in view ([`could_answer`]): where `value` names no binder and is written out, as a guard's `true` is. It brings none in, so it widens nothing ([`widens_the_filter`]), and it could be an arm's own whatever was recorded before it ([`first_not_an_arms_own`]).
+pub fn leaves_the_filter(reducer: &impl ReadsProofs, value: &Term) -> bool {
+    !value.has_local_free()
+        && written_as_a_pattern(reducer, value, &|_: &Free| false, &mut HashMap::new())
+}
+
+/// What [`could_answer`] says of `asked` where each is told by its own key and value, and `None` where what the equations in view bring in decides one of them.
+pub fn told_by_their_keys(
+    reducer: &impl ReadsProofs,
+    asked: &[EquationInView<'_>],
+    candidate: &Term,
+    proofs: &[Free],
+) -> Option<Vec<usize>> {
+    let mut admitted = Vec::new();
+    for (at, equation) in asked.iter().enumerate() {
+        if told_by_its_key(reducer, equation, candidate, proofs)? {
+            admitted.push(at);
+        }
+    }
+
+    Some(admitted)
+}
+
+/// Whether `equation` could answer `candidate`, told by its key and its value: not where `candidate` is a value it does not say which of, and where its key names every local `candidate` does but its proofs. `None` where neither tells.
+fn told_by_its_key(
+    reducer: &impl ReadsProofs,
+    equation: &EquationInView<'_>,
+    candidate: &Term,
+    proofs: &[Free],
+) -> Option<bool> {
+    let says_which = || {
+        !equation.value.has_local_free()
+            && !ReadsProofs::names_a_loop(reducer, equation.value)
+            && could_be(candidate, equation.value)
+    };
+    if is_a_value(candidate) && !says_which() {
+        return Some(false);
+    }
+    let named = equation.key.mentions();
+
+    candidate
+        .mentions()
+        .locals()
+        .all(|name| named.contains(name) || proofs.contains(name))
+        .then_some(true)
+}
+
 /// The places, among `asked`, of the equations that could answer `candidate`: those a reduct of whose key `candidate` could be a term conversion holds equal to, read as conversion reads it and reducing only what conversion would reduce to compare it. `in_view` is every equation such a reduct may be taken under, and `proofs` the binders `candidate` names that are themselves proofs. The reduction is the caller's, and plain.
 ///
 /// Reduction substitutes only closed definition bodies and subterms of the term it is reducing, so it can introduce a *global* name and can drop a local, but of itself introduces no local the term did not already mention. An equation in view does, through the value it stands for: under `g(y)` assumed `some(x)`, a guard `pick(g(y), k)` is spelled `k(x)`. So a form is held to the binders the key names and those the equations in view bring in among them (`reaches`), where every equation in view or withheld could be an arm's own ([`first_not_an_arms_own`]). Beside one that could not, equations can say a term of itself, and a guard answered through a binder brought in hands them a term its asker never read, which is then reduced for as long as the budget lasts: there a form is held to the binders the key names alone.
@@ -378,14 +425,8 @@ pub fn could_answer(
     candidate: &Term,
     proofs: &[Free],
 ) -> Result<Vec<usize>, ReduceError> {
-    let value = is_a_value(candidate);
-    let says_which = |reducer: &_, equation: &EquationInView<'_>| {
-        !equation.value.has_local_free()
-            && !ReadsProofs::names_a_loop(reducer, equation.value)
-            && could_be(candidate, equation.value)
-    };
-    if value && !asked.iter().any(|equation| says_which(&*reducer, equation)) {
-        return Ok(Vec::new());
+    if let Some(admitted) = told_by_their_keys(&*reducer, asked, candidate, proofs) {
+        return Ok(admitted);
     }
     // A form no binder of which an equation brings in is held to the binders each key names: most are, their binders opened by another judgment. So is every form beside an equation that could not be an arm's own.
     let brought = candidate
@@ -401,22 +442,15 @@ pub fn could_answer(
     let mut read = HashMap::<Vec<Free>, bool>::new();
     let mut admitted = Vec::new();
     for (at, equation) in asked.iter().enumerate() {
-        if value && !says_which(&*reducer, equation) {
-            continue;
-        }
-        let named = equation.key.mentions();
-        // Told before the key's locals are gathered: most keys a form is put to name all it does.
-        if !candidate
-            .mentions()
-            .locals()
-            .any(|name| !named.contains(name) && !proofs.contains(name))
-        {
-            admitted.push(at);
+        if let Some(could) = told_by_its_key(&*reducer, equation, candidate, proofs) {
+            if could {
+                admitted.push(at);
+            }
             continue;
         }
         let locals = match brought {
             true => reaches(equation, in_view),
-            false => named.locals().copied().collect(),
+            false => equation.key.mentions().locals().copied().collect(),
         };
         let foreign = |name: &Free| !locals.contains(name) && !proofs.contains(name);
         if !candidate.mentions().locals().any(foreign) {

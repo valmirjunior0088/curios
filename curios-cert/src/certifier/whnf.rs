@@ -32,8 +32,8 @@ use {
     },
     curios_rules::{
         Answered, EquationInView, ReductionDriver, RefinedWritten, WeakHeadHost, answers,
-        canonical_operands, could_answer, first_not_an_arms_own, force, sticks_further_on,
-        unfold_kept_call, weak_head, widens_the_filter,
+        canonical_operands, could_answer, first_not_an_arms_own, force, leaves_the_filter,
+        sticks_further_on, told_by_their_keys, unfold_kept_call, weak_head, widens_the_filter,
     },
     curios_tracing::{profile, sample},
     std::rc::Rc,
@@ -503,40 +503,54 @@ fn answers_a_probe(
     if probes.written().iter().any(met) {
         return Ok(true);
     }
-    let held = equations_in_view(certifier);
-    let others = held
-        .iter()
-        .filter(|(index, ..)| *index != added)
-        .map(|(_, key, _)| key);
-    if widens_the_filter(
-        &value,
-        others.chain(probes.stuck().iter().map(|stuck| &stuck.form)),
-    ) {
-        return Ok(true);
-    }
-    let in_view = held.iter().map(as_filtered).collect::<Vec<_>>();
-    let withheld = equation_withheld_alone(certifier);
-    let withheld = withheld.iter().map(as_filtered).collect::<Vec<_>>();
-    // The step up turns off the forms the filter admits by what the equations bring in: every equation before the one it adds could be an arm's own, and that one could not.
-    if !probes.stuck().is_empty()
-        && first_not_an_arms_own(&*certifier, in_view.iter().chain(&withheld)) == Some([0, added])
-    {
-        return Ok(true);
-    }
     let asked = [EquationInView {
         equation: [0, added],
         key: &key,
         value: &value,
     }];
+    // The equations in view, read only where the one added does not tell by itself: each spelling above an arm is asked this at every arm.
+    let mut held = None::<Vec<(usize, Term, Term)>>;
+    if !leaves_the_filter(&*certifier, &value) {
+        let held = &*held.insert(equations_in_view(certifier));
+        let others = held
+            .iter()
+            .filter(|(index, ..)| *index != added)
+            .map(|(_, key, _)| key);
+        if widens_the_filter(
+            &value,
+            others.chain(probes.stuck().iter().map(|stuck| &stuck.form)),
+        ) {
+            return Ok(true);
+        }
+        let withheld = equation_withheld_alone(certifier);
+        let withheld = withheld.iter().map(as_filtered).collect::<Vec<_>>();
+        let in_view = held.iter().map(as_filtered).collect::<Vec<_>>();
+        // The step up turns off the forms the filter admits by what the equations bring in: every equation before the one it adds could be an arm's own, and that one could not.
+        if !probes.stuck().is_empty()
+            && first_not_an_arms_own(&*certifier, in_view.iter().chain(&withheld))
+                == Some([0, added])
+        {
+            return Ok(true);
+        }
+    }
 
     for stuck in probes.stuck() {
         let canonical = &stuck.form;
         let proofs = certifier.proofs_named(canonical)?;
-        let admitted = certifier.withholding(0, |certifier| {
-            certifier.plainly(|certifier| {
-                could_answer(certifier, &asked, &in_view, &withheld, canonical, &proofs)
-            })
-        })?;
+        let admitted = match told_by_their_keys(&*certifier, &asked, canonical, &proofs) {
+            Some(admitted) => admitted,
+            None => {
+                let held = &*held.get_or_insert_with(|| equations_in_view(certifier));
+                let in_view = held.iter().map(as_filtered).collect::<Vec<_>>();
+                let withheld = equation_withheld_alone(certifier);
+                let withheld = withheld.iter().map(as_filtered).collect::<Vec<_>>();
+                certifier.withholding(0, |certifier| {
+                    certifier.plainly(|certifier| {
+                        could_answer(certifier, &asked, &in_view, &withheld, canonical, &proofs)
+                    })
+                })?
+            }
+        };
         if admitted.is_empty() {
             continue;
         }

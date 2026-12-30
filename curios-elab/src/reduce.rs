@@ -43,8 +43,9 @@ use {
         Answered, Driver, EquationInView, HeldHeads, Judge, ReadsProofs, ReductionDriver, Reducts,
         RefinedWritten, WeakHeadHost, answers, built_by_a_call, canonical_operands,
         case_target_indices, contracted, could_answer, first_not_an_arms_own, force,
-        pinned_instance, reads_as_settled, reduce_folded, step_let, sticks_further_on,
-        unfold_kept_call, unfold_rec_apply, weak_head, widens_the_filter,
+        leaves_the_filter, pinned_instance, reads_as_settled, reduce_folded, step_let,
+        sticks_further_on, told_by_their_keys, unfold_kept_call, unfold_rec_apply, weak_head,
+        widens_the_filter,
     },
     curios_surface::{
         IntrinsicForm, IntrinsicOperand, Spellable, Spelling, intrinsic_form, intrinsic_global,
@@ -1474,40 +1475,55 @@ fn answers_a_probe(
         }
     }
 
-    let in_view = entries_in_view(context);
-    let in_view = filtered_in_view(context, &in_view);
     let asked = added
         .iter()
         .map(|(name, entry)| Filtered::new(context, name, &entry.key, &entry.value))
         .collect::<Vec<_>>();
-    for entry in &asked {
-        let others = in_view
-            .iter()
-            .filter(|other| other.equation != entry.equation)
-            .map(|other| &other.key);
-        let forms = probes.stopped().iter().map(|stuck| &stuck.probe);
-        if widens_the_filter(&entry.value, others.chain(forms)) {
-            return Ok(true);
+    // The entries in view as the filter reads them, each spelled anew in the view this is asked in, so read only where the equation added does not tell by itself: each spelling above an arm is asked this at every arm.
+    let mut in_view = None::<Vec<Filtered>>;
+    if !asked
+        .iter()
+        .all(|entry| leaves_the_filter(&*context, &entry.value))
+    {
+        let in_view = &*in_view.insert(filtered_in_view(context, &entries_in_view(context)));
+        for entry in &asked {
+            let others = in_view
+                .iter()
+                .filter(|other| other.equation != entry.equation)
+                .map(|other| &other.key);
+            let forms = probes.stopped().iter().map(|stuck| &stuck.probe);
+            if widens_the_filter(&entry.value, others.chain(forms)) {
+                return Ok(true);
+            }
         }
-    }
 
-    // The step up turns off the forms the filter admits by what the equations bring in: every equation before the one it adds could be an arm's own, and that one could not.
-    if !probes.stopped().is_empty() {
-        let withheld = filtered_withheld_alone(context);
-        let recorded = [&in_view, &withheld, &asked]
-            .into_iter()
-            .flatten()
-            .map(Filtered::read)
-            .collect::<Vec<_>>();
-        let first = first_not_an_arms_own(&*context, &recorded);
-        if first.is_some_and(|first| asked.iter().any(|entry| entry.equation == first)) {
-            return Ok(true);
+        // The step up turns off the forms the filter admits by what the equations bring in: every equation before the one it adds could be an arm's own, and that one could not.
+        if !probes.stopped().is_empty() {
+            let withheld = filtered_withheld_alone(context);
+            let recorded = [in_view, &withheld, &asked]
+                .into_iter()
+                .flatten()
+                .map(Filtered::read)
+                .collect::<Vec<_>>();
+            let first = first_not_an_arms_own(&*context, &recorded);
+            if first.is_some_and(|first| asked.iter().any(|entry| entry.equation == first)) {
+                return Ok(true);
+            }
         }
     }
 
     for stuck in probes.stopped() {
         let proofs = proofs_named(context, &stuck.probe)?;
-        let admitted = admitted_among(context, &stuck.probe, &proofs, &asked, &in_view)?;
+        let candidate = context.certifier_spelled(&stuck.probe);
+        let read = asked.iter().map(Filtered::read).collect::<Vec<_>>();
+        let admitted = match told_by_their_keys(&*context, &read, &candidate, &proofs) {
+            Some(admitted) => admitted,
+            None => {
+                let in_view = in_view
+                    .get_or_insert_with(|| filtered_in_view(context, &entries_in_view(context)));
+                admitted_among(context, &stuck.probe, &proofs, &asked, in_view)?
+            }
+        };
         for (name, entry) in admitted.iter().map(|at| &added[*at]) {
             if context.settled_key(name).is_none() {
                 settle(context, name, &entry.key)?;

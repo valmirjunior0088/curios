@@ -18,7 +18,7 @@ use {
 };
 
 /// Every function of the shared layer a judgment of this crate calls, by its crate's path.
-const ROSTER: [&str; 64] = [
+const ROSTER: [&str; 66] = [
     "curios_rules::another_case",
     "curios_rules::answers",
     "curios_rules::arm_heads",
@@ -42,6 +42,7 @@ const ROSTER: [&str; 64] = [
     "curios_rules::group_totality",
     "curios_rules::handed",
     "curios_rules::handed_member",
+    "curios_rules::leaves_the_filter",
     "curios_rules::member_named",
     "curios_rules::handed_within",
     "curios_rules::held_pairs",
@@ -64,6 +65,7 @@ const ROSTER: [&str; 64] = [
     "curios_rules::solve_indices",
     "curios_rules::sticks_further_on",
     "curios_rules::stored_calls",
+    "curios_rules::told_by_their_keys",
     "curios_rules::unfold_kept_call",
     "curios_rules::unfold_spelling",
     "curios_rules::variance_vectors",

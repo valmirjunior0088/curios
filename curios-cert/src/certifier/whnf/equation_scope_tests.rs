@@ -1589,3 +1589,40 @@ fn what_a_guard_answers_is_not_told_by_what_was_asked_before() {
     assert_eq!(unasked, past_one);
     assert_eq!(unasked, past_two);
 }
+
+/// A spelling is settled again where the equation a height adds answers a form over a binder another arm brings in, which no name of its key tells: under `f(n)` at `k + 1`, a guard stuck on `k + 1 <= 9` is `p(0)` in an arm on `f(n) <= 9`.
+#[test]
+fn a_spelling_is_settled_again_where_the_equation_added_answers_through_a_binder_brought_in() {
+    let mut certifier = certifier();
+    let [call, case, guard, unrelated, key, at_true] = under(
+        &mut certifier,
+        "f: (x: #NatType) -> #NatType, p: (x: #NatType) -> #BoolType, u: (x: #NatType) -> #BoolType, n: #NatType, k: #NatType",
+        "f(n), #NatAdd(k, 1), #{goal = #BoolType} match #NatLe(#NatAdd(k, 1), 9) | false => p(1) | true => p(0) end, u(n), #NatLe(f(n), 9), p(0)",
+    );
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(call, case)
+            .expect("the arm that brings `k` in records");
+        certifier
+            .refine(guard, term("true"))
+            .expect("the guard records");
+        certifier
+            .refine(unrelated, term("true"))
+            .expect("the unrelated equation records");
+        assert_eq!(
+            certifier.reduce(at_true.clone()).expect("reduces"),
+            at_true,
+            "the guard is the stuck match past an equation on `u(n)`"
+        );
+        certifier.scoped(|certifier| {
+            certifier
+                .refine(key, term("true"))
+                .expect("the arm's equation records");
+            assert_eq!(
+                certifier.reduce(at_true).expect("reduces").as_bool(),
+                Some(true)
+            );
+        });
+    });
+}

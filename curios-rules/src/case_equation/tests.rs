@@ -411,3 +411,55 @@ fn a_form_is_read_once_for_each_set_of_locals_its_keys_name() {
         assert_eq!(alone.map(|admitted| !admitted.is_empty()), Ok(admits));
     }
 }
+
+/// An equation whose value names no binder and is written out leaves the filter as it was: a guard's case, a number. One whose value names a binder may not, nor one that stands for a term read on, though it names none.
+#[test]
+fn an_equation_that_names_no_binder_leaves_the_filter_as_it_was() {
+    let k = Free::local(0, None);
+    let found = Term::instance(
+        Global::Authored(Authored::from(["found"])),
+        Universes::default(),
+    );
+    let reducer = Counting {
+        reduct: nat(0),
+        read: 0,
+    };
+
+    for value in [Term::intrinsic(Intrinsic::Bool(true)), nat(3)] {
+        assert!(leaves_the_filter(&reducer, &value), "{value:?}");
+    }
+    for value in [
+        Term::free_var(&k),
+        Term::intrinsic(Intrinsic::nat_add(Term::free_var(&k), nat(1))),
+        found,
+    ] {
+        assert!(!leaves_the_filter(&reducer, &value), "{value:?}");
+    }
+}
+
+/// A form is told by a key that names every binder it does but its proofs, and one over another binder is left to what the equations in view bring in.
+#[test]
+fn a_form_is_told_by_a_key_that_names_all_it_does() {
+    let [n, k] = [0, 1].map(|index| Free::local(index, None));
+    let past =
+        |name: &Free, by: usize| Term::intrinsic(Intrinsic::nat_add(Term::free_var(name), nat(by)));
+    let (over_n, holds) = (past(&n, 1), nat(1));
+    let asked = [assumed(0, &over_n, &holds)];
+    let reducer = Counting {
+        reduct: nat(0),
+        read: 0,
+    };
+
+    assert_eq!(
+        told_by_their_keys(&reducer, &asked, &past(&n, 3), &[]),
+        Some(vec![0])
+    );
+    assert_eq!(
+        told_by_their_keys(&reducer, &asked, &past(&k, 3), &[k]),
+        Some(vec![0])
+    );
+    assert_eq!(
+        told_by_their_keys(&reducer, &asked, &past(&k, 3), &[]),
+        None
+    );
+}

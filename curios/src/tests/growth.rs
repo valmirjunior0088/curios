@@ -1154,3 +1154,18 @@ fn a_chain_of_alternatives_is_certified_in_its_length() {
         "the certifier looked at {more} nodes at 256 alternatives and {fewer} at 128"
     );
 }
+
+/// A guard is kept past another by reading the one an arm adds, and no other in view: twice the guards are looked at fewer than three times as often, where each read again beside every other took more than four.
+#[test]
+fn a_guard_is_kept_past_another_with_no_other_read() {
+    let [fewer, more] = [40, 80].map(|size| looks_checking(&guard_chain(size)));
+    for (checker, (fewer, more)) in ["the elaborator", "the certifier"]
+        .into_iter()
+        .zip(fewer.into_iter().zip(more))
+    {
+        assert!(
+            more < fewer * 3,
+            "{checker} looked at {more} nodes of eighty guards and {fewer} of forty"
+        );
+    }
+}

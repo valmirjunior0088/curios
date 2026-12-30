@@ -919,3 +919,53 @@ fn a_settlement_records_nothing_asked_on_the_frames_a_judgment_stands_on() {
         .expect("reduces");
     assert!(!context.end_probes().stopped().is_empty());
 }
+
+/// A spelling is settled again where the equation a height adds answers a form over a binder another arm brings in, which no name of its key tells: under `f(c)` at `j + 1`, a guard stuck on `j + 1 < 10` is `k(0)` in an arm on `f(c) < 10`.
+#[test]
+fn a_spelling_is_settled_again_where_the_equation_added_answers_through_a_binder_brought_in() {
+    let Calls {
+        mut context,
+        b,
+        c,
+        k,
+        u,
+        ..
+    } = calls();
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let [x, f, j] = ["x", "f", "j"].map(|name| context.fresh(Some(name)));
+    context.assume(
+        &f,
+        &Term::func_type([(x, nat_type.clone())], nat_type.clone()),
+    );
+    context.assume(&j, &nat_type);
+    let brought = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&j), nat(1)));
+    let under_ten = |term: Term| Term::intrinsic(Intrinsic::nat_lt(term, nat(10)));
+    let at_true = call(&k, nat(0));
+
+    context.with_frame(|context| {
+        refine_head(context, &call(&f, Term::free_var(&c)), &brought)
+            .expect("the arm that brings `j` in registers");
+        context.with_frame(|context| {
+            refine_head(
+                context,
+                &guard_over(under_ten(brought.clone()), &k),
+                &truth(),
+            )
+            .expect("the guard registers");
+            context.with_frame(|context| {
+                refine_head(context, &call(&u, Term::free_var(&b)), &truth())
+                    .expect("the unrelated equation registers");
+                assert_eq!(
+                    super::reduce(context, at_true.clone()).expect("reduces"),
+                    at_true,
+                    "the guard is the stuck match past an equation on `u(b)`"
+                );
+                context.with_frame(|context| {
+                    refine_head(context, &under_ten(call(&f, Term::free_var(&c))), &truth())
+                        .expect("the arm's equation registers");
+                    assert_eq!(super::reduce(context, at_true).expect("reduces"), truth());
+                });
+            });
+        });
+    });
+}
