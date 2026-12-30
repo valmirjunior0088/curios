@@ -648,7 +648,9 @@ fn clipped(said: &str) -> String {
 }
 
 /// The `def`s of the library the translation declines, each holding a form its module cannot write, under their reason and in the order of their names. A report raised in one shows the term as the compiler holds it.
-const DECLINED: [&str; 6] = [
+const DECLINED: [&str; 7] = [
+    // Matches on a value an arm around it already took: its last row is typed once, with nothing known of `head`, and stands in every arm that row reaches.
+    "/std/Tui/Input/decode/flush",
     // Each holds a string past the length a report prints one whole.
     "/std/Cli/described",
     "/std/Cli/parse/switch_word",

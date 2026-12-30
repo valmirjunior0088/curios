@@ -180,3 +180,52 @@ fn a_constructors_hidden_proof_is_left_out_whatever_its_family_takes() {
     );
     assert!(boxed.contains("Box/mk(1, 3)"), "unexpected report: {boxed}");
 }
+
+#[test]
+fn a_type_that_matches_on_what_an_arm_around_it_took_is_declined() {
+    // Read back, the inner match is the arm the outer one took, which is another type. Through a function of its own each match stands alone, so that one is written.
+    let program = |stated: &str, value: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List}
+            pub def T(x: Nat, A: Type) -> Type => match x | 0 => (A) -> Nat | _ + 1 => List(A) end;
+            pub def grow(x: Nat, @A: Type, a: A) -> ${stated} => match x | 0 => (_) => 0 | _ + 1 => [a] end;
+            pub def f(x: Nat, n: Nat) -> Nat => let t: ? = ${value}; 0;
+            /std/print("")
+            "#,
+            stated,
+            value
+        )
+    };
+    let bare = "match x | 0 => (A) -> Nat | _ + 1 => List(A) end";
+
+    assert!(declined(&program(bare, "grow(x, grow(x, n))")));
+    reads_back(&program("T(x, A)", "grow(x, grow(x, n))")).unwrap();
+}
+
+/// The right side of an operator is read as an arm of its left, so a match there on the value to the left is the arm that value takes, and the type is not written so.
+#[test]
+fn a_type_that_matches_again_on_the_left_of_an_operator_is_declined() {
+    let program = |op: &str, value: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq}
+            pub def same(x: Bool, y: Bool) -> Eq()(x ${op} y, x ${op} y) => Eq/refl();
+            pub def f(x: Bool, y: Bool) -> Nat => let t: ? = same(x, ${value}); 0;
+            /std/print("")
+            "#,
+            op,
+            value
+        )
+    };
+
+    for op in ["&&", "||"] {
+        let again = "match x | true => y | false => Bool/not(y) end";
+        assert!(declined(&program(op, again)), "{op}");
+        reads_back(&program(
+            op,
+            "match y | true => x | false => Bool/not(x) end",
+        ))
+        .unwrap();
+    }
+}

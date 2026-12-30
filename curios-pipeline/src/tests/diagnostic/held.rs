@@ -224,8 +224,10 @@ fn a_redex_that_would_copy_a_match_is_shown_as_it_is_held() {
     let spaceless = |text: &str| text.split_whitespace().collect::<String>();
     for call in ["same", "w"] {
         let shown = |other: &str| {
-            let chosen = |held: String| {
-                format!("{call}(((t: Nat) => match b | true => t | false => {other} end)({held}))")
+            let chosen = |by: &str, held: String| {
+                format!(
+                    "{call}(((t: Nat) => match {by} | true => t | false => {other} end)({held}))"
+                )
             };
             spaceless(&on_one_line(&refused(&fill!(
                 r#"
@@ -233,21 +235,21 @@ fn a_redex_that_would_copy_a_match_is_shown_as_it_is_held() {
 
                 pub def same(@A: Type, a: A) -> A => a;
                 pub def w(a: Nat) -> Nat => a;
-                pub def p(b: Bool, n: Nat) -> Eq()(${nested}, 0) => Eq/refl();
+                pub def p(b: Bool, c: Bool, n: Nat) -> Eq()(${nested}, 0) => Eq/refl();
 
                 Io/pure(())
             "#,
-                nested = chosen(chosen(format!("{call}(n)"))),
+                nested = chosen("b", chosen("c", format!("{call}(n)"))),
             ))))
         };
 
         let twice = shown("t");
-        let first = format!("{call}(match b | true => {call}(n) | false => {call}(n) end)");
+        let first = format!("{call}(match c | true => {call}(n) | false => {call}(n) end)");
         let stands = format!("{call}(((t: Nat) => match b | true => t | false => t end)({first}))");
         assert!(twice.contains(&spaceless(&stands)), "{twice}");
 
         let once = shown("0");
-        let first = format!("{call}(match b | true => {call}(n) | false => 0 end)");
+        let first = format!("{call}(match c | true => {call}(n) | false => 0 end)");
         let second = format!("{call}(match b | true => {first} | false => 0 end)");
         assert!(once.contains(&spaceless(&second)), "{once}");
     }

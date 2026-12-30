@@ -27,7 +27,7 @@ use {
     curios_common::{InfixOp, Plicity, Qualifier, recurse, slot_position},
     curios_core::{Bound, Build, Shaped},
     curios_num::{Floating, Natural},
-    std::{cell::Cell, rc::Rc},
+    std::{cell::Cell, iter, rc::Rc},
 };
 
 /// `term` as a reader standing where `spelling` does writes it, its binders labelled through `mint`, or `None` where it cannot be written.
@@ -40,10 +40,17 @@ pub fn from_core(term: &Lowered, spelling: &Rc<Spelling>, mint: &Minting) -> Opt
         spelling,
         mint,
         witnesses: None,
+        matched: None,
         inferred: false,
     };
 
     within_reader(term.clone(), frame, &spelling.reader().witnesses)
+}
+
+/// An arm the walk stands in that says which case its scrutinee is: the scrutinee, and the arm outside it.
+struct Matched<'a> {
+    scrutinee: Lowered,
+    outer: Option<&'a Matched<'a>>,
 }
 
 /// The state the walk threads: the render-constant spelling, the render's mint, and the witness binders in scope.
@@ -53,6 +60,8 @@ struct Frame<'a> {
     mint: &'a Minting,
     /// The innermost witness binder in scope, chained outward. Each node lives on the stack of the arm that opened its binder.
     witnesses: Option<&'a WitnessNode<'a>>,
+    /// The arms this frame stands in, innermost first, a catch-all's aside.
+    matched: Option<&'a Matched<'a>>,
     /// Whether the term this frame is handed stands where no expected type reaches it: the head of a call or of a projection, a scrutinee. What a checked position would supply is then written, a lambda's parameter types. Read by the node the frame is handed to and by none below it ([`sub`], [`unchecked`]).
     inferred: bool,
 }
@@ -67,6 +76,7 @@ impl<'a> Frame<'a> {
             spelling: self.spelling,
             mint: self.mint,
             witnesses: Some(node),
+            matched: self.matched,
             inferred: self.inferred,
         }
     }
@@ -305,7 +315,16 @@ fn tree(term: Lowered, frame: Frame) -> Option<Term> {
     }
     if let Some((op, first, second)) = written_connective(&term) {
         let (first, second) = (first.clone(), second.clone());
-        return Some(infix((), op, sub(first, frame)?, sub(second, frame)?));
+        // The second side is read as an arm of the first.
+        let matched = Matched {
+            scrutinee: first.clone(),
+            outer: frame.matched,
+        };
+        let within = Frame {
+            matched: Some(&matched),
+            ..frame
+        };
+        return Some(infix((), op, sub(first, frame)?, sub(second, within)?));
     }
     match term.into_node() {
         Node::Core(subterm) => written_shape(subterm, frame),
@@ -1455,14 +1474,28 @@ fn written_match(elimination: curios_core::Match<Lowered>, frame: Frame) -> Opti
     let open =
         |labels: &[curios_core::Free]| labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
 
+    // Read back, a second match on what an arm around it already took is the arm it takes, which is another term.
+    if iter::successors(frame.matched, |matched| matched.outer)
+        .any(|matched| matched.scrutinee == head)
+    {
+        return None;
+    }
+    let matched = Matched {
+        scrutinee: head.clone(),
+        outer: frame.matched,
+    };
+    let within = Frame {
+        matched: Some(&matched),
+        ..frame
+    };
     let head = unchecked(head, frame)?;
     let arms = match cases {
         Cases::Bool {
             false_case,
             true_case,
         } => vec![
-            MatrixArm::of(MatchPattern::Bool(true), sub(true_case, frame)?),
-            MatrixArm::of(MatchPattern::Bool(false), sub(false_case, frame)?),
+            MatrixArm::of(MatchPattern::Bool(true), sub(true_case, within)?),
+            MatrixArm::of(MatchPattern::Bool(false), sub(false_case, within)?),
         ],
         // A dispatch by value: a numeral an arm, and the fallthrough it is required to have.
         Cases::Switch { keys, default } => {
@@ -1475,7 +1508,7 @@ fn written_match(elimination: curios_core::Match<Lowered>, frame: Frame) -> Opti
             for (value, body) in Numeral::of_keys(&keys) {
                 arms.push(MatrixArm::of(
                     MatchPattern::Numeral(NumLit { value, radix }),
-                    sub(body.clone(), frame)?,
+                    sub(body.clone(), within)?,
                 ));
             }
             arms.push(MatrixArm::of(
@@ -1505,7 +1538,7 @@ fn written_match(elimination: curios_core::Match<Lowered>, frame: Frame) -> Opti
                         tag: tag.as_string().into(),
                         args,
                     },
-                    sub(body, frame)?,
+                    sub(body, within)?,
                 ));
             }
             // The fallthrough a match may end in, standing for every constructor it does not name.
@@ -1537,9 +1570,9 @@ fn written_match(elimination: curios_core::Match<Lowered>, frame: Frame) -> Opti
                 vec![
                     MatrixArm::of(
                         numeral_pattern(Numeral::Natural(Natural::zero())),
-                        sub(empty_case, frame)?,
+                        sub(empty_case, within)?,
                     ),
-                    MatrixArm::of(succ, sub(body, frame)?),
+                    MatrixArm::of(succ, sub(body, within)?),
                 ]
             }
             Carrier::Bytes {
@@ -1557,9 +1590,9 @@ fn written_match(elimination: curios_core::Match<Lowered>, frame: Frame) -> Opti
                 vec![
                     MatrixArm::of(
                         MatchPattern::Bytes(Elements::Closed(Vec::new())),
-                        sub(empty_case, frame)?,
+                        sub(empty_case, within)?,
                     ),
-                    MatrixArm::of(MatchPattern::Bytes(atom), sub(body, frame)?),
+                    MatrixArm::of(MatchPattern::Bytes(atom), sub(body, within)?),
                 ]
             }
             Carrier::List {
@@ -1578,9 +1611,9 @@ fn written_match(elimination: curios_core::Match<Lowered>, frame: Frame) -> Opti
                 vec![
                     MatrixArm::of(
                         MatchPattern::List(Elements::Closed(Vec::new())),
-                        sub(empty_case, frame)?,
+                        sub(empty_case, within)?,
                     ),
-                    MatrixArm::of(MatchPattern::List(cons), sub(body, frame)?),
+                    MatrixArm::of(MatchPattern::List(cons), sub(body, within)?),
                 ]
             }
         },
