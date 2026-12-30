@@ -304,3 +304,37 @@ fn non_type_identity_alias_exposure_still_audits_the_complete_representation() {
         "unexpected error: {error}"
     );
 }
+
+/// A public type shows the private family that heads it to the readers of other signatures only where it writes all of it: a reader who has the family at one argument cannot write it at another.
+#[test]
+fn an_alias_shows_its_family_where_it_writes_every_argument_of_it() {
+    let program = |alias: &str| {
+        fill!(
+            r#"
+            mod M {
+                struct Tag(A : Type, B : Type) : Type { Type }
+                pub def ${alias};
+                pub def made(A : Type, B : Type, t : Tag(A, B)) -> Type => A;
+            }
+            Type
+            "#,
+            alias
+        )
+    };
+
+    run(&program("Alias(A : Type, B : Type) -> Type => Tag(B, A)"));
+    run(&program(
+        "Alias(A : Type) -> (Type) -> Type => (B : Type) => Tag(A, B)",
+    ));
+    for alias in [
+        "Alias : Type = Tag(Type, Type)",
+        "Alias(A : Type) -> Type => Tag(A, A)",
+    ] {
+        let error = run_err(&program(alias));
+
+        assert!(
+            error.contains("the public `made` names the private `Tag`"),
+            "`{alias}`: {error}"
+        );
+    }
+}

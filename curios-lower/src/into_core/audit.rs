@@ -141,7 +141,7 @@ impl<'a> NominalScope<'a> {
     }
 }
 
-/// Everyone who can see `referent`, whether by its own name, through a transparent alias that stands for it, or, for a name under an internal root, through an export that shows it ([`AudienceScope::seen`]) — beside the paths of those exports.
+/// Everyone who can see `referent`, whether by its own name, through a transparent alias that writes all of it, or, for a name under an internal root, through an export that shows it ([`AudienceScope::seen`]) — beside the paths of those exports.
 fn referent_audience(
     audiences: AudienceScope<'_>,
     aliases: &Aliases,
@@ -153,7 +153,7 @@ fn referent_audience(
     };
     let (mut audience, relays) = audiences.seen(name, item);
 
-    for alias in aliases.reaching(referent) {
+    for alias in aliases.showing(referent) {
         let Some(name) = alias.authored() else {
             continue;
         };
@@ -321,9 +321,14 @@ pub fn audit_public_exposures(
                 )
             };
 
-            // An alias states the types it writes, whatever heads it and whatever its chain ends at: `Open(Tag)`, `List(Tag)`, `{Tag, Nat}`, `F(Tag)` over a parameter `F`. What else it names is its module's, a function that computes a proposition or a length, or a proof an argument takes: who reads the alias by its name writes none of that. Asked of a name some reader cannot see alone, in the unit that declares it.
+            // An alias states the types it writes, whatever heads it and whatever its chain ends at: `Open(Tag)`, `List(Tag)`, `{Tag, Nat}`, `F(Tag)` over a parameter `F`. What else it names is its module's, a function that computes a proposition or a length, or a proof an argument takes: who reads the alias by its name writes none of that. The declaration that heads it is passed over: a public type may be a private one at some argument, which shows that one alone ([`Aliases::showing`]). Asked of a name some reader cannot see alone, in the unit that declares it.
             for alias in traversed {
-                for name in alias.dependencies.iter().flatten() {
+                let beside_its_head = alias
+                    .dependencies
+                    .iter()
+                    .flatten()
+                    .filter(|name| Some(**name) != alias.target);
+                for name in beside_its_head {
                     let seen = audit_dependencies(audiences, aliases, &exposure, &item, [*name]);
                     if let Err(unseen) = seen
                         && scope.is_type(name, aliases)

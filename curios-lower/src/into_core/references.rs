@@ -226,6 +226,8 @@ pub struct AliasEdge {
     /// Whether the definition is declared as a type, as its own type is written ([`curios_core::Declared::defined`]).
     pub is_type: bool,
     pub target: Option<curios_core::Global>,
+    /// Whether whoever writes the alias writes whatever its target does ([`Lowered::reaches_all_of_its_target`]).
+    pub whole: bool,
     pub dependencies: Option<Vec<curios_core::Global>>,
 }
 
@@ -242,6 +244,7 @@ fn alias_of(type_: &Lowered, body: &Lowered) -> Option<AliasEdge> {
     (is_type || target.is_some()).then(|| AliasEdge {
         is_type,
         target,
+        whole: body.reaches_all_of_its_target(),
         dependencies: (is_type && !body.is_answered_by_a_match())
             .then(|| globals(&body.mentions())),
     })
@@ -279,20 +282,34 @@ impl Aliases {
         self.edges.get(name)
     }
 
-    /// Every alias that reaches `referent`, directly or through another alias. A name is as visible as the widest alias that stands for it, so an exported alias carries its target's audience even when the target itself is private.
+    /// Every alias that reaches `referent`, directly or through another alias. Whoever sees one can ask for what the referent answers at some argument, whether or not they can write it at every one ([`Aliases::showing`]).
     ///
     /// Walked from the name asked, each alias met once, two that stand for one another each reaching both: what an audit reads is then what stands for the names it asks of, where the closure of every name holds the square of a chain.
     pub fn reaching(&self, referent: &curios_core::Global) -> BTreeSet<curios_core::Global> {
-        let mut reaching = BTreeSet::new();
+        self.standing_for(referent, |_| true)
+    }
+
+    /// Every alias by which whoever sees it writes whatever `referent` writes: those of [`Aliases::reaching`] that are whole at each step.
+    pub fn showing(&self, referent: &curios_core::Global) -> BTreeSet<curios_core::Global> {
+        self.standing_for(referent, |edge| edge.whole)
+    }
+
+    /// The aliases that lead to `referent` by edges `followed` admits, itself aside.
+    fn standing_for(
+        &self,
+        referent: &curios_core::Global,
+        followed: impl Fn(&AliasEdge) -> bool,
+    ) -> BTreeSet<curios_core::Global> {
+        let mut standing = BTreeSet::new();
         let mut pending = vec![*referent];
         while let Some(name) = pending.pop() {
             for source in self.sources.get(&name).into_iter().flatten() {
-                if reaching.insert(*source) {
+                if self.edges.get(source).is_some_and(&followed) && standing.insert(*source) {
                     pending.push(*source);
                 }
             }
         }
 
-        reaching
+        standing
     }
 }

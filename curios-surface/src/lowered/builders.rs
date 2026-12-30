@@ -11,6 +11,7 @@ use {
     curios_common::{InfixOp, recurse},
     curios_core::{Apply, Build, Declared, Extent, Func, Global, Intrinsic, Subterm},
     curios_num::Binary,
+    std::collections::BTreeSet,
 };
 
 /// A registered function or constructor, written and applied — the absolute core identity a registry slot denotes, so privacy is no obstacle: these are already-resolved core references, not surface names, whose instance elaboration chooses.
@@ -195,6 +196,27 @@ impl Lowered {
             &**self.answer(),
             Node::Core(Subterm::Match(_)) | Node::Transient(Transient::Matrix(_))
         )
+    }
+
+    /// Whether this alias writes whatever the declaration that heads it does: its name alone, or applied to parameters of the alias's own, each once, in any order. `Flip(A, B) => Pair(B, A)` does, and `Zero => Tag(0)` writes one.
+    pub fn reaches_all_of_its_target(&self) -> bool {
+        // A family named one parameter at a time takes them in functions nested in one another. A `let` is no parameter, so none is looked past.
+        let mut answer = self;
+        while let Node::Core(Subterm::Func(Func { telescope, .. })) = &**answer {
+            answer = telescope.terminal();
+        }
+        match &**answer {
+            Node::Transient(Transient::Name(_)) => true,
+            Node::Core(Subterm::Apply(apply)) => {
+                let mut met = BTreeSet::new();
+                matches!(&*apply.head, Node::Transient(Transient::Name(_)))
+                    && apply.params().all(|param| {
+                        matches!(&**param, Node::Core(Subterm::Var(var))
+                            if var.as_bound().is_some_and(|index| met.insert(index)))
+                    })
+            }
+            _ => false,
+        }
     }
 
     /// What this value answers, read as it is written: itself under its parameters and past the `let`s it opens with.
