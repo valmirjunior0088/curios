@@ -740,7 +740,7 @@ fn defs_in_runs(
         .collect()
 }
 
-/// **A report's term reads back.** Beside every `def` of the library two declarations are written: its type and its body as a report raised in it prints them, and a proof by `Eq/refl()` that what those declare is the `def`. The files are lowered and elaborated as the library, over the archive, and the certifier walks what comes of it. So each printed term is accepted where its reader stands, and is the term it was printed from by the conversion of each checker, at the universe levels that checker is handed: a printed term states none, and elaboration solves for them. A `def` not shown to end is named by no type, so what is written for one is that it has its printed type.
+/// **A report's term reads back.** Beside every `def` of the library two declarations are written: its type and its body as a report raised in it prints them, and a proof by `Eq/refl()` that what those declare is the `def`. The files are lowered and elaborated as the library, over the archive, and the certifier walks what comes of it. So each printed term is accepted where its reader stands, and is the term it was printed from by the conversion of each checker, at the universe levels that checker is handed: a printed term states none, and elaboration solves for them. Of a recursion not shown to end, which has no value past its own item, the proof is of a copy: its text under another name, which calls the `def` and so is no recursion.
 ///
 /// A `def` the translation declines, one naming what its module cannot among them, has nothing written beside it, and each is listed ([`DECLINED`]). One refused as printed, or whose proof is, is found by leaving it out and compiling again, so every `def` that does not read back is named, and not the first alone ([`REFUSED`], [`UNPROVED`]); and the proofs the certifier refuses are listed with the `def`s they are of ([`UNCERTIFIED`]).
 ///
@@ -891,9 +891,20 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                             return Vec::new();
                         };
 
+                        // Past its own item a recursion not shown to end has no value, so nothing shows it to be its printed form. Its text under another name calls the `def` where the `def` calls itself, as the printed form does: that copy is no recursion, unfolds, and is what the printed form is held to.
+                        let copied = std
+                            .traces()
+                            .classified(&name)
+                            .and_then(|classified| classified.totality)
+                            .is_some_and(|totality| totality.is_unfounded())
+                            .then(|| format!("{label}_as_written"));
                         let (printed, same) =
                             (format!("{label}_as_printed"), format!("{label}_reads_back"));
-                        for (added, is_proof) in [(&printed, false), (&same, true)] {
+                        for (added, is_proof) in copied
+                            .iter()
+                            .map(|copied| (copied, false))
+                            .chain([(&printed, false), (&same, true)])
+                        {
                             let added = Global::Authored(module.declaring(added.as_str()));
                             assert!(
                                 !definitions.contains_key(&added),
@@ -903,19 +914,9 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                             );
                             beside.insert(added, (name, is_proof));
                         }
-                        // A `def` not shown to end may unfold nowhere, so `Eq/refl()` does not show it to be its printed form: what is written for one is that it has the printed type.
-                        let total = std
-                            .traces()
-                            .classified(&name)
-                            .and_then(|classified| classified.totality)
-                            .is_some_and(|totality| totality.is_total());
-                        let (stated, by) = match total {
-                            true => (
-                                parsed(&format!("/std/Eq/Eq()({label}, {printed})"), name),
-                                parsed("/std/Eq/refl()", name),
-                            ),
-                            false => (type_.clone(), parsed(label, name)),
-                        };
+                        let held_to = copied.as_deref().unwrap_or(label);
+                        let stated = parsed(&format!("/std/Eq/Eq()({held_to}, {printed})"), name);
+                        let by = parsed("/std/Eq/refl()", name);
                         let declared = |label: String, type_, body| TopDef {
                             doc: None,
                             core: (),
@@ -923,8 +924,16 @@ fn every_def_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                             label: Label::from(label),
                             signature: DefSignature::Name { type_, body },
                         };
+                        let mut added =
+                            vec![declared(printed, type_, body), declared(same, stated, by)];
+                        added.extend(copied.map(|copied| TopDef {
+                            doc: None,
+                            vis_pub: false,
+                            label: Label::from(copied),
+                            ..member.clone()
+                        }));
 
-                        vec![declared(printed, type_, body), declared(same, stated, by)]
+                        added
                     });
 
                     ((*path).clone(), tree.printed(&SYNTAX).to_string())
