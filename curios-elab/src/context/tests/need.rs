@@ -691,19 +691,35 @@ fn a_proof_applies_a_name_of_its_unit_once_the_walk_offers_them() {
     }
 }
 
-/// A name of the unit that is not in scope is applied by no proof and needed by none, offered or not: the walk asked for the vocabulary before it offered any of it, so one that is missing was refused.
+/// A name of the unit that is not in scope is applied by no proof and needed by none, offered or not: one that finished and is not in scope was refused.
 #[test]
 fn a_proof_needs_no_name_of_its_unit() {
     let mut context = context();
     let [a, b] = unit_of_two(&mut context);
     context.attempt(&[b]);
     context.enter_item(Some(b));
-
     assert!(!context.proof_may_apply(&a));
-    context.offer_lemmas();
-    assert!(!context.proof_may_apply(&a));
-
     assert!(context.take_needs().is_empty());
+
+    context.finish(&[a]);
+    context.offer_lemmas();
+    context.attempt(&[b]);
+    context.enter_item(Some(b));
+    assert!(!context.proof_may_apply(&a));
+    assert!(context.take_needs().is_empty());
+}
+
+/// A name of the unit that has not finished once its lemmas are on offer is one the vocabulary leaves out, and the proof that asks for it is told so and not that there is none.
+#[test]
+#[should_panic(expected = "`EntailmentSyntax::targets` leaves it out")]
+fn a_proof_that_asks_for_a_name_the_vocabulary_leaves_out_stops() {
+    let mut context = context();
+    let [a, b] = unit_of_two(&mut context);
+    context.offer_lemmas();
+    context.attempt(&[b]);
+    context.enter_item(Some(b));
+
+    context.proof_may_apply(&a);
 }
 
 /// Whether a witness stands at a key is asked of every witness the unit declares, so the answer is one whichever of them has elaborated.

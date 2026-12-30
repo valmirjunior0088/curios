@@ -73,7 +73,7 @@ impl<'s> Context<'s> {
         self.underway.needs.reads(name);
     }
 
-    /// Whether a proof the elaborator writes for the declaration being elaborated may apply `name`. A name another unit declares is applied wherever it is in scope. A name this unit declares is one of the prover's vocabulary, which the unit's walk elaborates before anything else, with every declaration it reads, and offers only from then on: so the vocabulary and what it reads are proved without it, every other declaration finds all of it elaborated, and what a declaration's proof is built from follows what the vocabulary reads, never where either is written or which of them was asked for first. A lemma that is on offer and not in scope was refused ([`Context::is_refused_lemma`]), and is applied by nothing.
+    /// Whether a proof the elaborator writes for the declaration being elaborated may apply `name`. A name another unit declares is applied wherever it is in scope. A name this unit declares is one of the prover's vocabulary, which the unit's walk elaborates before anything else, with every declaration it reads, and offers only from then on: so the vocabulary and what it reads are proved without it, every other declaration finds all of it elaborated, and what a declaration's proof is built from follows what the vocabulary reads, never where either is written or which of them was asked for first. A lemma that is on offer and not in scope was refused ([`Context::is_refused_lemma`]), and is applied by nothing. One that has not finished by then is one the list of the vocabulary leaves out, which stops the compiler: whether a proof is found would follow what had finished when.
     ///
     /// **A lemma of the unit is read only where the unit's lemmas are on offer.** Before that the answer is no whatever the lemma is, so what is noted is that none was on offer and nothing of the lemma: a trace asked again then waits for no lemma its elaboration did not read.
     pub(crate) fn proof_may_apply(&self, name: &Global) -> bool {
@@ -84,6 +84,11 @@ impl<'s> Context<'s> {
             if !self.underway.offering {
                 return false;
             }
+            assert!(
+                !self.underway.needs.waits_for(name),
+                "a proof asks for '{}', which its unit's walk has not finished: `EntailmentSyntax::targets` leaves it out",
+                name.faithful()
+            );
         }
         self.asks(name, Question::Signature);
 
