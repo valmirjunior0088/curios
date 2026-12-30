@@ -2,18 +2,18 @@
 //!
 //! Two intrinsics are equal when they are the same operation applied to convertible operands. That is a congruence rule rather than a computation rule — the computation already happened, since both sides arrived reduced and a foldable operation would have folded. Where an unsolved metavariable holds a side stuck it has not, and the rule is one way for the two to be equal, asked as [`Convert::convert_stuck_intrinsic`] asks it.
 //!
-//! The rule is stated *generically* rather than as one arm per operation, and once for both checkers: `curios-rules`'s `convert_intrinsics` decides a pair by its constructors and reads the congruence off the traversal that defines an intrinsic's operands. A hand-written pair match over a roster of upwards of a hundred entries is a list whose omissions are silent — `convert` short-circuits on syntactic identity before reaching here, so a missing arm only surfaces on two spellings that are convertible without being identical, as a *hard mismatch* rather than a postponement. What this module keeps is the elaborator's own part: its preparation, its packed-literal view, and its discharge.
+//! The rule is stated *generically* rather than as one arm per operation, and once for both checkers: `curios-rules`'s `convert_intrinsics` decides a pair by its constructors and reads the congruence off the traversal that defines an intrinsic's operands. A hand-written pair match over a roster of upwards of a hundred entries is a list whose omissions are silent — `convert` short-circuits on syntactic identity before reaching here, so a missing arm only surfaces on two spellings that are convertible without being identical, as a *hard mismatch* rather than a postponement. What this module keeps is the elaborator's own part: its preparation, how two runs are taken apart at their ends, and its discharge.
 
 use {
-    super::{Beside, Convert, Cut, Outcome as Compared, Settled, convert_under, split},
+    super::{Beside, Convert, Outcome as Compared, Settled, convert_under},
     crate::{Context, zonk_solved_term_metas},
     curios_core::{
         Build, Cost, Free, Global, Hearing, Intrinsic, Member, ReduceError, Reducer, Sequence,
         Subterm, Term, Universes,
     },
-    curios_num::{Binary, Natural},
+    curios_num::Natural,
     curios_rules::{By, IntrinsicDriver, Obligation, Outcome, convert_intrinsics},
-    std::rc::Rc,
+    std::{rc::Rc, slice},
 };
 
 /// What one pair of operands comes to, asked on its own with nothing it would solve kept ([`Convert::operand_asked`]).
@@ -132,7 +132,7 @@ impl Convert {
         Ok(Settled::Decided(true))
     }
 
-    /// What two concatenations open with, and what follows it. Where nothing is unsolved in one of the two pairs, or the first converts as it stands, what is left has one answer: a part both sides share comes off either end. Otherwise where one operand ends and the next begins is a choice, and the pair waits.
+    /// What two concatenations open with, and what follows it. Where nothing is unsolved in one of the two pairs, where the first converts as it stands, or where what follows is of one known length on both sides, what is left has one answer: a part both sides share comes off either end. Otherwise where one operand ends and the next begins is a choice, and the pair waits.
     fn compare_joined(
         &mut self,
         context: &mut Context,
@@ -150,6 +150,11 @@ impl Convert {
         }
 
         let [firsts, rests] = parts;
+        if known_len(&rests.this).is_some_and(|length| Some(length) == known_len(&rests.that)) {
+            self.enqueue_all([firsts, rests]);
+            return Ok(Settled::Decided(true));
+        }
+
         Ok(match self.operand_asked(context, &firsts)? {
             Asked::Stands => {
                 self.enqueue_all([rests]);
@@ -240,174 +245,131 @@ impl IntrinsicDriver for Elaborating<'_, '_> {
         }
     }
 
-    /// Solving-side only. The packed-literal view undoes exactly the constant folding that removed the spine spelling from the literal side — `append(0x[], 0x01)` folds to `0x[0x01]`, and no shape congruence relates the folded form to `append(0x[], ?h)` — and the list view pairs what two lists are written to lead with, where the congruence would compare a run of one length with a run of another. The reducer's laws are untouched, and once the goals commit their solutions the two spellings agree by plain reduction, so the certifier needs no matching rule.
+    /// Two sequences nothing comes off the fronts of: taken apart at what both end with ([`taken_at_their_ends`]), and refused where one is shorter than what the other is known to hold.
     fn split_sequences(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool> {
-        packed_literal_view(self.cmp, this, that).or_else(|| list_view(self.cmp, this, that))
-    }
-}
-
-/// Decompose a nonempty (or empty) packed literal against an `append`/`concat` spine, when the spine's segment lengths determine the split. `None` when the pair is not literal-versus-spine or a middle segment's length is unknown — the caller's congruence (and the drain's metavariable parking) keep their own handling. `Some(false)` is a definite structural length clash: segment lengths are fixed by the spine's shape, so no metavariable solution can repair them.
-fn packed_literal_view(cmp: &mut Convert, this: &Intrinsic, that: &Intrinsic) -> Option<bool> {
-    match (literal_of(this), literal_of(that)) {
-        (Some(lit), None) => split_against(cmp, lit, that),
-        (None, Some(lit)) => split_against(cmp, lit, this),
-        _ => None,
-    }
-}
-
-fn literal_of(intrinsic: &Intrinsic) -> Option<&Binary> {
-    match intrinsic {
-        Intrinsic::Bytes(value) => Some(value),
-        _ => None,
-    }
-}
-
-/// The number of atoms `term` denotes where it is read to its end: `None` for anything symbolic-length (a variable, a slice, a metavariable).
-fn known_len(term: &Term) -> Option<Natural> {
-    let empty = |term: &Term| *term == Sequence::Bytes.empty();
-    match Sequence::Bytes.counted(term) {
-        Some((length, rest)) => empty(&rest).then_some(length),
-        None => empty(term).then(Natural::zero),
-    }
-}
-
-/// The literal's atoms `lo..hi` as a `Bytes` literal.
-fn literal_slice(value: &Binary, lo: usize, hi: usize) -> Term {
-    Term::intrinsic(Intrinsic::Bytes(Binary::from_bytes(
-        value.as_bytes()[lo..hi].to_vec(),
-    )))
-}
-
-/// The literal's atom at `index` as the element intrinsic an `append` operand carries: a `Byte`.
-fn literal_atom(value: &Binary, index: usize) -> Term {
-    Term::intrinsic(Intrinsic::Byte(value.as_bytes()[index]))
-}
-
-/// Split `lit` against one spine node, enqueuing the aligned sub-goals.
-fn split_against(cmp: &mut Convert, lit: &Binary, spine: &Intrinsic) -> Option<bool> {
-    let len = lit.len();
-    match spine {
-        // `append(base, atom) = base ++ [atom]`: the last literal atom pairs with `atom`, the rest with `base`. An empty literal against an always-nonempty `append` is a definite clash.
-        Intrinsic::BytesAppend {
-            bytes: base,
-            element: atom,
-        } => {
-            if len == 0 {
-                return Some(false);
-            }
-            cmp.enqueue(By::Lookup, base.clone(), literal_slice(lit, 0, len - 1));
-            cmp.enqueue(By::Lookup, atom.clone(), literal_atom(lit, len - 1));
-            Some(true)
-        }
-        // `concat` splits at its segments' known lengths, consumed left to right, one trailing unknown-length segment taking the remainder ([`split`]). Each segment is related to its range of the literal as the split reaches it, so a split that clashes or abstains has already related the segments before where it stopped.
-        Intrinsic::BytesConcat { operands } => {
-            let lengths = operands.iter().map(known_len).collect::<Vec<_>>();
-            let split = split(&lengths, len);
-            for (operand, range) in operands.iter().zip(split.ranges) {
-                cmp.enqueue(
-                    By::Lookup,
-                    operand.clone(),
-                    literal_slice(lit, range.start, range.end),
-                );
-            }
-            match split.cut {
-                Cut::Whole => Some(true),
-                Cut::Clash => Some(false),
-                Cut::Undetermined => None,
-            }
-        }
-        _ => None,
-    }
-}
-
-/// A list as the elements it is written to lead with and the operands that follow them: a literal is all leading, and a concatenation leads with its literal operands up to the first that is none.
-struct Led<'a> {
-    element: &'a Term,
-    leading: Vec<Term>,
-    rest: Vec<Term>,
-}
-
-impl Led<'_> {
-    fn of(intrinsic: &Intrinsic) -> Option<Led<'_>> {
-        match intrinsic {
-            Intrinsic::List { element, items } => Some(Led {
-                element,
-                leading: items.to_vec(),
-                rest: Vec::new(),
-            }),
-            Intrinsic::ListConcat { element, operands } => {
-                let mut leading = Vec::new();
-                let mut rest = Vec::new();
-
-                for operand in operands {
-                    match &**operand {
-                        Subterm::Intrinsic(Intrinsic::List { items, .. }) if rest.is_empty() => {
-                            leading.extend(items.iter().cloned());
-                        }
-                        _ => rest.push(operand.clone()),
-                    }
-                }
-
-                Some(Led {
-                    element,
-                    leading,
-                    rest,
-                })
-            }
-            _ => None,
-        }
-    }
-
-    /// The list's own type, which a remainder is compared at.
-    fn type_(&self) -> Term {
-        Term::intrinsic(Intrinsic::ListType(self.element.clone()))
-    }
-
-    /// What is left once `paired` leading elements are spoken for, as the list it spells: the other leading elements as a literal, then the operands, a lone operand as itself so that a bare metavariable is what the solver meets.
-    fn remainder(&self, paired: usize) -> Term {
-        let literal = |items: Vec<Term>| {
-            Term::intrinsic(Intrinsic::List {
-                element: self.element.clone(),
-                items: items.into(),
-            })
+        let (sequence, _) = Sequence::of(this).zip(Sequence::of(that))?;
+        let [this, that] = [this, that].map(|run| Term::intrinsic(run.clone()));
+        let too_short = |run: &Term, other: &Term| {
+            known_len(run).is_some_and(|length| length < least_len(other))
         };
-        let leading = self.leading[paired..].to_vec();
-
-        match (leading.is_empty(), self.rest.as_slice()) {
-            (true, []) => literal(Vec::new()),
-            (true, [only]) => only.clone(),
-            (false, []) => literal(leading),
-            (true, rest) => Term::intrinsic(Intrinsic::list_concat(
-                self.element.clone(),
-                rest.iter().cloned(),
-            )),
-            (false, rest) => Term::intrinsic(Intrinsic::list_concat(
-                self.element.clone(),
-                [literal(leading)].into_iter().chain(rest.iter().cloned()),
-            )),
+        if too_short(&this, &that) || too_short(&that, &this) {
+            return Some(false);
         }
+        self.cmp
+            .enqueue_all(taken_at_their_ends(&sequence, &this, &that)?);
+
+        Some(true)
     }
 }
 
-/// Two lists that each lead with written elements, one of them going on past its own: the elements are paired as far as the shorter run goes, and what each side has left is one more goal. `[?h, ..?l]` against `[y, x, ..t]` pairs `?h` with `y` and leaves `?l` against `[x, ..t]`, where the congruence would compare the run `[?h]` with the run `[y, x]` and stop at their lengths.
-///
-/// A split and no guess, because a list is the free monoid on its elements: two lists that each begin with an element are equal exactly when those elements are and what follows them is. `None` where a side is no list or leads with no element, and where both are literals, which the congruence already compares element by element.
-fn list_view(cmp: &mut Convert, this: &Intrinsic, that: &Intrinsic) -> Option<bool> {
-    let (this, that) = (Led::of(this)?, Led::of(that)?);
-    let paired = this.leading.len().min(that.leading.len());
-
-    if paired == 0 || (this.rest.is_empty() && that.rest.is_empty()) {
+/// The number of generators `run`, a `Bytes` or a list, denotes where it is read to its end: `None` for anything symbolic-length (a variable, a slice, a metavariable).
+fn known_len(run: &Term) -> Option<Natural> {
+    let Subterm::Intrinsic(read) = &**run else {
         return None;
+    };
+    let sequence = Sequence::of(read)?;
+    let empty = sequence.empty();
+    match sequence.counted(run) {
+        Some((length, rest)) => (rest == empty).then_some(length),
+        None => (*run == empty).then(Natural::zero),
+    }
+}
+
+/// The operands of a concatenation.
+fn joined(run: &Term) -> Option<&[Term]> {
+    match &**run {
+        Subterm::Intrinsic(
+            Intrinsic::BytesConcat { operands } | Intrinsic::ListConcat { operands, .. },
+        ) => Some(operands),
+        _ => None,
+    }
+}
+
+/// The least number of generators `run` holds: those of each part it joins whose length is known.
+fn least_len(run: &Term) -> Natural {
+    let mut least = Natural::zero();
+    for length in joined(run)
+        .unwrap_or(slice::from_ref(run))
+        .iter()
+        .filter_map(known_len)
+    {
+        least += length;
     }
 
-    for (left, right) in this.leading.iter().zip(&that.leading) {
-        cmp.enqueue(By::Type(this.element.clone()), left.clone(), right.clone());
-    }
-    cmp.enqueue(
-        By::Type(this.type_()),
-        this.remainder(paired),
-        that.remainder(paired),
-    );
+    least
+}
 
-    Some(true)
+/// How many generators follow the first part of `run` that none is read off, where that is known: `None` for a run read to its end, and where none follow.
+fn past_what_stands(sequence: &Sequence, run: &Term) -> Option<Natural> {
+    let rest = match sequence.counted(run) {
+        Some((_, rest)) => rest,
+        None => run.clone(),
+    };
+    let (_, after) = joined(&rest)?.split_first()?;
+
+    known_len(&sequence.concat(after.to_vec())).filter(|length| !length.is_zero())
+}
+
+/// `run` cut ahead of the last `count` of its generators: what stands ahead of them, and they. `None` where that many are not read off its end.
+fn cut_ahead_of(sequence: &Sequence, run: &Term, mut count: Natural) -> Option<[Term; 2]> {
+    let mut ahead = vec![run.clone()];
+    let mut ended = Vec::new();
+    while !count.is_zero() {
+        let part = ahead.pop()?;
+        if let Some(length) = known_len(&part).filter(|length| *length <= count) {
+            count = count.monus(&length);
+            ended.push(part);
+        } else if let Some(operands) = joined(&part) {
+            ahead.extend(operands.iter().cloned());
+        } else {
+            // A literal that holds more than what is left to take is cut.
+            let left = usize::try_from(&count).ok()?;
+            let [before, after] = match &*part {
+                Subterm::Intrinsic(Intrinsic::Bytes(run)) => {
+                    let at = run.len().checked_sub(left)?;
+                    [run.slice(0, at)?, run.slice(at, run.len())?]
+                        .map(|run| Term::intrinsic(Intrinsic::Bytes(run)))
+                }
+                Subterm::Intrinsic(Intrinsic::List { element, items }) => {
+                    let at = items.len().checked_sub(left)?;
+                    [items[..at].to_vec().into(), items.from_start(at)].map(|items| {
+                        Term::intrinsic(Intrinsic::List {
+                            element: element.clone(),
+                            items,
+                        })
+                    })
+                }
+                _ => return None,
+            };
+            ahead.push(before);
+            ended.push(after);
+            break;
+        }
+    }
+    ended.reverse();
+
+    Some([sequence.concat(ahead), sequence.concat(ended)])
+}
+
+/// Two runs taken apart at what both end with: the last generators of each, as many on both sides, and what stands ahead of them. `None` where no one cut serves both.
+///
+/// **Each side is what it is cut into by reduction alone.** A concatenation computes on its first part, so past a part that stands `[..xs, 2, 3]` is `[..[..xs, 2], 3]` by `/std/List/concat/assoc` and by no step, and a metavariable solved to `[..xs, 2]` would make a term the certifier refuses. So a run that stands is cut ahead of all that follows what stands or nowhere, and one read to its end is cut anywhere.
+///
+/// **No choice is made.** A run is the free monoid on its generators, so the two are one only where both pairs are, whatever is not known of what stands ahead.
+fn taken_at_their_ends(sequence: &Sequence, this: &Term, that: &Term) -> Option<[Obligation; 2]> {
+    let count = match [this, that].map(|run| past_what_stands(sequence, run)) {
+        [Some(count), Some(other)] if count == other => count,
+        [Some(count), None] if known_len(that).is_some() => count,
+        [None, Some(count)] if known_len(this).is_some() => count,
+        _ => return None,
+    };
+    let [ahead, ended] = cut_ahead_of(sequence, this, count.clone())?;
+    let [other_ahead, other_ended] = cut_ahead_of(sequence, that, count)?;
+    let goal = |this, that| Obligation {
+        by: By::Type(sequence.type_()),
+        this,
+        that,
+    };
+
+    Some([goal(ended, other_ended), goal(ahead, other_ahead)])
 }

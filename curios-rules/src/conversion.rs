@@ -26,7 +26,7 @@ pub trait IntrinsicDriver: Reducer {
     /// An intrinsic as this checker reads it before the chain does. The elaborator substitutes the metavariables it has solved, since two spellings of one sequence pair their generators only once a solved one is spliced; the certifier, handed finished terms, reads it as it is.
     fn prepare(&mut self, intrinsic: Intrinsic) -> Intrinsic;
 
-    /// Split two sequences no congruence relates into goals the driver holds: a `Bytes` literal against an `append` or `concat` spine, at the spine's known lengths, and two lists that lead with written elements, one of them going on past its own, element by element. `Some(true)` once those goals are the driver's, `Some(false)` on a length clash no solution can repair, and `None` where the two do not split. The certifier splits none, since it compares what the elaborator's solutions already made agree by reduction.
+    /// Split two sequences no congruence relates, and off whose fronts nothing comes, into goals the driver holds: what both end with, and what stands ahead of it. `Some(true)` once those goals are the driver's, `Some(false)` where one is shorter than what the other holds, which no solution can repair, and `None` where the two do not split. The certifier splits none, since it compares what the elaborator's solutions already made agree by reduction.
     fn split_sequences(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool>;
 }
 

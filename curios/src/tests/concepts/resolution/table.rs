@@ -469,3 +469,45 @@ fn a_witness_that_does_not_fit_is_told_where_it_parts() {
         );
     }
 }
+
+/// A witness over a run that grows at its end answers a goal as one over a run that grows at its front does, for a list as for bytes. A goal's run that is written out, or that has one element past what nobody knows, has its last element and what stands ahead of it for the one answer there is. With two past it, `[..ys, 3, 4]` is `[..[..ys, 3], 4]` by `/std`'s lemma and by no step, and none answers. Neither is a run that ends in no element, or in another one, answered.
+#[test]
+fn a_witness_over_a_run_that_ends_in_an_element_answers_its_goal() {
+    for (carrier, element, prefix) in [("Bytes", "Byte", "0x"), ("List(Nat)", "Nat", "")] {
+        let source = |binders: &str, last: &str, goal: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, List, Bytes, Byte}
+                pub concept Tagged(T: Type): Type { tag: Nat }
+                pub induct Row: (${carrier}) -> Type | row(b: ${carrier}): (b) end
+                satisfy (${binders}) -> Tagged(Row(${prefix}[..xs, ${last}])) { tag = 7 }
+                pub def asked(@T: Type, use Tagged(T)) -> Nat => Tagged/tag(@T);
+                pub def read(ys: ${carrier}) -> Nat => asked(@Row(${prefix}${goal}));
+                /std/print(Nat/to_str(read(${prefix}[9])))
+                "#,
+                carrier,
+                binders,
+                prefix,
+                last,
+                goal,
+            )
+        };
+        let front = format!("@xs: {carrier}");
+        let any = format!("{front}, @x: {element}");
+
+        for goal in ["[1, 2]", "[..ys, 3]", "[1, ..ys, 3]"] {
+            assert_eq!(run(&source(&any, "x", goal)), b"7", "{carrier}: {goal}");
+        }
+        for (binders, last, goal) in [
+            (&any, "x", "[]"),
+            (&any, "x", "[..ys, 3, 4]"),
+            (&front, "4", "[..ys, 3]"),
+        ] {
+            let report = error(&source(binders, last, goal));
+            assert!(
+                report.contains("no witness"),
+                "{carrier}, {last}: {goal}: {report}"
+            );
+        }
+    }
+}

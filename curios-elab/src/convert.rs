@@ -25,9 +25,6 @@ pub use pairs::*;
 mod sort;
 pub use sort::*;
 
-mod split;
-use split::*;
-
 mod steps;
 use steps::*;
 pub use steps::{run_out, unfolded_to};

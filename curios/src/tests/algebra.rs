@@ -1,4 +1,4 @@
-//! What an operation's steps decide beside the rows of the law suite: a step at an instance that opens more of them, a metavariable solved through one and through the packed-literal view, and a type that eliminates what a step decides — each through both checkers.
+//! What an operation's steps decide beside the rows of the law suite: a step at an instance that opens more of them, a metavariable solved through one and from a literal's bytes, and a type that eliminates what a step decides — each through both checkers.
 
 use crate::test_support::*;
 
@@ -33,9 +33,9 @@ fn a_metavariable_is_solved_through_the_cancellation() {
     );
 }
 
-// A metavariable is solved through the packed-literal view: `0x[h]` is `append(0x[], ?h)`, which no shape congruence relates to the folded literal `0x[7]`, so the elaborator splits the literal at the spine's known lengths and solves `?h` from the last byte. The certifier then sees the solution, and the two spellings agree by reduction.
+// A metavariable is solved from a literal byte: `0x[h]` is `append(0x[], ?h)`, which no shape congruence relates to the folded literal `0x[7]`, so the two are read from their fronts, which solves `?h` from the literal's byte. The certifier then sees the solution, and the two spellings agree by reduction.
 #[test]
-fn a_metavariable_is_solved_through_the_packed_literal_view() {
+fn a_metavariable_is_solved_from_a_literal_byte() {
     assert_eq!(
         run(r#"
         use /std/{Byte, Bytes, Eq, Nat}
@@ -46,7 +46,7 @@ fn a_metavariable_is_solved_through_the_packed_literal_view() {
     );
 }
 
-// The concatenation twin: `0x[h, ..t]` is the one-byte `append(0x[], ?h)` followed by `?t`. A symbolic head stops the prefix strip at once, so the view cuts the literal at the head's known length, the unknown tail taking the rest, and solves `?h` as `1` and `?t` as `0x[2, 3]`.
+// The concatenation twin: `0x[h, ..t]` is the one-byte `append(0x[], ?h)` followed by `?t`. A symbolic head stops the prefix strip at once, so the two are taken apart at the first generator of each, which solves `?h` as `1` and `?t` as `0x[2, 3]`.
 #[test]
 fn a_metavariable_is_solved_as_the_rest_of_a_split_packed_literal() {
     assert_eq!(

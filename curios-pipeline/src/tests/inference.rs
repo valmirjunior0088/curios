@@ -132,7 +132,7 @@ fn a_metavariable_blocked_match_comparison_parks_until_the_index_lands() {
 
 #[test]
 fn a_packed_literal_decomposes_against_its_folded_spine() {
-    // The packed-literal view's acceptance shape: `raw(0x[])` folds to the literal `0x[1]`, so recovering the injectivity lemma's implicits needs `append(0x[], ?h) ≡ 0x[1]` and the concat suffix against the same literal — the length-directed decomposition, since no shape congruence relates `Bytes` to `BytesAppend`/`BytesConcat`.
+    // `raw(0x[])` folds to the literal `0x[1]`, so recovering the injectivity lemma's implicits needs `append(0x[], ?h) ≡ 0x[1]` and the concat suffix against the same literal: two runs read from their fronts, whatever each is written as.
     let source = r#"
         use /std/{Byte, Bytes, Eq, Io}
         use /std/Bool/{True, False, Holds}

@@ -478,7 +478,7 @@ fn one_operation_is_one_number_where_conversion_holds_its_operands_one() {
     );
 }
 
-/// The list view: `[?0, ..?1]` against a longer literal pairs the one written element and leaves the tail what the literal has left, where the congruence would compare a run of one element with a run of three and stop at their lengths.
+/// What two lists lead with: `[?0, ..?1]` against a longer literal pairs the one written element and leaves the tail what the literal has left, where the congruence would compare a run of one element with a run of three and stop at their lengths.
 #[test]
 fn a_lists_unknown_tail_is_solved_to_what_a_longer_literal_has_left() {
     let mut context = context();
@@ -551,4 +551,56 @@ fn a_lists_unknown_tail_is_solved_past_a_longer_prefix_and_a_concatenation() {
     assert!(context.metavar_solution(MetavarId(1)).is_some());
     // What was solved makes the two spellings one, by reduction alone.
     assert_eq!(conv(&mut context, &cons, &written), Ok(true));
+}
+
+/// Two runs are taken apart at what both end with, whatever either begins with: `[..?0, ?1]` leaves `?1` the last element of the other side, and `?0` all that stands ahead of it. Past a part that stands, a cut inside what follows is none: `[..a, 2, 3]` is `[..[..a, 2], 3]` by a law alone. Where the other side ends in no element nothing is solved, and a run shorter than what the other holds is another one.
+#[test]
+fn a_runs_unknown_front_is_solved_to_what_stands_ahead_of_its_last_element() {
+    let list_type = Term::intrinsic(Intrinsic::ListType(nat_type()));
+    let literal = |items: Vec<Term>| {
+        Term::intrinsic(Intrinsic::List {
+            element: nat_type(),
+            items: items.into(),
+        })
+    };
+    let asked = |written: &dyn Fn(Term) -> Vec<Term>| {
+        let mut context = context();
+        let a = context.fresh(Some("a"));
+        context.assume(&a, &list_type);
+        let scope = vec![(a, list_type.clone())];
+        context.birth_metavar(MetavarId(0), scope.clone(), list_type.clone());
+        context.birth_metavar(MetavarId(1), scope, nat_type());
+        let hole = |at| Term::metavar_birthed(at, MetavarOrigin::Hole, vec![Term::free_var(&a)]);
+        let cat =
+            |operands: Vec<Term>| Term::intrinsic(Intrinsic::list_concat(nat_type(), operands));
+        let grown = cat(vec![hole(0), literal(vec![hole(1)])]);
+        let written = match written(Term::free_var(&a)) {
+            parts if parts.len() == 1 => parts[0].clone(),
+            parts => cat(parts),
+        };
+
+        let first = conv(&mut context, &grown, &written).unwrap();
+        // What was solved makes the two spellings one, by reduction alone.
+        assert_eq!(conv(&mut context, &grown, &written), Ok(first));
+
+        first.then(|| context.metavar_solution(MetavarId(1)).cloned())
+    };
+
+    let three = || Some(Some(nat(3)));
+    assert_eq!(
+        asked(&|_| vec![literal(vec![nat(1), nat(2), nat(3)])]),
+        three()
+    );
+    assert_eq!(asked(&|a| vec![a, literal(vec![nat(3)])]), three());
+    assert_eq!(asked(&|a| vec![a, literal(vec![nat(2), nat(3)])]), None);
+    assert_eq!(
+        asked(&|a| vec![literal(vec![nat(1)]), a, literal(vec![nat(2), nat(3)])]),
+        None
+    );
+    assert_eq!(
+        asked(&|a| vec![literal(vec![nat(1)]), a, literal(vec![nat(3)])]),
+        three()
+    );
+    assert_eq!(asked(&|a| vec![literal(vec![nat(3)]), a]), None);
+    assert_eq!(asked(&|_| vec![literal(Vec::new())]), None);
 }
