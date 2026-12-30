@@ -2,10 +2,11 @@
 
 use {
     super::test_support::*,
+    curios_cert::{Certifier, Error},
     curios_common::Authored,
     curios_core::{
-        Build, Free, Func, FuncType, Global, GroundSort, Intrinsic, Level, Nat, StructDecl,
-        StructType, Subterm, Telescope, Term, UniverseContext, Universes,
+        Build, DEFAULT_BUDGET, Free, Func, FuncType, Global, GroundSort, Intrinsic, Level, Nat,
+        ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext, Universes,
     },
     curios_num::Integer,
     curios_rules::{Invert, another_case, invert_indices, solve_indices},
@@ -721,43 +722,66 @@ fn a_value_is_another_case_only_where_it_names_one_that_clashes() {
     }
 }
 
-/// Depth is bought with stack: a pair of index terms nested five thousand layers deep is inverted on the default test-thread stack, whichever of a layer's two fields holds the next. In the first, each layer is read by a call of its own; in the last, every layer is read in one loop.
-///
-/// What this guards is the shape `.claude/rules/rust.md` asks of every walk over data-shaped depth. The two towers differ only at the bottom, `0` against `1`, so no structural shortcut can answer and the descent is forced the whole way; the answer is a clash, which is what the intrinsic carriers' deduction says of two different literals.
-#[test]
-fn a_deep_pair_of_index_terms_is_inverted_on_the_default_stack() {
+/// Two index terms nested five thousand layers deep, a pair a layer, and their type: `first` says which field of a layer holds the next. They differ only at the bottom, `0` against `1`, so no structural shortcut answers them and the descent is forced the whole way.
+fn towers(first: bool) -> (Term, [Term; 2]) {
     let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let layer = |next: Term, other: Term| match first {
+        true => [next, other],
+        false => [other, next],
+    };
+    let type_ = (0..5_000).fold(nat_type.clone(), |type_, level| {
+        let [left, right] = layer(type_, nat_type.clone());
+        Term::tuple_type([
+            (Free::local(1_000 + 2 * level, None), left),
+            (Free::local(1_001 + 2 * level, None), right),
+        ])
+    });
+    let sides = [0, 1]
+        .map(|bottom| (0..5_000).fold(nat(bottom), |term, _| Term::tuple(layer(term, nat(0)))));
+
+    (type_, sides)
+}
+
+/// Depth is bought with stack: a pair of index terms nested five thousand layers deep is inverted on the default test-thread stack, whichever of a layer's two fields holds the next. In the first, each layer is read by a call of its own; in the last, every layer is read in one loop.
+///
+/// What this guards is the shape `.claude/rules/rust.md` asks of every walk over data-shaped depth. The answer is a clash, which is what the intrinsic carriers' deduction says of two different literals.
+#[test]
+fn a_deep_pair_of_index_terms_is_inverted_on_the_default_stack() {
     for first in [true, false] {
-        let mut certifier = certifier();
-        let layer = |next: Term, other: Term| match first {
-            true => [next, other],
-            false => [other, next],
-        };
-        let deep =
-            |bottom: Term| (0..5_000).fold(bottom, |term, _| Term::tuple(layer(term, nat(0))));
-        let type_ = (0..5_000).fold(nat_type.clone(), |type_, level| {
-            let [left, right] = layer(type_, nat_type.clone());
-            Term::tuple_type([
-                (Free::local(1_000 + 2 * level, None), left),
-                (Free::local(1_001 + 2 * level, None), right),
-            ])
-        });
+        let mut certifier = Certifier::new(DEFAULT_BUDGET);
+        let (type_, [actual, target]) = towers(first);
 
         assert!(
             matches!(
-                solve_indices(
-                    &mut certifier,
-                    &indexed([type_]),
-                    &[deep(nat(0))],
-                    &[deep(nat(1))],
-                    &[]
-                ),
+                solve_indices(&mut certifier, &indexed([type_]), &[actual], &[target], &[]),
                 Ok(Invert::Impossible)
             ),
             "nested in the first field: {first}"
         );
     }
+}
+
+/// The stack a pair of index terms is read on is paid for from the budget, a frame a level, as a reduction's is: a budget short of five thousand frames refuses the pair whose layers are each read by a call of their own, and takes the one read in one loop.
+#[test]
+fn a_pair_of_index_terms_is_read_as_deep_as_the_budget_buys() {
+    let read = |first: bool| {
+        let (type_, [actual, target]) = towers(first);
+
+        solve_indices(
+            &mut certifier(),
+            &indexed([type_]),
+            &[actual],
+            &[target],
+            &[],
+        )
+    };
+
+    assert!(matches!(
+        read(true),
+        Err(Error::Reduce(ReduceError::Exhausted { .. }))
+    ));
+    assert!(matches!(read(false), Ok(Invert::Impossible)));
 }
 
 /// Two `List` literals over `Nat` apart in an element, or in their lengths, are no case a value meets: inverted pointwise as a tuple's fields are, and by length where the strip leaves runs alone, through the certifier that judges them.

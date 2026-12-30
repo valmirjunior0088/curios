@@ -6,8 +6,11 @@ use {
         test_support::*,
     },
     curios_cert::Error,
-    curios_common::{About, Authored, Mount, Qualifier, RootKind, Source, Style},
-    curios_core::{Build, Declared, Entrypoint, Global, Intrinsic, Program, Term, Universes},
+    curios_common::{About, Authored, Mount, Qualifier, RootKind, Source, Style, fill},
+    curios_core::{
+        Build, DEFAULT_BUDGET, Declared, Entrypoint, Global, Intrinsic, Program, ReduceError, Term,
+        Universes,
+    },
     curios_prelude::with_prelude,
     curios_surface::{Anchors, CoreFile, FormScope, Refusal, SYNTAX, to_core},
     curios_unit::{Predecessors, Unit},
@@ -33,8 +36,16 @@ fn read(text: &str) -> Read {
 
 /// The unit `read` is, claiming `/lib` over the prelude, over `baseline` where one is handed.
 fn compiled_read(read: &Read, baseline: Option<&Earlier>) -> Result<Unit, Unmade> {
+    compiled_within(DEFAULT_BUDGET, read, baseline)
+}
+
+/// [`compiled_read`], each declaration judged on `budget`.
+fn compiled_within(budget: u64, read: &Read, baseline: Option<&Earlier>) -> Result<Unit, Unmade> {
     with_prelude(|prelude| {
-        let judging = Judging::default();
+        let judging = Judging {
+            budget,
+            ..Judging::default()
+        };
         let predecessors = Predecessors::over(prelude);
         let mounts = vec![Mount::new(Qualifier::from(["lib"]), RootKind::Ordinary)];
 
@@ -275,5 +286,94 @@ fn a_value_sort_an_item_its_baseline_holds_arrives_with_is_the_baselines() {
             }]
         ),
         "{verdicts:?}"
+    );
+}
+
+/// Assert that the certifier refuses `text` for its budget, a small one, and takes `ends`.
+fn assert_spends_its_budget(text: &str, ends: &str) {
+    const SMALL: u64 = 100_000;
+
+    compiled_within(SMALL, &read(ends), None).expect("the control is taken on the small budget");
+    let Err(refused) = compiled_within(SMALL, &read(text), None) else {
+        panic!("a value without an end is read to no answer");
+    };
+    assert!(
+        matches!(&refused, Unmade::Certifier(verdict) if matches!(verdict.error, Error::Reduce(ReduceError::Exhausted { .. }))),
+        "{refused:?}"
+    );
+}
+
+/// A variable solved to a constructor over itself is a value with no end, and an equation of it with another such is read part by part: `b` is two `node`s over `/lib/un(/lib/l(1))`, which is `b`, since the arm reads `/lib/l(1)` as `node(b)`. Each reading is charged, so the certifier says that its budget is spent.
+#[test]
+fn a_value_that_holds_itself_is_read_within_the_budget() {
+    let text = |right: &str| {
+        fill!(
+            r#"induct /lib/T: pub Type
+| leaf()
+| node(t: #{node = InductType} /lib/T())
+end
+#{rec = /lib/l, inhabitant = () => (n: #NatType) => #{node = Variant} /lib/T/leaf()}
+def /lib/l: (n: #NatType) -> #{node = InductType} /lib/T() =
+    (n: #NatType) => #{goal = #{node = InductType} /lib/T()} match n | 0 => #{node = Variant} /lib/T/leaf() | k + 1 => /lib/l(#NatAdd(k, 1)) end;
+def /lib/un: (t: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/T() =
+    (t: #{node = InductType} /lib/T()) => #{goal = #{node = InductType} /lib/T(), cases = {family = /lib/T}} match t | leaf() => #{node = Variant} /lib/T/leaf() | node(u) => u end;
+induct /lib/Is: (a: #{node = InductType} /lib/T(), b: #{node = InductType} /lib/T()) -> pub Type
+| is(x: #{node = InductType} /lib/T()): (x, x)
+end
+def /lib/f: (e: (b: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(b, #{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(/lib/un(/lib/l(1))))), h: (b: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(b, ${right})) -> #NatType =
+    (e: (b: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(b, #{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(/lib/un(/lib/l(1))))), h: (b: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(b, ${right})) =>
+        #{goal = #NatType, cases = {family = /lib/T}} match /lib/l(1)
+        | leaf() => 0
+        | node(b) => #{goal = #NatType, cases = {family = /lib/Is}} match e(b)
+            | is(x) => #{goal = #NatType, cases = {family = /lib/Is}} match h(b) | is(y) => 0 end
+            end
+        end;
+"#,
+            right
+        )
+    };
+
+    assert_spends_its_budget(&text("#{node = Variant} /lib/T/node(b)"), &text("b"));
+}
+
+/// A proposition solved to the functions into itself is a type with no end, and a solution is held to its variable's type one function type after another: `/lib/El(/lib/l(1))` is `A`, which `e(A)` says is `(Nat) -> /lib/El(/lib/l(1))`. Each level is charged as one that stands while the next is read, so the certifier says that its budget is spent before its memory is.
+#[test]
+fn a_type_that_is_its_own_answer_is_gone_under_within_the_budget() {
+    let text = |right: &str| {
+        fill!(
+            r#"induct /lib/Yes: pub Prop
+| yes()
+end
+induct /lib/Code: pub #{level = 1} Type
+| none()
+| code(A: Prop)
+end
+#{rec = /lib/l, inhabitant = () => (n: #NatType) => #{node = Variant} /lib/Code/none()}
+def /lib/l: (n: #NatType) -> #{node = InductType} /lib/Code() =
+    (n: #NatType) => #{goal = #{node = InductType} /lib/Code()} match n | 0 => #{node = Variant} /lib/Code/none() | k + 1 => /lib/l(#NatAdd(k, 1)) end;
+def /lib/El: (c: #{node = InductType} /lib/Code()) -> Prop =
+    (c: #{node = InductType} /lib/Code()) => #{goal = Prop, cases = {family = /lib/Code}} match c | none() => #{node = InductType} /lib/Yes() | code(A) => A end;
+induct /lib/Both: (A: Prop, B: Prop) -> pub #{level = 1} Type
+| both(X: Prop): (X, X)
+end
+induct /lib/At(A: Prop): (x: A, y: A) -> pub Type
+| at(z: A): (z, z)
+end
+def /lib/f: (v: /lib/El(/lib/l(1)), w: /lib/El(/lib/l(1)), e: (A: Prop) -> #{node = InductType} /lib/Both()(A, ${right}), h: #{node = InductType} /lib/At(/lib/El(/lib/l(1)))(v, w)) -> #NatType =
+    (v: /lib/El(/lib/l(1)), w: /lib/El(/lib/l(1)), e: (A: Prop) -> #{node = InductType} /lib/Both()(A, ${right}), h: #{node = InductType} /lib/At(/lib/El(/lib/l(1)))(v, w)) =>
+        #{goal = #NatType, cases = {family = /lib/Code}} match /lib/l(1)
+        | none() => 0
+        | code(A) => #{goal = #NatType, cases = {family = /lib/Both}} match e(A)
+            | both(X) => #{goal = #NatType, cases = {family = /lib/At}} match h | at(z) => 0 end
+            end
+        end;
+"#,
+            right
+        )
+    };
+
+    assert_spends_its_budget(
+        &text("(n: #NatType) -> /lib/El(/lib/l(1))"),
+        &text("#{node = InductType} /lib/Yes()"),
     );
 }

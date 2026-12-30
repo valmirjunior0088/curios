@@ -28,10 +28,10 @@ mod tests;
 
 use {
     crate::{Driver, Judge, locals_beneath},
-    curios_common::{Keyed, recurse},
+    curios_common::Keyed,
     curios_core::{
-        Bound, Build, Deduction, Enter, Entry, Field, Free, Func, FuncType, Global, Match, Names,
-        Nat, Peeled, Proj, StructType, Subterm, Telescope, Term, TupleType, Universes,
+        Bound, Build, Cost, Deduction, Enter, Entry, Field, Free, Func, FuncType, Global, Match,
+        Names, Nat, Peeled, Proj, StructType, Subterm, Telescope, Term, TupleType, Universes,
         peel_intrinsic, peel_sequence, sequence_contents,
     },
     curios_tracing::profile,
@@ -208,7 +208,8 @@ fn fits_its_type<J: Judge>(judge: &mut J, type_: &Term, value: &Term) -> Result<
                     ),
                 };
 
-                recurse(|| fits_its_type(judge, &answer, &applied))
+                // A type may be its own function's answer, where a solution leads back to its variable ([`Unifier::reaches`]).
+                judge.level(&answer, |judge| fits_its_type(judge, &answer, &applied))
             })
         }
         _ => Ok(true),
@@ -515,9 +516,11 @@ impl<'f> Unifier<'f> {
 
     /// One equation and every part of it: `Ok`, or `Clash` where one of them clashes.
     ///
-    /// Depth is bought with stack, as every walk over data-shaped depth buys it: this walk, `unify_node` and `unify_all` descend a pair of index terms one level per constructor or tuple layer, forcing both sides at each. Without the bracket the native stack goes first and the process dies, which is no refusal ([The soundness board](../../documentation/design/soundness/the-soundness-board.md)). What is not nesting takes no stack: an equation's last part is read in the loop of the equation it is a part of, so two words are read a generator at a time, however long, and only their elements by calls of their own. What is read of two sequences is charged ([`Judge::charge`]), and a level is not.
+    /// Depth is bought with stack, as every walk over data-shaped depth buys it: this walk, `unify_node` and `unify_all` descend a pair of index terms one level per constructor or tuple layer, forcing both sides at each. Without the bracket the native stack goes first and the process dies, which is no refusal ([The soundness board](../../documentation/design/soundness/the-soundness-board.md)). What is not nesting takes no stack: an equation's last part is read in the loop of the equation it is a part of, so two words are read a generator at a time, however long, and only their elements by calls of their own. What is read of two sequences is charged ([`Judge::charge`]), and so is a level deeper than any before it ([`Judge::level`]): a solution may lead back to its own variable, and the budget alone then ends the walk.
     fn unify<J: Judge>(&mut self, judge: &mut J, equation: Equation) -> Result<Step, J::Error> {
-        recurse(|| self.unify_within(judge, equation))
+        let actual = equation.actual.clone();
+
+        judge.level(&actual, |judge| self.unify_within(judge, equation))
     }
 
     /// The loop of [`Unifier::unify`]. An equation taken apart is unified once its last part is read, the innermost first, so a pair met beneath itself is read and never answered by itself.
@@ -808,7 +811,7 @@ impl<'f> Unifier<'f> {
 
     /// Eta, Agda's `EtaExpandEquation`: a tuple or structure literal on one side of an equation the rules leave undecided, where a lookup types the other at the literal's record ([`Judge::looked_up`]), is one equation per slot, the literal's field against the other side's projection at it, a hidden field among them, each read at the record's entry for the slot. It is conversion's line ([`Subterm::is_literal_of`]): a literal is compared with a side a lookup types at the literal's own type, and no rule takes a literal's eta by its shape, so no projection is written of a side whose type is no such record.
     ///
-    /// Tried after the rules that stand, as Agda tries it after its solution and injectivity rules, so `p ~ (q, 1)` solves `p` and `p ~ ((p, 1), 2)` clashes, and only of a homogeneous equation, whose solution waits for it whole. It ends: each step takes a strictly smaller part of the literal apart, and the other side is projected, never taken apart.
+    /// Tried after the rules that stand, as Agda tries it after its solution and injectivity rules, so `p ~ (q, 1)` solves `p` and `p ~ ((p, 1), 2)` clashes, and only of a homogeneous equation, whose solution waits for it whole. It ends: each step takes a strictly smaller part of the literal apart, and the other side is projected, never taken apart. Where a solution leads back to its own variable a literal may hold itself, and the budget ends it.
     fn take_apart<J: Judge>(
         &mut self,
         judge: &mut J,
@@ -904,17 +907,23 @@ impl<'f> Unifier<'f> {
         Ok(last.map_or(Step::Ok, Step::Last))
     }
 
-    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable or field read it forces to read as its value, forced in turn: no solution reaches its own variable or its own read's root, so the reading ends. A field read whose root is solved is read as the solution's field, which reduction takes from there.
+    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable or field read it forces to read as its value, forced in turn. A field read whose root is solved is read as the solution's field, which reduction takes from there.
     fn read<J: Judge>(&self, judge: &mut J, term: &Term) -> Result<Term, J::Error> {
-        let mut term = judge.force_asking(&self.rooted(term))?;
+        let mut term = self.forced(judge, term)?;
         while let Some(value) = self
             .solution_of(&term)
             .or_else(|| self.field_solution_of(&term))
         {
-            term = judge.force_asking(&self.rooted(value))?;
+            term = self.forced(judge, value)?;
         }
 
         Ok(term)
+    }
+
+    /// `term` forced once, a solved root's field read off its solution. **Charged, for whoever reads a term may be read without end**: a solution may lead back to its own variable ([`Unifier::reaches`]), alone or beneath a constructor in each part of itself, and a judge may remember what it forced and charge nothing for it.
+    fn forced<J: Judge>(&self, judge: &mut J, term: &Term) -> Result<Term, J::Error> {
+        judge.charge(Cost::STEP, term)?;
+        judge.force_asking(&self.rooted(term))
     }
 
     /// `term` with the solutions substituted where it is a projection whose head names one: the field of a solved root, which reduction reads off the solution.
@@ -988,7 +997,9 @@ impl<'f> Unifier<'f> {
     ///
     /// **Where the value takes a local apart, what that local's type names is read too** ([`Driver::named_by_the_type`]), closed under the solutions, the definitions and the types of the locals. Typing goes down its term, and types what is no part of it in one place, the arms of a match, which solve what the scrutinee's type names: with `x` bound to `match a | kept(k) => k end` over `a: Kept(x)`, that match would be typed inside its own typing. A value with no match in it is typed once, whatever the types of its locals name, as `s.x` is over `s: S(x)`. No refinement is followed from a type: a call that takes a type names it beside each value it takes, and would lead from any other value of that type to what the call came to.
     ///
-    /// Reduction brings a local into a term only through a definition, a solution or a refinement, so the closure holds every local a reader of the solution can meet: a solution that reaches its own variable ties a cycle, as `t := node(p.0)` does where an arm refined `p.0` to `node(t)`, which the certifier would read back to `t` by name. The closure reduces nothing, and it may refuse a value naming a local some refined term names without the value naming that term, which leaves an equation undecided and nothing worse.
+    /// **What it finds is a circle, and what it does not find is no proof that there is none.** It follows names, and an equation in force may answer a form that shares no name with its key: one stuck on a loop, one a name of an outer arm stands in, one that holds another proof. A solution may then lead back to its own variable. Nothing false follows, the two being one value in the arm, and whoever follows solutions is charged for it.
+    ///
+    /// A solution that reaches its own variable ties a cycle, as `t := node(p.0)` does where an arm refined `p.0` to `node(t)`, which the certifier would read back to `t` by name. The closure reduces nothing, and it may refuse a value naming a local some refined term names without the value naming that term, which leaves an equation undecided and nothing worse.
     fn reaches<D: Driver>(&self, driver: &D, value: &Term, name: &Free) -> bool {
         let mut pending = value.mentions().locals().copied().collect::<Vec<_>>();
         let mut seen = BTreeSet::new();

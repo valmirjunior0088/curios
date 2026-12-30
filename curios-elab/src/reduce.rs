@@ -455,6 +455,23 @@ impl Judge for Context<'_> {
         })
     }
 
+    /// The level counted with the reductions' own, the refusal naming `term`.
+    fn level<R>(
+        &mut self,
+        term: &Term,
+        walk: impl FnOnce(&mut Self) -> Result<R, Self::Error>,
+    ) -> Result<R, Self::Error> {
+        Context::enter_level(self).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(term.clone(), refusal)
+            })
+        })?;
+        let walked = recurse(|| walk(self));
+        Context::leave_level(self);
+
+        walked
+    }
+
     /// The parameters entered in a frame of their own, as every walk of the elaborator's enters a member it opens, by `Context::enter`.
     fn under_parameters<R>(
         &mut self,

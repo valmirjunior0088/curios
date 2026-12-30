@@ -64,7 +64,7 @@ pub use whnf::*;
 mod test_support;
 
 use {
-    curios_common::{Plicity, variants},
+    curios_common::{Plicity, recurse, variants},
     curios_core::{
         Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
         GroundSort, Hearing, InductDecl, Item, Level, LevelHead, Member, MemberDefinition, Names,
@@ -671,6 +671,19 @@ impl Judge for Certifier<'_> {
     /// The judgment's own budget: a refusal of this checker's names the declaration, and no term.
     fn charge(&mut self, cost: Cost, _: &Term) -> Result<(), Self::Error> {
         Ok(self.spend(cost)?)
+    }
+
+    /// The level counted with the reductions' own.
+    fn level<R>(
+        &mut self,
+        _: &Term,
+        walk: impl FnOnce(&mut Self) -> Result<R, Self::Error>,
+    ) -> Result<R, Self::Error> {
+        self.enter_level()?;
+        let walked = recurse(|| walk(self));
+        self.leave_level();
+
+        walked
     }
 
     /// The parameters opened as the sort rules open a function type's (`func_sort`): in a bracket of the scope, each minted and assumed at its domain.
