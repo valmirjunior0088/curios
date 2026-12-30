@@ -350,7 +350,7 @@ fn split_arm(
     })
 }
 
-/// The type the arm at `value` of a match on `head` at `goal` is typed at: `read_as` where it holds `head`, the case's index for each variable of `named`, and each `match` it holds on a value written as the arm that takes it ([`decided`]).
+/// The type the arm at `value` of a match on `head` at `goal` is typed at: `read_as` where it holds `head`, the side each variable of `named` was solved by, and each `match` it holds on a value written as the arm that takes it ([`decided`]).
 ///
 /// **What else the case solves keeps its name**, which stands for its solution in the arm and is read so by both checkers. A goal says more than what an arm is held to: a hidden argument is found from it, and a term put for a name there would be computed again by a run that has the name's value, and be no smaller where the name is. `head` alone is looked for as `solutions` have it ([`put_for`]).
 ///
@@ -2908,12 +2908,16 @@ impl NominalSplit {
                 type_: case,
                 read_as,
                 solutions,
+                written,
                 clash,
             } = enter_induct_case(context, &head, family, &ctor_val, labels, payload, assumed)?;
-            let Subterm::InductType(InductType { indices, .. }) = &*case else {
+            let Subterm::InductType(InductType {
+                indices: targets, ..
+            }) = &*case
+            else {
                 unreachable!("a family's case is typed at the family");
             };
-            let at_case = indices.clone();
+            let targets = targets.clone();
             // An arm whose indices clash is unreachable: it is checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out, or withdrawn with the arm where elaboration built the match ([`or_as_built`]).
             if clash {
                 let scrutinee = Term::induct_type_at(
@@ -2951,17 +2955,13 @@ impl NominalSplit {
                 name_parts(context, (&head, &ctor_val), labels, parts);
             }
 
-            // The goal at this case: its index for each that is a variable it solves, the first of a repeated one, and its value for the scrutinee. One it does not solve is no other term by it, and the equation that stands of it is moved along by itself ([`Steps::around`]). The goal as it stands where the scrutinee is a value of another.
-            let mut named = Vec::<(Free, Term)>::new();
-            for (actual, target) in actual_indices.iter().zip(&at_case) {
-                if let Subterm::Var(var) = &**actual
-                    && let Some(name) = var.as_free()
-                    && solutions.iter().any(|(solved, _)| solved == name)
-                    && !named.iter().any(|(met, _)| met == name)
-                {
-                    named.push((*name, target.clone()));
-                }
-            }
+            // The goal at this case: for each index that is a variable the case solves, the side it was solved by, as the certifier binds it, and its value for the scrutinee. One it does not solve is no other term by it, and the equation that stands of it is moved along by itself ([`Steps::around`]). The goal as it stands where the scrutinee is a value of another.
+            let named = solutions
+                .iter()
+                .zip(&written)
+                .filter(|((name, _), _)| actual_indices.contains(&Term::free_var(name)))
+                .map(|((name, _), side)| (*name, side.clone()))
+                .collect::<Vec<_>>();
             let expected = match elsewhere {
                 true => goal,
                 false => goal_in_arm(&stated, &over, [&named, &solutions], (&read_as, &ctor_val)),
@@ -2976,7 +2976,19 @@ impl NominalSplit {
                 .into_iter()
                 .filter(|(name, _)| self.told.iter().any(|equated| equated.puts(name)))
                 .collect::<Vec<_>>();
-            let steps = self.steps(context, &ctor_val, closes)?;
+            // Read off the indices the scrutinee was declared at, whichever stand for them in a function it is handed to.
+            let put_for = self
+                .told
+                .iter()
+                .flat_map(Equated::put_for)
+                .collect::<Vec<_>>();
+            let indices = actual_indices
+                .iter()
+                .map(|index| index.substitute(&put_for))
+                .collect::<Vec<_>>();
+            let steps = self
+                .steps(context, &ctor_val, closes)?
+                .following(followed(context, &indices, &targets));
             let body = steps.around(context, expected, Box::new(body))?;
 
             Ok((body, held, put))

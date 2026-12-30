@@ -27,7 +27,7 @@ use {
         Telescope, Term, Traverse, Universes, Visit, former_marks,
     },
     curios_rules::{
-        Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
+        Invert, RESOLVED_SPELLING_LAYERS, Solved, another_case, blocker, catch_all_tests,
         scrutinee_solution, solve_indices, unfold_kept_call, unfold_rec_apply, written_as_a_case,
     },
     curios_surface::{Lowered, Method, Node, Transient, embed},
@@ -2563,6 +2563,8 @@ pub struct EnteredCase {
     pub read_as: Term,
     /// What the index equations hold each variable to.
     pub solutions: Vec<(Free, Term)>,
+    /// The side each was read off, in their order, as its index was written ([`Solved::written`]).
+    pub written: Vec<Term>,
     /// Whether the index equations clash, so that no value takes the arm.
     pub clash: bool,
 }
@@ -2601,9 +2603,9 @@ pub fn enter_induct_case(
 
     let indices = family.indices(context)?;
     let inversion = solve_case_indices(context, &indices, family.actual_indices, &targets, labels)?;
-    let (solutions, clash) = match inversion {
-        Invert::Solved(solved) => (solved.solutions, false),
-        Invert::Impossible => (Vec::new(), true),
+    let (Solved { solutions, written }, clash) = match inversion {
+        Invert::Solved(solved) => (solved, false),
+        Invert::Impossible => (Solved::default(), true),
     };
 
     // Where an index and the case's target for it are two still, the case is at another type than the scrutinee was declared at, `Vect(k + 1)` and not `Vect(List/length(xs))`, so a type formed over the scrutinee, `Eq()(g(xs, v), 0)`, is none with the case for it. The name above the match is at the type the scrutinee was declared at, and computes to the case. It is right wherever it is put, so the two are asked as they are written, with nothing computed.
@@ -2650,6 +2652,7 @@ pub fn enter_induct_case(
         type_,
         read_as,
         solutions,
+        written,
         clash,
     })
 }

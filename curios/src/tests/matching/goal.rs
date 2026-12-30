@@ -83,12 +83,27 @@ fn an_index_whose_target_is_at_another_type_keeps_its_name_in_the_goal() {
     assert!(error.contains("type mismatch"), "unexpected error: {error}");
 }
 
-// The case solves `k` to `g(n)`, and `n` against `g(n)` is solved by nothing: the elaborator writes a match on that equation, a function of `n`, so `h` answers `P(n)`. So it does for the two indices exchanged, for an equation, for a proof, and where another index is typed by `n`.
+// `x` stays at `g(0)` in the arm and `e` is its case, in the goal as in the type of `h`: a hypothesis that names the value matched answers a goal that names it. One of another value of its type is none.
+#[test]
+fn a_goal_that_names_the_value_matched_is_answered_by_a_hypothesis_that_names_it() {
+    let over = |goal: &str| {
+        over_indices(&fill!(
+            "def f(g: (Nat) -> Type, x: g(0), e: Sep(g(0), x, x), d: Sep(g(0), x, x), H: (y: g(0), Sep(g(0), y, y)) -> Type, h: H(x, e)) -> ${goal} => match e | sep() => h end;",
+            goal
+        ))
+    };
+
+    assert_eq!(run(&over("H(x, e)")), b"ok");
+
+    let error = error(&over("H(x, d)"));
+    assert!(error.contains("type mismatch"), "unexpected error: {error}");
+}
+
+// The case solves `k` to `g(n)`, and `n` against `g(n)` is solved by nothing: the elaborator writes a match on that equation, a function of `n`, so `h` answers `P(n)`. So it does for an equation, for a proof, and where another index is typed by `n`.
 #[test]
 fn an_index_its_own_target_holds_stands_for_the_target_in_the_goal() {
     for (scrutinee, arm) in [
         ("At(g(n), n)", "at(_)"),
-        ("At(n, g(n))", "at(_)"),
         ("Eq()(g(n), n)", "refl()"),
         ("Proof(g(n), n)", "proof(_)"),
         ("Beside(g(n), n, x)", "beside(_, _)"),
@@ -103,6 +118,66 @@ fn an_index_its_own_target_holds_stands_for_the_target_in_the_goal() {
         };
 
         assert_eq!(run(&over("g(n)")), b"ok", "`{scrutinee}`");
+
+        let error = error(&over("0"));
+        assert!(
+            error.contains("type mismatch"),
+            "`{scrutinee}`, unexpected error: {error}"
+        );
+    }
+}
+
+// The first index leaves `n` against `g(n)`, which solves nothing, and the second solves `n` to `k + 1`: the goal is `P(k + 1)`, by the one that solved it and not by the first that names it, and so is what `h` is of. So it is with the two exchanged. A proof of `P(g(n))` is none of it, `g(k + 1)` being `k + 1` by an equation alone.
+#[test]
+fn a_goal_reads_a_repeated_index_as_the_one_that_solves_it() {
+    for case in ["(p, k + 1)", "(k + 1, p)"] {
+        let over = |hypothesis: &str| {
+            fill!(
+                r#"
+                use /std/{Nat}
+                induct Same(p: Nat): (Nat, Nat) -> pub Type | same(k: Nat): ${case} end
+                def f(g: (Nat) -> Nat, P: (Nat) -> Type, n: Nat, e: Same(g(n))(n, n), h: P(${hypothesis})) -> P(n) =>
+                    match e | same(_) => h end;
+                /std/print("ok")
+                "#,
+                case,
+                hypothesis
+            )
+        };
+
+        assert_eq!(run(&over("n")), b"ok", "{case}");
+        for other in ["g(n)", "0"] {
+            let refusal = error(&over(other));
+            assert!(
+                refusal.starts_with("type mismatch"),
+                "{case}, {other}\n{refusal}"
+            );
+        }
+    }
+}
+
+// The first index that is `n` says what the case has for it, and there it is `n` itself: that it is `g(n)` as well, by a later index or by two pairs that are one, is a fact of the arm, and the arm answers its goal as it is written.
+#[test]
+fn an_arm_answers_its_goal_as_it_is_written_where_a_fact_alone_says_more_of_a_variable() {
+    for (scrutinee, arm) in [
+        ("At(n, g(n))", "at(_)"),
+        ("Eq()(n, g(n))", "refl()"),
+        ("Proof(n, g(n))", "proof(_)"),
+        ("Beside(n, g(n), y)", "beside(_, _)"),
+        ("Eq()((k, g(n)), (0, n))", "refl()"),
+        ("Eq()((0, n), (k, g(n)))", "refl()"),
+        ("Eq()((g(k), g(n)), (k, n))", "refl()"),
+    ] {
+        let over = |hypothesis: &str| {
+            over_indices(&fill!(
+                "def f(g: (Nat) -> Nat, P: (Nat) -> Type, k: Nat, n: Nat, y: Vec(g(n)), e: ${scrutinee}, h: P(${hypothesis})) -> P(n) => match e | ${arm} => h end;",
+                scrutinee,
+                hypothesis,
+                arm
+            ))
+        };
+
+        assert_eq!(run(&over("n")), b"ok", "`{scrutinee}`");
 
         let error = error(&over("0"));
         assert!(

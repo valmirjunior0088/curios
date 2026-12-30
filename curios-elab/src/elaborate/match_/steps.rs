@@ -105,6 +105,25 @@ pub struct Steps {
     taken: VecDeque<StepTaken>,
     /// What is neither solved nor refuted.
     standing: Vec<Equated>,
+    /// The variables the goal around them follows ([`followed`]).
+    followed: Vec<Free>,
+}
+
+/// The variables an arm's goal follows, `targets` what the case has for `indices`, those of what is matched, as they are solved where the context stands: each variable that is an index, where the first index it is reads as another term.
+///
+/// **By the first index alone, and by an index alone.** Over `At(g(n), n)` against `(k, k)`, a goal `P(n)` is over what the case has in the place `n` stands in, `g(n)`, and an arm answers it by a `P(g(n))`. Over `At(n, g(n))` the case has `n` itself there, and the arm answers the goal as it is written: that `n` is `g(n)` as well is a fact of the arm, as it is where two pairs that hold the two are one, and a fact moves no goal.
+pub fn followed(context: &Context, indices: &[Term], targets: &[Term]) -> Vec<Free> {
+    let mut met = BTreeSet::new();
+
+    indices
+        .iter()
+        .zip(targets)
+        .filter_map(|(index, target)| {
+            let name = variable(index).filter(|name| met.insert(*name))?;
+
+            (variable(&arm_spelling(context, target)) != Some(name)).then_some(name)
+        })
+        .collect()
 }
 
 /// The function a match on a proof, or on a value no arm holds to its case, is the body of:
@@ -150,6 +169,22 @@ impl Equated {
     /// Whether `name` is a variable put for an index a value is handed over with, this the equation that tells it.
     pub fn puts(&self, name: &Free) -> bool {
         self.sides[1].mentions_free(name)
+    }
+
+    /// Each variable so put, with the index it is put for.
+    pub fn put_for(&self) -> Vec<(Free, Term)> {
+        let of = |(index, put): (&Term, &Term)| variable(put).map(|put| (put, index.clone()));
+        let [index, put] = &self.sides;
+
+        match (&**index, &**put) {
+            (Subterm::Tuple(indices), Subterm::Tuple(puts)) => indices
+                .fields
+                .iter()
+                .zip(&puts.fields)
+                .filter_map(of)
+                .collect(),
+            _ => of((index, put)).into_iter().collect(),
+        }
     }
 
     /// The equation `proof` proves, `type_` its type as it reduces, or `None` where that is none.
@@ -945,6 +980,11 @@ impl StepTaken {
 }
 
 impl Steps {
+    /// These steps around an arm whose goal follows `followed`.
+    pub fn following(self, followed: Vec<Free>) -> Self {
+        Self { followed, ..self }
+    }
+
     /// What `equations` come to where the context stands, read on terms: nothing is written, and no scope is left changed. `closes` says that nobody wrote the arm, so equations that rule it out close it.
     pub fn of(context: &mut Context, equations: Vec<Equated>, closes: bool) -> Result<Self, Error> {
         if equations.is_empty() {
@@ -1124,7 +1164,7 @@ impl Steps {
         body: Body<'_>,
     ) -> Result<Term, Error> {
         match self.taken.pop_front() {
-            None => moved(context, self.standing, 0, expected, body),
+            None => moved(context, (self.standing, self.followed), 0, expected, body),
             Some(StepTaken::Solves(name, equated)) => equated.matched(
                 context,
                 &name,
@@ -1230,26 +1270,17 @@ impl Equated {
         }
     }
 
-    /// Whether a side of it is a variable `goal` names. Left standing, its other side holds the variable, so nothing solves it.
-    fn moves(&self, context: &Context, goal: &Term) -> bool {
-        let goal = arm_spelling(context, goal);
-
-        self.sides
-            .iter()
-            .filter_map(variable)
-            .any(|name| goal.mentions_free(&name))
+    /// Whether it is the equation of an index that is a variable of `followed` ([`followed`]), which `goal` names. Left standing, its other side holds the variable, so nothing solves it.
+    fn moves(&self, context: &Context, goal: &Term, followed: &[Free]) -> bool {
+        variable(&self.sides[0]).is_some_and(|name| {
+            followed.contains(&name) && arm_spelling(context, goal).mentions_free(&name)
+        })
     }
 
-    /// The match on this equation written as the body of a function of the variable that is a side of it, or `None` where `goal` is not moved so: it does not name the variable, or is no type with another in its place.
+    /// The match on this equation written as the body of a function of the variable that is its left side, or `None` where `goal` is no type with another in its place.
     fn moving(&self, context: &mut Context, goal: &Term) -> Result<Option<NominalSplit>, Error> {
-        if !self.moves(context, goal) {
-            return Ok(None);
-        }
-        let equated = match variable(&self.sides[1]) {
-            Some(_) => self.clone(),
-            None => self.turned(context),
-        };
-        let split = equated
+        let split = self
+            .turned(context)
             .resolved(context, goal.clone())?
             .moving_its_variable(context)?;
 
@@ -1286,15 +1317,18 @@ fn in_its_one_arm(
         .map(|(matched, _)| matched)
 }
 
-/// `body` beneath a match on each equation of `standing`, from the one at `place`, that moves its goal: `h: P(g(n))` answers `P(n)` where the case says that `n` is `g(n)`, which solves nothing. The case is held to what it is all the while, so each equation is moved along once.
+/// `body` beneath a match on each equation of `standing`, from the one at `place`, that moves its goal ([`followed`]): `h: P(g(n))` answers `P(n)` where the case says that `n` is `g(n)`, which solves nothing. The case is held to what it is all the while, so each equation is moved along once.
 fn moved(
     context: &mut Context,
-    standing: Vec<Equated>,
+    (standing, followed): (Vec<Equated>, Vec<Free>),
     place: usize,
     expected: Term,
     body: Body<'_>,
 ) -> Result<Term, Error> {
     for place in place..standing.len() {
+        if !standing[place].moves(context, &expected, &followed) {
+            continue;
+        }
         if let Some(split) = standing[place].moving(context, &expected)? {
             let label = context.fresh(None);
 
@@ -1303,7 +1337,7 @@ fn moved(
                 split,
                 label,
                 Box::new(move |context, expected| {
-                    moved(context, standing, place + 1, expected, body)
+                    moved(context, (standing, followed), place + 1, expected, body)
                 }),
             );
         }
@@ -1627,11 +1661,12 @@ fn said_past_the_certifier(
             }
 
             let steps = Steps::of(context, equations, false)?;
+            let followed = followed(context, &family.indices, &targets);
             let is_moved = goal.is_some_and(|goal| {
                 steps
                     .standing
                     .iter()
-                    .any(|equated| equated.moves(context, goal))
+                    .any(|equated| equated.moves(context, goal, &followed))
             });
 
             Ok(match steps.taken.is_empty() && !is_moved {
