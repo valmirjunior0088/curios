@@ -310,7 +310,7 @@ fn a_closure_and_what_it_captures_move_into_the_arm_that_calls_it() {
     module.verify().unwrap();
 }
 
-/// `main(a)`: `q = a / 2` and `s = a + 2`, then `r = h(a)` for an `h` that is no droppable function, whose resume returns `0` where `r` is `0` and `(q, s)` otherwise. The sum, which cannot fail, moves past the call into that arm; the quotient, which may trap, stays before it.
+/// `main(a)`: `q = a / 2` and `s = a + 2`, then `r = h(a)` for an `h` that is no droppable function, whose resume returns `0` where `r` is `0` and `(q, s)` otherwise. The sum, which does not trap, moves past the call into that arm; the quotient, which may trap, stays before it.
 #[test]
 fn work_that_may_trap_does_not_move_past_a_call_where_total_work_does() {
     let mut module = Module::new();
