@@ -987,6 +987,8 @@ struct Hypotheses<'f> {
     replaced: Vec<Replaced>,
     /// Each fact taken.
     taken: Vec<Taken>,
+    /// Each fact a part of which no equation states, what stands there on either side being of two types.
+    unstated: Vec<Stated>,
     /// Each condition told of a hypothesis, each rest of one and each proof one of them holds, a local of the function's own as `rewritten`'s are, and ahead of them.
     told: Vec<Told>,
     /// The variable put for a proof a condition holds, by what the place it was met at states, as that is written ([`Hypotheses::put_past`]).
@@ -1068,6 +1070,7 @@ impl<'f> Hypotheses<'f> {
             parameters: Vec::new(),
             replaced: Vec::new(),
             taken: Vec::new(),
+            unstated: Vec::new(),
             told: Vec::new(),
             held_at: HashMap::new(),
             left: Vec::new(),
@@ -1534,6 +1537,9 @@ impl<'f> Hypotheses<'f> {
                 return Ok(Some(proof));
             }
         }
+        if let Some(proof) = self.by_the_whole(context, bound)? {
+            return Ok(Some(proof));
+        }
 
         if reading != Reading::Held
             || !self.take_held(context, &mut equations, &mut facts, &mut next)?
@@ -1549,8 +1555,11 @@ impl<'f> Hypotheses<'f> {
         {
             return Ok(Some(proof));
         }
+        if let Some(proof) = self.proved_once_rewritten(context, &equations, &facts, bound)? {
+            return Ok(Some(proof));
+        }
 
-        self.proved_once_rewritten(context, &equations, &facts, bound)
+        self.by_the_whole(context, bound)
     }
 
     /// Add `taken`, parts of values `facts` equate, to them, each rewritten by the rest and the rest by it, and so on with the parts of what that comes to. A proof of `bound` where [`Hypotheses::rewrite`] ends at one.
@@ -2022,9 +2031,11 @@ impl<'f> Hypotheses<'f> {
         for fact in facts.iter_mut().filter(|fact| !fact.apart) {
             let parts = fact.parts(context)?;
             fact.apart = !parts.is_empty();
+            let mut unstated = false;
             for part in parts {
                 let Some(statement) = stated(context, &equation(context, &part.name, &part.part))?
                 else {
+                    unstated = true;
                     continue;
                 };
                 let statement = zonk_solved_term_metas(context, &statement);
@@ -2058,9 +2069,23 @@ impl<'f> Hypotheses<'f> {
                 tells(context, equations, &told)?;
                 taken.push(told);
             }
+            if unstated {
+                self.unstated.push(fact.clone());
+            }
         }
 
         Ok(taken)
+    }
+
+    /// A proof of `bound` by the match on a fact a part of which no equation states: it solves the types and the parts together ([`solved_part`]). Each is asked once.
+    fn by_the_whole(&mut self, context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+        for fact in mem::take(&mut self.unstated) {
+            if let Some(proof) = solved_part(context, &fact, bound)? {
+                return Ok(Some(proof));
+            }
+        }
+
+        Ok(None)
     }
 
     /// The equation each fact taken is, as its arm records it, and the statements to rewrite: the hypothesis, and for a test that failed, which is taken as its negation, the equation it is held again as.
@@ -2480,7 +2505,7 @@ pub fn equates_proofs(context: &mut Context, statement: &Term) -> Result<bool, E
     is_prop(context, &carrier)
 }
 
-/// A proof of `statement`, that two parts of the values `fact` equates are one, by the match on its proof: where one of the two is a variable the match solves. It serves a part of whatever type, those the parts beside it decide among them.
+/// A proof of `statement`, that two parts of the values `fact` equates are one, or a bound that holds by computing once they are, by the match on its proof: where one of the two is a variable the match solves. It serves a part of whatever type, those the parts beside it decide among them.
 fn solved_part(
     context: &mut Context,
     fact: &Stated,

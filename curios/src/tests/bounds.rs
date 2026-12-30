@@ -6837,6 +6837,36 @@ fn a_part_is_read_beside_a_type_and_beside_a_proof() {
     }
 }
 
+/// Parts whose type another part states are read together: no equation states one alone, and the match on the whole solves them all. An arm's equation and one held as a proof are read alike.
+#[test]
+fn parts_at_a_type_another_part_states_are_read_together() {
+    let program = |declared: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, prove}
+            induct Any: Type | none() | any(A: Type, x: A, read: (A) -> Nat) end
+            def hold(n: Nat, to: (Nat) -> Nat) -> Any => Any/any(Nat, n, to);
+            ${declared}
+            /std/print("")
+            "#,
+            declared
+        )
+    };
+
+    for declared in [
+        "def f(n: Nat, to: (Nat) -> Nat) -> Nat => match hold(n, to) | none() => 0 | any(A, x, read) => let _: Eq()(read(x), to(ASKED)) = prove(); 1 end;",
+        "def f(n: Nat, to: (Nat) -> Nat, A: Type, x: A, read: (A) -> Nat, e: Eq()(Any/any(Nat, n, to), Any/any(A, x, read))) -> Eq()(read(x), to(ASKED)) => prove();",
+    ] {
+        let asked = |argument: &str| program(&declared.replace("ASKED", argument));
+        assert_eq!(typecheck(&asked("n")), Ok(()), "`{declared}`");
+        let refusal = error(&asked("n + 1"));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{declared}`: {refusal}"
+        );
+    }
+}
+
 /// What a match says of a part is read beside a guard too long to compute, which says nothing of the bound: the parts of the facts that are read are asked before that guard is read to its end, which would take all that asking again may spend. The neighbour is refused.
 #[test]
 fn a_part_is_read_beside_a_guard_too_long_to_compute() {
