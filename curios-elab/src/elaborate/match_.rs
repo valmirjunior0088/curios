@@ -1914,12 +1914,16 @@ pub fn elaborate_match(
     };
 
     let scrutinee = Scrutinee::read(context, &m.head)?;
+    let instance = scrutinee.type_.clone();
 
     // A scrutinee whose type is still open is refused by its eliminator as one of any other type is: the term the scrutinee is has completed what it awaits, so nothing read later gives it a carrier.
     let (rebuilt, type_) =
         context.awaiting(|context| eliminate(context, m, term, mode, scrutinee))?;
 
-    Ok((given_back(context, built, rebuilt, &type_)?, type_))
+    Ok((
+        given_back(context, m, built, rebuilt, [&type_, &instance])?,
+        type_,
+    ))
 }
 
 /// What the check of a match at its goal, `type_`, leaves of it: `rebuilt`, and the match as it was `built` where elaboration built it and conversion, asked where the match stands, tells the two apart.
@@ -1935,9 +1939,10 @@ pub fn elaborate_match(
 /// A match in an arm of another is asked of there, under what that arm says, and the outermost is asked of last, under none of it: whatever they rebuilt between them, the outermost is given back whole.
 fn given_back(
     context: &mut Context,
+    m: &Match<Lowered>,
     built: Option<Term>,
     rebuilt: Term,
-    type_: &Term,
+    [type_, instance]: [&Term; 2],
 ) -> Result<Term, Error> {
     let Some(built) = built.filter(|built| *built != rebuilt) else {
         return Ok(rebuilt);
@@ -1948,10 +1953,15 @@ fn given_back(
         })
     })?;
 
-    Ok(match apart {
-        true => built,
-        false => rebuilt,
-    })
+    if !apart {
+        return Ok(rebuilt);
+    }
+    // Given back as it was built, the instance it states is typed by nothing here, and a statement the prover rewrote may state one its scrutinee is not at: it is held to the scrutinee's type, as the certifier holds it.
+    if let Some(stated) = m.cases.stated().and_then(Lowered::core) {
+        expect(context, &m.head, instance, &stated)?;
+    }
+
+    Ok(built)
 }
 
 /// Elaborate a match over its elaborated scrutinee, by the eliminator its cases name.

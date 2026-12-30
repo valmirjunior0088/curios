@@ -911,3 +911,17 @@ fn a_half_of_a_guard_decides_a_match_inside_a_claim() {
     proved(&claim("1"));
     refused(&claim("2"));
 }
+
+/// A match on an equation says what its value is once the equation's two sides are one, so a claim that waits on one is proved in its one arm. The fact it is on is not put into the type the match is at, which its proof would no longer be of. A claim that fails in the arm is refused.
+#[test]
+fn a_claim_that_waits_on_an_equation_is_proved_in_its_one_arm() {
+    let claim = |right: &str| {
+        fill!(
+            "def f(a: Nat, b: Nat, p: Eq()(a, b), v: Nat) -> Eq()(match p | refl() => v end, ${right}) => prove();",
+            right
+        )
+    };
+
+    proved(&claim("v"));
+    refused(&claim("v + 1"));
+}

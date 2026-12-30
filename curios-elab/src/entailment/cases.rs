@@ -1078,7 +1078,7 @@ fn is_stopped_at(context: &mut Context, reduced: &Term, cases: &Cases) -> Result
     Ok(is_it(&unfolded_with(context, reduced)?))
 }
 
-/// A pattern for each case of a match, its parts left unnamed: a family's constructors one by one, those a catch-all stands for among them, and every key of a match on literals beside the catch-all. `None` for a family with indices, which may rule a constructor out, so that no arm may be written for it.
+/// A pattern for each case of a match, its parts left unnamed: a family's constructors one by one, those a catch-all stands for among them, and every key of a match on literals beside the catch-all. `None` for a family with indices, which may rule a constructor out, so that no arm may be written for it, but where the match states its instance, which is of a family with one.
 fn patterns_of(context: &Context, cases: &Cases) -> Option<Vec<LoweredPattern>> {
     let unnamed = || LoweredPattern::Wildcard(Default::default());
     let runs = |of: fn(LoweredElements) -> LoweredPattern| {
@@ -1099,9 +1099,10 @@ fn patterns_of(context: &Context, cases: &Cases) -> Option<Vec<LoweredPattern>> 
             .map(|(key, _)| LoweredPattern::Literal(LoweredNumLit::Number(key)))
             .chain([unnamed()])
             .collect(),
-        Cases::Induct { family, .. } => {
+        Cases::Induct { family, stated, .. } => {
             let declared = context.induct_decl(family)?;
-            if !declared.arity().terminal().is_empty() {
+            // An index may rule a constructor out, and no arm may be written for it. A match that states its instance is of a family with one constructor, and has its arm.
+            if !declared.arity().terminal().is_empty() && stated.is_none() {
                 return None;
             }
 
