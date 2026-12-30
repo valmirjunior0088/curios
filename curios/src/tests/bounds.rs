@@ -2319,6 +2319,38 @@ fn a_guard_passed_over_for_one_bound_still_proves_the_next() {
     );
 }
 
+/// A hypothesis that is a tuple or a structure of proofs states what it is as well as what each of its fields does, so a claim of the same type is it. The control claims it of another number.
+#[test]
+fn a_hypothesis_read_by_its_fields_states_its_own_type_as_well() {
+    let program = |claimed: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, print, prove}
+            use /std/Bool/{Holds}
+            struct Both(a: Nat): pub Prop { x: Holds(a < 5), y: Holds(a != 0) }
+            def need(a: Nat, @ok: Both(a)) -> Nat => a;
+            def f(${claimed};
+            print("ok")
+            "#,
+            claimed
+        )
+    };
+
+    for claimed in [
+        "a: Nat, h: Both(a)) -> Both(a) => prove()",
+        "a: Nat, h: {Holds(a < 5), Holds(a != 0)}) -> {Holds(a < 5), Holds(a != 0)} => prove()",
+        "a: Nat, h: Both(a)) -> Nat => need(a)",
+        "a: Nat, h: {Both(a), Nat}) -> Both(a) => prove()",
+    ] {
+        assert_eq!(typecheck(&program(claimed)), Ok(()), "{claimed}");
+    }
+    let refused = typecheck(&program(
+        "a: Nat, b: Nat, h: Both(a)) -> Both(b) => prove()",
+    ))
+    .expect_err("the hypothesis is of another number");
+    assert!(refused.contains("undischarged bound"), "{refused}");
+}
+
 /// The false arm of a guard that is a negation states what it negates, at any type and whatever that is, and each conjunct of it; its true arm states none of it, nor does the false arm of a guard that negates nothing.
 #[test]
 fn a_negations_false_arm_states_what_it_negates() {

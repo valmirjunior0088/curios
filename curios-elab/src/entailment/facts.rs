@@ -2674,6 +2674,18 @@ pub fn binders(context: &Context) -> Vec<(Free, Term)> {
     binders
 }
 
+/// What the hypothesis `name` states as a whole: its type, which it inhabits.
+pub fn itself(context: &Context, name: &Free, type_: &Term) -> Statement {
+    Statement {
+        stated: type_.clone(),
+        proof: Lowered::free_var(name),
+        origin: match context.is_repeating(name) {
+            true => Origin::Repeated,
+            false => Origin::Hypothesis(Some(subject_of(context, name).into())),
+        },
+    }
+}
+
 /// What a hypothesis states, each statement beside the proof that inhabits it and where it came from: the hypothesis itself, or the fields of a tuple or a structure, one level down and in their order.
 ///
 /// A local nobody named that stands for a term, as a structure update's base does, states its facts through that term: a statement and where it came from are read by a report, and the term is the one spelling its author has for the local.
@@ -2686,14 +2698,7 @@ pub fn statements(
     Ok(
         match fields(context, &Term::free_var(name), &subject, type_)? {
             Some(fields) => fields,
-            None => vec![Statement {
-                stated: type_.clone(),
-                proof: Lowered::free_var(name),
-                origin: match context.is_repeating(name) {
-                    true => Origin::Repeated,
-                    false => Origin::Hypothesis(Some(subject.into())),
-                },
-            }],
+            None => vec![itself(context, name, type_)],
         },
     )
 }

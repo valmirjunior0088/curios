@@ -842,7 +842,7 @@ fn states_one(
     Ok(false)
 }
 
-/// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in the order [`binders`] hands them, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`stated_by_a_guard`]), whose statement converts with the bound and checks against it.
+/// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, whole or by a proof field one level down, or conjunct of a conjunction either states, in the order [`binders`] hands them, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`stated_by_a_guard`]), whose statement converts with the bound and checks against it.
 ///
 /// **Conversion alone, and nothing solved.** A statement is put to the bound only where the two convert with no metavariable assigned, each level still open between them joined, so the step makes no solving choice: a bound still waiting on its subject is stated by no fact yet, and is asked again once the subject is known. Congruence and a fact's consequences are no part of it — within its fragment they are the linear half's, and past it the author's — but a conjunct is no consequence: a conjunction its heads open to, or its reduct is, states each conjunct as its own statement, at any type, as the linear half reads it for its comparisons. The reducts are read by an asking of their own ([`StatedBy`]), which leaves out the statements the first compared whole.
 ///
@@ -858,7 +858,17 @@ fn stated_by_a_fact(
     profile!("entailment::stated_by_a_fact");
     let about = truth_value_of(context, bound)?;
     let about = about.as_ref();
+    // A value read by its fields states its own type as well, which only a bound that is a tuple's or a structure's can be.
+    let reduced = reduce_with(context, bound)?;
+    let by_fields =
+        stated_by == StatedBy::Heads && matches!(layout(context, &reduced)?, Layout::Fields(..));
     for (name, type_) in binders(context) {
+        if by_fields {
+            let whole = itself(context, &name, &type_);
+            if let Some(entailed) = stating(context, &whole, bound, about)? {
+                return Ok(Some(entailed));
+            }
+        }
         for statement in statements(context, &name, &type_)? {
             if stated_by == StatedBy::Heads
                 && let Some(entailed) = stating(context, &statement, bound, about)?
