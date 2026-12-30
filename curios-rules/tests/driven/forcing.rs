@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    curios_cert::{Certifier, Error},
+    curios_cert::Certifier,
     curios_common::Authored,
     curios_core::{
         Build, DEFAULT_BUDGET, Free, Func, FuncType, Global, GroundSort, Intrinsic, Level, Nat,
@@ -12,16 +12,6 @@ use {
     curios_rules::{Invert, Solved, another_case, invert_indices, solve_indices},
     std::slice,
 };
-
-/// The index telescope a case's equations are read at: one index at each of `types`, in their order, none naming another.
-fn indexed(types: impl IntoIterator<Item = Term>) -> Telescope<()> {
-    Telescope::build(
-        (800..)
-            .zip(types)
-            .map(|(id, type_)| (Free::local(id, None), type_)),
-        (),
-    )
-}
 
 /// The bound `fits_its_variable` states, put to the function that states it: a variable assumed at a sort keeps a value only where the judge holds the value's own sort below that sort, an outer variable and a case's binder alike.
 ///
@@ -269,7 +259,7 @@ fn a_binder_forced_twice_is_one_equation_between_its_forcings() {
 
         let outcome = invert_indices(
             &mut certifier,
-            None,
+            &indexed([family_type.clone(), family_type.clone()]),
             &[inhabitant("a"), inhabitant("b")],
             &[target.clone(), target],
             slice::from_ref(&binder),
@@ -306,12 +296,14 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
         Term::variant(*family, Vec::<Term>::new(), tag, Vec::<Term>::new())
     };
 
+    let at = |family: &Global| Term::induct_type(*family, Vec::<Term>::new(), Vec::<Term>::new());
+
     // The subject: the family was never declared, so the sort read is blind.
     let mut blind = certifier();
     let family = Global::Authored(Authored::from(["Blind"]));
     let outcome = invert_indices(
         &mut blind,
-        None,
+        &indexed([at(&family)]),
         &[inhabitant(&family, "a")],
         &[inhabitant(&family, "b")],
         &[],
@@ -338,7 +330,7 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
         let family = declare(&mut sighted, "Blind", sort);
         let outcome = invert_indices(
             &mut sighted,
-            None,
+            &indexed([at(&family)]),
             &[inhabitant(&family, "a")],
             &[inhabitant(&family, "b")],
             &[],
@@ -589,26 +581,26 @@ fn a_deep_pair_of_index_terms_is_inverted_on_the_default_stack() {
     }
 }
 
-/// The stack a pair of index terms is read on is paid for from the budget, a frame a level, as a reduction's is: a budget short of five thousand frames refuses the pair whose layers are each read by a call of their own, and takes the one read in one loop.
+/// A pair of index terms is read on no stack of its own, its parts waiting in a list, so a budget short of five thousand frames reads one nested that deep, whichever field holds the next layer.
 #[test]
-fn a_pair_of_index_terms_is_read_as_deep_as_the_budget_buys() {
-    let read = |first: bool| {
+fn a_pair_of_index_terms_is_read_in_one_loop() {
+    for first in [true, false] {
         let (type_, [actual, target]) = towers(first);
 
-        solve_indices(
-            &mut certifier(),
-            &indexed([type_]),
-            &[actual],
-            &[target],
-            &[],
-        )
-    };
-
-    assert!(matches!(
-        read(true),
-        Err(Error::Reduce(ReduceError::Exhausted { .. }))
-    ));
-    assert!(matches!(read(false), Ok(Invert::Impossible)));
+        assert!(
+            matches!(
+                solve_indices(
+                    &mut certifier(),
+                    &indexed([type_]),
+                    &[actual],
+                    &[target],
+                    &[],
+                ),
+                Ok(Invert::Impossible)
+            ),
+            "nested in the first field: {first}"
+        );
+    }
 }
 
 /// Two `List` literals over `Nat` apart in an element, or in their lengths, are no case a value meets: inverted pointwise as a tuple's fields are, and by length where the strip leaves runs alone, through the certifier that judges them.
@@ -926,13 +918,19 @@ fn a_pair_met_again_is_read_once_however_it_was_built() {
         })
     };
     let (x, y) = (Free::local(900, Some("x")), Free::local(901, Some("y")));
+    let (z, w) = (Free::local(902, None), Free::local(903, None));
     let spent = |actual: [Term; 2], target: [Term; 2]| {
         let [actuals, targets] = [actual, target].map(|parts| [Term::tuple(parts)]);
+        // What the pairs hold is read off them alone.
+        let pairs = indexed([Term::tuple_type([
+            (z, element.clone()),
+            (w, element.clone()),
+        ])]);
         let mut certifier = certifier();
         for name in [&x, &y] {
             certifier.assume(name, &element);
         }
-        let outcome = invert_indices(&mut certifier, None, &actuals, &targets, &[])
+        let outcome = invert_indices(&mut certifier, &pairs, &actuals, &targets, &[])
             .expect("the budget reads the lists");
         assert!(matches!(outcome, Invert::Solved(_)));
 

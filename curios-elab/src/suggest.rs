@@ -677,7 +677,7 @@ fn constructor_fits(
                     let (labels, targets, inverted) = context.with_frame(|context| {
                         let (labels, targets) = open_payload(context, ctor_telescope);
                         let inverted =
-                            invert_indices(context, Some(&telescope), indices, &targets, &labels);
+                            invert_indices(context, &telescope, indices, &targets, &labels);
 
                         (labels, targets, inverted)
                     });

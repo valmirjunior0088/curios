@@ -73,3 +73,13 @@ pub fn single_payload(payload_type: Term, result_sort: GroundSort) -> InductDecl
         true,
     )
 }
+
+/// The index telescope a case's equations are read at: one index at each of `types`, in their order, none naming another.
+pub fn indexed(types: impl IntoIterator<Item = Term>) -> Telescope<()> {
+    Telescope::build(
+        (800..)
+            .zip(types)
+            .map(|(id, type_)| (Free::local(id, None), type_)),
+        (),
+    )
+}

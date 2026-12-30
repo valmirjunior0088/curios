@@ -671,7 +671,7 @@ fn a_binder_forced_to_a_top_level_name_is_solved_to_it() {
     ] {
         let Invert::Solved(Solved { solutions, .. }) = invert_indices(
             &mut certifier,
-            None,
+            &indexed([nat_type.clone()]),
             slice::from_ref(&actual),
             &[Term::free_var(&k)],
             slice::from_ref(&k),
@@ -746,7 +746,7 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
             matches!(
                 invert_indices(
                     &mut assumed(),
-                    None,
+                    &indexed([Term::intrinsic(Intrinsic::NatType)]),
                     &[doubled(Term::free_var(&x))],
                     &[doubled(Term::free_var(&z))],
                     slice::from_ref(&z),

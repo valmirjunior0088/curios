@@ -136,21 +136,16 @@ pub fn case_target_indices(telescope: Telescope<Vec<Term>>, vars: &[Term]) -> Ve
 
 /// The unifier: `actuals ~ targets`, one equation per index position, solved as one problem over the flexible variables `flex` by the rules the module states. A solution of a case's binders alone, which a constructor a goal admits (`suggest`) and a value's case (`another_case`) ask for, takes the binders as `flex`; an arm is specialized by [`solve_indices`], which adds the outer variables.
 ///
-/// `indices` is the family's index telescope at the scrutinee's parameters, what the equations are read at: an equation whose type names an earlier one solves nothing while that one stands. `None` where the caller holds no telescope, each equation then read as naming every one before it.
+/// `indices` is the family's index telescope at the scrutinee's parameters, what the equations are read at: an equation whose type names an earlier one solves nothing while that one stands.
 pub fn invert_indices<J: Judge>(
     judge: &mut J,
-    indices: Option<&Telescope<()>>,
+    indices: &Telescope<()>,
     actuals: &[Term],
     targets: &[Term],
     flex: &[Free],
 ) -> Result<Invert, J::Error> {
     profile!("invert_indices");
-    let named = match indices {
-        Some(indices) => named_before(judge, indices),
-        None => (0..actuals.len())
-            .map(|position| (0..position).collect())
-            .collect(),
-    };
+    let named = named_before(judge, indices);
     let equations = actuals
         .iter()
         .zip(targets)
@@ -185,7 +180,7 @@ pub fn solve_indices<J: Judge>(
         }
     }
 
-    invert_indices(judge, Some(indices), actuals, targets, &flex)
+    invert_indices(judge, indices, actuals, targets, &flex)
 }
 
 /// Whether `value` may stand for the variable `name` everywhere `name` stands, held to the variable's own type ([`fits_its_type`]). A solution both checkers apply alike, the elaborator through its store and the certifier by binding, is one whose value has the variable's own type, which depends on nothing about where the variable was bound; one left out keeps the variable as it stands, an answer both read alike. A variable the judge holds no type for is solved to nothing: every caller opens a case with its binders assumed, and where one did not, whether the value fits the variable's type is a question nothing answers.
