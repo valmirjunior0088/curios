@@ -3031,30 +3031,36 @@ fn a_bound_is_said_to_fail_where_every_fact_was_read() {
     }
 }
 
-/// Nor is it said to fail at a list of what a function shows to have no value. One that answers a type with a value shows no such thing.
+/// Nor is it said to fail at a list of what a function shows to have no value, by itself or through what another answers, in whichever order the two stand. One that answers a type with a value shows no such thing, nor does one that says it of another type.
 #[test]
 fn a_bound_is_not_said_to_fail_where_a_function_shows_there_is_no_value() {
-    let report = |answers: &str| {
+    let report = |given: &str| {
         error(&fill!(
             r#"
             use /std/{Nat, List, prove}
             use /std/Bool/{Holds}
             induct Empty: pub Type end
-            def f(A: Type, e: (A) -> ${answers}, xs: List(A)) -> Holds(List/length(xs) <= 0) => prove();
+            def f(${given}, xs: List(A)) -> Holds(List/length(xs) <= 0) => prove();
             /std/print("")
             "#,
-            answers
+            given
         ))
     };
 
-    for (answers, said) in [
-        ("Empty", "the search finds it failing at"),
-        ("Nat", "it fails at"),
+    let doubted = "the search finds it failing at";
+    let told = "it fails at";
+    for (given, said) in [
+        ("A: Type, e: (A) -> Empty", doubted),
+        ("A: Type, B: Type, e: (A) -> B, g: (B) -> Empty", doubted),
+        ("A: Type, B: Type, g: (B) -> Empty, e: (A) -> B", doubted),
+        ("A: Type, e: (A) -> Nat", told),
+        ("A: Type, B: Type, e: (A) -> B, g: (B) -> Nat", told),
+        ("A: Type, B: Type, e: (A) -> Nat, g: (B) -> Empty", told),
     ] {
-        let refusal = report(answers);
+        let refusal = report(given);
         assert!(
             refusal.contains("undischarged bound") && refusal.contains(said),
-            "`{answers}`: {refusal}"
+            "`{given}`: {refusal}"
         );
     }
 }

@@ -2660,15 +2660,29 @@ fn may_be_ruled_out(
         let type_ = context.by_value(type_);
         types.push(reduce_with(context, &type_).probed()?.unwrap_or(type_));
     }
-    // A function from a type the program chooses to one with no value says that the one chosen has none.
-    let generic = Names::new(generic);
-    for type_ in &types {
-        if type_.mentions_any(&generic) {
+    // A function from a type the program chooses to one with no value may say that the one chosen has none, and so may one from a type such a function answers. So each type of the program's choosing that is reached is asked after in its turn, and each function once. What else a function takes is not asked: `(k: K, Lt(k, k)) -> False` is read as leaving `K` no value, and the report then claims less than it could.
+    let mut asked = HashSet::new();
+    loop {
+        let names = Names::new(generic.iter().copied());
+        let mut reached = Vec::new();
+        for (place, type_) in types.iter().enumerate() {
+            if !type_.mentions_any(&names) || !asked.insert(place) {
+                continue;
+            }
             let answers = answered_by(context, type_.clone())?;
             if reduces_to_false(context, &answers) {
                 return Ok(true);
             }
+            reached.extend(
+                spine(&answers)
+                    .0
+                    .filter(|head| context.assumption(head).is_some()),
+            );
         }
+        if reached.is_empty() {
+            break;
+        }
+        generic.extend(reached);
     }
     let mut named = Names::new(spoken.iter().copied());
     let mut at = 0;
