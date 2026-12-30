@@ -299,6 +299,7 @@ def beneath(
         let name = List/get(names, ahead);
         let dir = Path/join(path, Path/of_bytes(name));
         let before = joined(path, List/take(names, ahead), found)!;
+        let () = Io/yield()!;
         let enters = enter(dir)!;
         let met =
             match enters
@@ -309,7 +310,7 @@ def beneath(
     | _ => Io/Try/raise(Io/Error/about(Io/Error/invalid_reply(), Io/Error/path(path)))
     end;
 
--- `found`, then every path beneath the directory at `path`, `name` in the one `from` holds. Where another process has put something else there since its name was read, a link among it, nothing is beneath it. What runs beside the walk runs first, whether or not the host makes the opening wait.
+-- `found`, then every path beneath the directory at `path`, `name` in the one `from` holds. Where another process has put something else there since its name was read, a link among it, nothing is beneath it.
 def entered(
     s: Io/Scope,
     enter: (dir: Path) -> Io/Try(Io/Error, Bool),
@@ -318,7 +319,6 @@ def entered(
     path: Path,
     found: List(Path),
 ) -> Io/Try(Io/Error, List(Path)) =>
-    let () = Io/yield()!;
     let there = Io/Try/run(uncut(opened(s, Option/some(from), name, path)))!;
     match there
     | success((within, names, directories)) =>
@@ -329,7 +329,7 @@ def entered(
 
 --- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. `enter` is asked of each directory beneath `path`, before anything in it is read, whether the walk goes into it: one it answers `false` of is left out, itself and all it holds. It is not asked of `path`, and it may do what it likes meanwhile, reading a file of the directory it is asked of among it.
 ---
---- A symbolic link is listed and never followed, nor is `enter` asked of it, so a walk ends however the links point: each directory is opened from the one it was found in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk, and names the directory it was met at; one of `enter`'s ends it as it stands. A directory with others in it is open until the walk leaves it or ends, however it ends. What else the program runs goes on before each directory beneath `path` is opened, while one is read and between each thousand of its names, and waits while the host hands them over.
+--- A symbolic link is listed and never followed, nor is `enter` asked of it, so a walk ends however the links point: each directory is opened from the one it was found in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk, and names the directory it was met at; one of `enter`'s ends it as it stands. A directory with others in it is open until the walk leaves it or ends, however it ends. What else the program runs goes on before `enter` is asked of each directory, while one is read and between each thousand of its names, and waits while the host hands them over.
 pub def walk(
     path: Path,
     enter: (dir: Path) -> Io/Try(Io/Error, Bool),

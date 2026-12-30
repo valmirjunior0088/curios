@@ -908,10 +908,10 @@ fn a_walk_lets_the_rest_run_before_each_directory() {
     assert_eq!(io.held(), Vec::<&str>::new());
 }
 
-/// A walk lets what runs beside it run between two portions of one directory's names, though the host answers at once: beside a directory of 2,500 names it takes two turns more than beside one of ten.
-#[test]
-fn a_walk_lets_the_rest_run_between_portions_of_one_directory() {
-    let source = r#"
+/// How often what runs beside a walk of `data` runs while it goes on, over a tree of `files` on a host that answers at once: `enter` answers each directory `entering`, and the walk is held to answer `walked` paths.
+fn turns_beside(files: impl IntoIterator<Item = String>, entering: bool, walked: usize) -> usize {
+    let source = fill!(
+        r#"
         use /std/{Nat, Str, List, Show, Result, Io, Path, Box, fs}
 
         def ticking(turns: Box(Nat)) -> Io({}) =>
@@ -925,7 +925,7 @@ fn a_walk_lets_the_rest_run_between_portions_of_one_directory() {
                 let _ = Io/spawn(s, Io/bind(Io/Latch/trip(begun), (()) => ticking(turns)))!;
                 let () = Io/Latch/wait(begun)!;
                 let before = Box/get(turns)!;
-                let paths = fs/walk(Path/of_str("data"), (_) => Io/Try/pure(true))!;
+                let paths = fs/walk(Path/of_str("data"), (_) => Io/Try/pure(${entering}))!;
                 let after = Box/get(turns)!;
                 Io/Try/pure(Str/join(
                     [Show/show(List/length(paths)), Show/show(before), Show/show(after)],
@@ -934,31 +934,57 @@ fn a_walk_lets_the_rest_run_between_portions_of_one_directory() {
             let r = Io/Try/run(walked())!;
             /std/print(match r | success(told) => told | failure(_) => "failed" end);
         entry()
-    "#;
-    let turns_beside = |names: usize| {
-        let files = (0..names).map(|name| (format!("data/{name:04}"), "x"));
-        let (behind, io) = MockHost::builder().files(files).build();
-        let compiled = compile(source).expect("the fixture compiles");
-        let host = AtOnce {
-            behind,
-            places: None,
-        };
-
-        assert_eq!(compiled.run(host, ForeignBindings::empty()), Ok(0));
-        let output = String::from_utf8(io.output()).expect("the fixture prints text");
-        let told = output
-            .split(' ')
-            .map(|figure| figure.parse::<usize>().expect("the fixture prints figures"))
-            .collect::<Vec<_>>();
-        let [walked, before, after] = told[..] else {
-            panic!("the fixture prints three figures: {output}")
-        };
-        assert_eq!(walked, names);
-
-        after - before
+    "#,
+        entering
+    );
+    let files = files.into_iter().map(|file| (file, "x"));
+    let (behind, io) = MockHost::builder().files(files).build();
+    let compiled = compile(&source).expect("the fixture compiles");
+    let host = AtOnce {
+        behind,
+        places: None,
     };
 
-    assert_eq!(turns_beside(2_500), turns_beside(10) + 2);
+    assert_eq!(
+        compiled.run(host, ForeignBindings::empty()),
+        Ok(0),
+        "the fixture runs"
+    );
+    let output = String::from_utf8(io.output()).expect("the fixture prints text");
+    let told = output
+        .split(' ')
+        .map(|figure| figure.parse::<usize>().expect("the fixture prints figures"))
+        .collect::<Vec<_>>();
+    let [listed, before, after] = told[..] else {
+        panic!("the fixture prints three figures: {output}")
+    };
+    assert_eq!(listed, walked, "the paths the walk answers");
+
+    after - before
+}
+
+/// A walk lets what runs beside it run between two portions of one directory's names, though the host answers at once: beside a directory of 2,500 names it takes two turns more than beside one of ten.
+#[test]
+fn a_walk_lets_the_rest_run_between_portions_of_one_directory() {
+    let turns = |names: usize| {
+        let files = (0..names).map(|name| format!("data/{name:04}"));
+
+        turns_beside(files, true, names)
+    };
+
+    assert_eq!(turns(2_500), turns(10) + 2);
+}
+
+/// Nor does a directory the walk stays out of hold the rest up: a turn is taken before each is asked about, whatever is answered.
+#[test]
+fn a_walk_lets_the_rest_run_before_each_directory_it_stays_out_of() {
+    let turns = |directories: usize| {
+        let files = (0..directories).map(|name| format!("data/{name:04}/held"));
+
+        turns_beside(files, false, 0)
+    };
+
+    assert_eq!(turns(100), turns(10) + 90);
 }
 
 /// A listing that places its directories out of order, or past its names, is a reply its row rules out, told of the directory it is of: a walk goes on from no place it was not given.
