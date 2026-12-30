@@ -30,9 +30,9 @@ use {
     crate::{Driver, Judge, locals_beneath},
     curios_common::Keyed,
     curios_core::{
-        Bound, Build, Cost, Deduction, Enter, Entry, Field, Free, Func, FuncType, Global, Match,
-        Names, Nat, Peeled, Proj, StructType, Subterm, Telescope, Term, TupleType, Universes,
-        peel_intrinsic, peel_sequence, sequence_contents,
+        Bound, Build, Cost, Deduction, Enter, Entry, Field, Free, Func, FuncType, Global,
+        Intrinsic, Match, Names, Nat, Peeled, Proj, StructType, Subterm, Telescope, Term,
+        TupleType, Universes, peel_intrinsic, peel_sequence, sequence_contents,
     },
     curios_tracing::profile,
     std::{
@@ -604,10 +604,7 @@ impl<'f> Unifier<'f> {
             (Some(this), None) => self.solve_or_cycle(judge, homogeneous, this, target),
             (None, Some(that)) => self.solve_or_cycle(judge, homogeneous, that, actual),
             // A field read, where no flexible variable stands on either side, so every equation the variable rule solves is solved as it was.
-            (None, None) => match (
-                self.field_root(actual).is_some(),
-                self.field_root(target).is_some(),
-            ) {
+            (None, None) => match (self.is_open_read(actual), self.is_open_read(target)) {
                 (false, false) => self.decompose(judge, at, actual, target),
                 _ if actual == target => Ok(Step::Ok),
                 (true, true) => Ok(
@@ -694,6 +691,47 @@ impl<'f> Unifier<'f> {
         self.flexible(head).or_else(|| self.field_root(head))
     }
 
+    /// Whether `term` is a field read no value was found for, as [`Unifier::flexible`] answers of a variable.
+    fn is_open_read(&self, term: &Term) -> bool {
+        self.field_solution_of(term).is_none() && self.field_root(term).is_some()
+    }
+
+    /// The equation `at` between the numbers or words `this` and `that`, `actual` being the first, by what peeling them says.
+    fn peel<J: Judge>(
+        &mut self,
+        judge: &mut J,
+        at: &At,
+        actual: &Term,
+        this: &Intrinsic,
+        that: &Intrinsic,
+    ) -> Result<Step, J::Error> {
+        let read = peel_sequence(this, that, &mut |cost| judge.charge(cost, actual))?;
+        let verdict = read.or_else(|| {
+            peel_intrinsic(this, that)
+                .map(|verdict| verdict.map(|(left, right)| Peeled::Rest(left, right)))
+        });
+        match verdict {
+            Some(Deduction::Equal) => Ok(Step::Ok),
+            Some(Deduction::Impossible) => Ok(Step::Clash),
+            Some(Deduction::Equivalent(Peeled::Rest(left, right))) => {
+                let read = vec![(at.type_.clone(), Vec::new())];
+                self.unify_all(judge, Some(at), &[left], &[right], read)
+            }
+            // A free monoid cancels a generator: two words that each start with a known element are one value exactly where the two elements are one and so are the words after them. The element is read at no type a telescope states, the rest at the word's.
+            Some(Deduction::Equivalent(Peeled::Heads { heads, tails })) => {
+                let read = vec![(None, Vec::new()), (at.type_.clone(), Vec::new())];
+                self.unify_all(
+                    judge,
+                    Some(at),
+                    &[heads.0, tails.0],
+                    &[heads.1, tails.1],
+                    read,
+                )
+            }
+            Some(Deduction::Undecided) | None => Ok(Step::Aside),
+        }
+    }
+
     /// Deletion, conflict and injectivity, between two sides neither of which is a flexible variable, of the equation `at`. Each part injectivity takes apart is read at its entry of the telescope its layer states — a constructor's payload, a structure's fields, the tuple type the equation is read at — naming what the equation names and the parts before it its entry names.
     fn decompose<J: Judge>(
         &mut self,
@@ -708,40 +746,27 @@ impl<'f> Unifier<'f> {
             // One term on both sides is one value, the same rigid variable among them: what decides an equation a later one's type names, `List(Nat) ~ List(Nat)` among the indices `(A: Type, a: A)`.
             _ if actual == target => Ok(Step::Ok),
 
-            (Subterm::Intrinsic(_), Subterm::Intrinsic(_))
-                if self.names_a_solution(actual, target) =>
-            {
-                // A peel compares its atoms as written, so a pair naming a solved variable is read through the solutions first.
-                let actual = judge.force_asking(&self.resolved(actual))?;
-                let target = judge.force_asking(&self.resolved(target))?;
-                self.decompose(judge, at, &actual, &target)
-            }
-
             (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
-                let read = peel_sequence(this, that, &mut |cost| judge.charge(cost, actual))?;
-                let verdict = read.or_else(|| {
-                    peel_intrinsic(this, that)
-                        .map(|verdict| verdict.map(|(left, right)| Peeled::Rest(left, right)))
-                });
-                match verdict {
-                    Some(Deduction::Equal) => Ok(Step::Ok),
-                    Some(Deduction::Impossible) => Ok(Step::Clash),
-                    Some(Deduction::Equivalent(Peeled::Rest(left, right))) => {
-                        let read = vec![(at.type_.clone(), Vec::new())];
-                        self.unify_all(judge, Some(at), &[left], &[right], read)
+                if !self.names_a_solution(actual, target) {
+                    return self.peel(judge, at, actual, this, that);
+                }
+
+                // A peel compares its atoms as written, so a pair naming a solved variable is read through the solutions first: as often as there are solutions, one that leads back to its own variable ([`Unifier::reaches`]) being named again after each reading.
+                let (mut actual, mut target) = (actual.clone(), target.clone());
+                for _ in 0..self.solutions.len() {
+                    if !self.names_a_solution(&actual, &target) {
+                        break;
                     }
-                    // A free monoid cancels a generator: two words that each start with a known element are one value exactly where the two elements are one and so are the words after them. The element is read at no type a telescope states, the rest at the word's.
-                    Some(Deduction::Equivalent(Peeled::Heads { heads, tails })) => {
-                        let read = vec![(None, Vec::new()), (at.type_.clone(), Vec::new())];
-                        self.unify_all(
-                            judge,
-                            Some(at),
-                            &[heads.0, tails.0],
-                            &[heads.1, tails.1],
-                            read,
-                        )
+                    actual = self.forced_through(judge, &actual)?;
+                    target = self.forced_through(judge, &target)?;
+                }
+
+                match (&*actual, &*target) {
+                    _ if actual == target => Ok(Step::Ok),
+                    (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
+                        self.peel(judge, at, &actual, this, that)
                     }
-                    Some(Deduction::Undecided) | None => Ok(Step::Aside),
+                    _ => self.decompose(judge, at, &actual, &target),
                 }
             }
 
@@ -907,17 +932,27 @@ impl<'f> Unifier<'f> {
         Ok(last.map_or(Step::Ok, Step::Last))
     }
 
-    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable or field read it forces to read as its value, forced in turn. A field read whose root is solved is read as the solution's field, which reduction takes from there.
+    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable or field read it forces to read as its value, forced in turn. **Each solution is followed once**: one may lead back to its own variable ([`Unifier::reaches`]), which then stands as itself, the two being one value in the arm, as a run of reduction that comes back to where it was takes no equation's answer more ([`weak_head`](crate::weak_head())). A field read whose root is solved is read as the solution's field, which reduction takes from there.
     fn read<J: Judge>(&self, judge: &mut J, term: &Term) -> Result<Term, J::Error> {
+        let mut followed = Vec::new();
         let mut term = self.forced(judge, term)?;
-        while let Some(value) = self
-            .solution_of(&term)
-            .or_else(|| self.field_solution_of(&term))
+        while !followed.contains(&term)
+            && let Some(value) = self
+                .solution_of(&term)
+                .or_else(|| self.field_solution_of(&term))
+                .or_else(|| self.reads_a_solution(&term).then_some(&term))
         {
-            term = self.forced(judge, value)?;
+            let value = self.forced(judge, value)?;
+            followed.push(mem::replace(&mut term, value));
         }
 
         Ok(term)
+    }
+
+    /// `term` with the solutions substituted all through it, forced and charged as [`Unifier::forced`] is.
+    fn forced_through<J: Judge>(&self, judge: &mut J, term: &Term) -> Result<Term, J::Error> {
+        judge.charge(Cost::STEP, term)?;
+        judge.force_asking(&self.resolved(term))
     }
 
     /// `term` forced once, a solved root's field read off its solution. **Charged, for whoever reads a term may be read without end**: a solution may lead back to its own variable ([`Unifier::reaches`]), alone or beneath a constructor in each part of itself, and a judge may remember what it forced and charge nothing for it.
@@ -931,6 +966,17 @@ impl<'f> Unifier<'f> {
         match &**term {
             Subterm::Proj(_) if self.names_a_solution(term, term) => self.resolved(term),
             _ => term.clone(),
+        }
+    }
+
+    /// Whether `term` is a field of a variable a solution was found for, which [`Unifier::forced`] reads off the solution. Reduction may come to one from a term that names no solved variable.
+    fn reads_a_solution(&self, term: &Term) -> bool {
+        match &**term {
+            Subterm::Proj(Proj {
+                head,
+                field: Field::Tuple(_) | Field::Struct(..),
+            }) => self.solution_of(head).is_some() || self.reads_a_solution(head),
+            _ => false,
         }
     }
 
@@ -952,13 +998,13 @@ impl<'f> Unifier<'f> {
             .map(|(_, value)| value)
     }
 
-    /// The flexible variable `term` is, where it is one: [`Unifier::read`] has already read a solved one as its value.
+    /// The flexible variable `term` is, where it is one no solution was found for: [`Unifier::read`] reads a solved one as its value, and leaves standing one that leads back to itself, which is not solved twice.
     fn flexible(&self, term: &Term) -> Option<Free> {
         let Subterm::Var(var) = &**term else {
             return None;
         };
         let name = var.as_free()?;
-        self.flex.contains(name).then_some(*name)
+        (self.flex.contains(name) && self.solution_of(term).is_none()).then_some(*name)
     }
 
     /// Solve `name` to `value`, where `value` is no metavariable, does not reach `name`, and fits it.

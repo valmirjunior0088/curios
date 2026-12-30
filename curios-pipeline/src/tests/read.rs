@@ -377,3 +377,34 @@ def /lib/f: (v: /lib/El(/lib/l(1)), w: /lib/El(/lib/l(1)), e: (A: Prop) -> #{nod
         &text("#{node = InductType} /lib/Yes()"),
     );
 }
+
+/// A solution an arm finds may lead back to its own variable through a call the arm answers, which shares no name with what the variable was solved to: `b` is `/lib/pick(m, /lib/g(1)).0`, which at `m = 0` comes to the number under `/lib/g(1)`, `b` itself. The certifier follows each solution once, so it takes the text, and takes it where nothing reads `b` again.
+#[test]
+fn a_solution_that_leads_back_to_its_own_variable_is_followed_once() {
+    let text = |last: &str| {
+        fill!(
+            r#"#{rec = /lib/g, inhabitant = () => (n: #NatType) => 0}
+def /lib/g: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /lib/g(#NatAdd(k, 1)) end;
+def /lib/pred: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => k end;
+def /lib/pick: (m: #NatType, n: #NatType) -> {a: #NatType, b: #NatType} =
+    (m: #NatType, n: #NatType) => #{goal = {a: #NatType, b: #NatType}} match m | 0 => (/lib/pred(n), 0) | k + 1 => (0, 0) end;
+induct /lib/Same: (a: #NatType, b: #NatType, c: #NatType, d: #NatType, e: #NatType, f: #NatType) -> pub Type
+| same(x: #NatType, y: #NatType, z: #NatType): (x, x, y, y, z, z)
+end
+def /lib/f: (m: #NatType, c: #NatType, e: (b: #NatType) -> #{node = InductType} /lib/Same()(b, /lib/pick(m, /lib/g(1)).0, m, 0, c, ${last})) -> #NatType =
+    (m: #NatType, c: #NatType, e: (b: #NatType) -> #{node = InductType} /lib/Same()(b, /lib/pick(m, /lib/g(1)).0, m, 0, c, ${last})) =>
+        #{goal = #NatType} match /lib/g(1)
+        | 0 => 0
+        | b + 1 => #{goal = #NatType, cases = {family = /lib/Same}} match e(b) | same(x, y, z) => 0 end
+        end;
+"#,
+            last
+        )
+    };
+
+    compiled(&text("c"), None).expect("nothing reads the solved variable again");
+    compiled(&text("b"), None)
+        .expect("the solved variable is read as itself where it is met again");
+}

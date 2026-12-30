@@ -1114,3 +1114,77 @@ fn a_value_whose_type_names_what_was_matched_is_matched_on() {
     let refused = error(&over("let _none: Row(0) = row; 2"));
     assert!(refused.starts_with("type mismatch"), "{refused}");
 }
+
+/// The number an arm finds under a call may be solved to a value that comes back to that call, and so to itself: `b`, under `spin(3)`, to `pick(m, spin(3)).0`, which at `m = 0` is the number under `spin(3)`. Each solution is followed once where an equation is read, so `c` is solved to `b` and the match is taken. So is one where the equation is of `b + 1` and `c + 1`, a sum being read through the solutions as a whole, one over a call no recursion stands in, `test(unwrap(g(y)))` where `g(y)` is `wrap(x)`, and either program where the call is one of a parameter's, which leads round nowhere.
+#[test]
+fn a_solution_that_leads_back_to_its_own_variable_is_followed_once() {
+    let looping = |parameters: &str, call: &str, above: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            pub def spin(n: Nat) -> Nat => match n | 0 => spin(1) | k + 1 => spin(k) end;
+            def pred(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
+            def pick(m: Nat, n: Nat) -> {Nat, Nat} => match m | 0 => (pred(n), 0) | _ => (0, 0) end;
+            pub def f(${parameters}m: Nat, c: Nat, e: (b: Nat, p: Eq()(${call}, b + 1)) -> Eq()((pick(m, ${call}).0, 0, b${above}), (b, m, c${above}))) -> Nat =>
+                match ${call} | 0 => 0 | b + 1 => match e(b, Eq/refl()) | refl() => 0 end end;
+            /std/print("ok")
+            "#,
+            parameters,
+            call,
+            above
+        )
+    };
+    for above in ["", " + 1"] {
+        assert_eq!(run(&looping("", "spin(3)", above)), b"ok", "{above}");
+        assert_eq!(
+            run(&looping("g: (Nat) -> Nat, n: Nat, ", "g(n)", above)),
+            b"ok",
+            "{above}"
+        );
+    }
+
+    let named = |matched: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            induct Wrap: pub Type | wrap(n: Nat) end
+            def unwrap(w: Wrap) -> Nat => match w | wrap(n) => n end;
+            def test(n: Nat) -> Nat => match n | 0 => 5 | k + 1 => k end;
+            def pred(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
+            def pick(m: Nat, n: Nat) -> {Nat, Nat} => match m | 0 => (pred(n), 0) | _ => (0, 0) end;
+            pub def f(g: (Nat) -> Wrap, y: Nat, m: Nat, c: (Nat) -> Nat, e: (x: Nat, b: Nat, p: Eq()(test(x), b + 1)) -> Eq()((pick(m, test(x)).0, 0, b), (b, m, c(x)))) -> Nat =>
+                match g(y)
+                | wrap(x) => match ${matched} | 0 => 0 | b + 1 => match e(x, b, Eq/refl()) | refl() => 0 end end
+                end;
+            /std/print("ok")
+            "#,
+            matched
+        )
+    };
+    assert_eq!(run(&named("test(unwrap(g(y)))")), b"ok");
+    assert_eq!(run(&named("test(x)")), b"ok");
+}
+
+/// A field of a variable an earlier part solved is read off its solution, though only reduction names the variable: under `g(x)` at `wrap(k)`, `unwrap(g(x)).0` comes to `k.0`, and `k` is `(a, b)` by then. The answer is one whichever part is read first.
+#[test]
+fn a_field_reduction_comes_to_is_read_off_a_solution_whichever_part_is_first() {
+    let read = |left: &str, right: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            induct Wrap: pub Type | wrap(p: {Nat, Nat}) end
+            def unwrap(w: Wrap) -> {Nat, Nat} => match w | wrap(p) => p end;
+            pub def f(g: (Nat) -> Wrap, x: Nat, a: Nat, b: Nat, e: (k: {Nat, Nat}) -> Eq()(${left}, ${right})) -> Eq()(a, 3) =>
+                match g(x)
+                | wrap(k) => match e(k) | refl() => Eq/refl() end
+                end;
+            /std/print("ok")
+            "#,
+            left,
+            right
+        )
+    };
+
+    assert_eq!(run(&read("(k, unwrap(g(x)).0)", "((a, b), 3)")), b"ok");
+    assert_eq!(run(&read("(unwrap(g(x)).0, k)", "(3, (a, b))")), b"ok");
+}
