@@ -32,6 +32,8 @@ pub enum Error {
         claim: String,
         /// The prefix already claimed.
         claimed: String,
+        /// How the unit being compiled comes to be compiled over the claimed prefix, where it declared no dependency on it: each package on the way beside the one it depends on, the first of them one the unit declared. Empty where the unit declared the prefix, and where no unit in scope says who did.
+        through: Vec<[String; 2]>,
         /// Whether an item claims it, which its author may name otherwise, and not a mount.
         item: bool,
     },
@@ -238,12 +240,16 @@ impl Error {
             Error::MountCollision {
                 claim,
                 claimed,
+                through,
                 item,
             } => {
                 f.text("prefix collision");
                 f.stating(format_args!(
                     "{claim} collides with a prefix already in scope: `{claimed}`"
                 ));
+                for [by, on] in through {
+                    f.stating(format_args!("`{by}` depends on `{on}`"));
+                }
                 f.stating("a prefix belongs to exactly one unit");
                 if *item {
                     f.stating("give it another name");

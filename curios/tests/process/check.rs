@@ -839,6 +839,61 @@ fn a_path_from_the_root_that_misses_its_units_mount_is_told_where_the_name_stand
     );
 }
 
+/// A package that another brings holds its name at a program's root as one the program declared does, so the refusal says by which packages it came. Of one the program declared it says no more than that it is in scope.
+#[test]
+fn a_collision_with_a_package_another_brings_says_by_which() {
+    let root = temporary("brought-collision");
+    for (name, depends) in [
+        ("deep", None),
+        ("dep", Some("deep")),
+        ("outer", Some("dep")),
+        ("near", Some("dep")),
+        ("far", Some("outer")),
+    ] {
+        let row = depends.map_or_else(String::new, |on| {
+            format!("\n[dependencies]\n{on} = {{ path = \"../{on}\" }}\n")
+        });
+        write(
+            &root,
+            &format!("{name}/curios.toml"),
+            &format!(
+                "compiler = \"{}\"\nname = \"{name}\"\n{row}",
+                env!("CARGO_PKG_VERSION")
+            ),
+        );
+        write(
+            &root,
+            &format!("{name}/lib.crs"),
+            "pub def one: /std/Nat = 1;\n",
+        );
+    }
+
+    for (package, module, through) in [
+        ("near", "dep", ""),
+        ("near", "deep", "`/dep` depends on `/deep`\n│  "),
+        (
+            "far",
+            "deep",
+            "`/outer` depends on `/dep`\n│  `/dep` depends on `/deep`\n│  ",
+        ),
+    ] {
+        write(
+            &root,
+            &format!("{package}/exe.crs"),
+            &format!("mod {module} {{\n    pub def two: /std/Nat = 2;\n}}\n/std/print(\"\")\n"),
+        );
+        let refused = curios(&root.join(package), &["check"], "");
+        let report = stdout(&refused);
+        assert_eq!(refused.status.code(), Some(1), "{report}");
+        assert!(
+            report.contains(&format!(
+                "prefix collision\n│  `mod {module}` at the root collides with a prefix already in scope: `/{module}`\n│  {through}a prefix belongs to exactly one unit"
+            )),
+            "{report}"
+        );
+    }
+}
+
 /// A module checked on its own stands at the compilation root, so an item of its own that opens a namespace claims its name there against every other unit, as a program's does, and is refused where it is written. A `let` opens none, and takes the name beside the unit's.
 #[test]
 fn a_loose_modules_namespace_collides_with_a_mounted_prefix() {

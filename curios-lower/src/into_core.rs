@@ -491,6 +491,40 @@ fn claims<'h>(root: &'h [Headed], own: &[Mount]) -> Vec<(String, Qualifier, Opti
     mounts.chain(items).collect()
 }
 
+/// How a unit that may name `visible` comes to be compiled over the package at `prefix`: each package on the way beside the one it depends on, from one the unit may name down to `prefix`. Empty where the unit may name `prefix` itself, and where no unit of `predecessors` says who depends on it.
+///
+/// Read from `prefix` back. A unit is lowered after everything it may name, so each step finds a later unit and the reading ends.
+fn brought_by(
+    predecessors: &[&PreparedText],
+    visible: &[Mount],
+    prefix: Qualifier,
+) -> Vec<[String; 2]> {
+    let names =
+        |mounts: &[Mount], prefix: Qualifier| mounts.iter().any(|mount| mount.prefix == prefix);
+    let mut through = Vec::new();
+    let mut on = prefix;
+    while !names(visible, on) {
+        let depending = predecessors
+            .iter()
+            .filter(|unit| names(&unit.visible, on))
+            .flat_map(|unit| unit.mounts.iter().map(|mount| mount.prefix))
+            .filter(|by| *by != on)
+            .collect::<Vec<_>>();
+        let Some(by) = depending
+            .iter()
+            .find(|by| names(visible, **by))
+            .or(depending.first())
+        else {
+            return Vec::new();
+        };
+        through.push([by.join(), on.join()]);
+        on = *by;
+    }
+    through.reverse();
+
+    through
+}
+
 /// One file-backed module as a lowering holds it: what its items declare, and their trees where anything has needed them.
 pub struct Loaded {
     module: Qualifier,
@@ -2254,6 +2288,11 @@ fn into_core_unit_within(
             let collision = Error::MountCollision {
                 claim,
                 claimed: earlier.prefix.join(),
+                through: brought_by(
+                    predecessors,
+                    &source.visible_mounts(predecessors, &own),
+                    prefix,
+                ),
                 item: item.is_some(),
             };
 
