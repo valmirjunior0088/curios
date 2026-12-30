@@ -6,8 +6,8 @@
 mod tests;
 
 use {
-    super::{Applied, Call, Measures},
-    crate::{Driver, arm_heads},
+    super::{Applied, Call, Measures, stopped_at},
+    crate::{Driver, Reducts, arm_heads, forceable},
     curios_common::{Plicity, recurse},
     curios_core::{
         Advance, Applications, Build, CallMatrix, Entry, Extent, Free, Func, Global, Inward,
@@ -444,17 +444,33 @@ pub(super) fn open_definition<D: Driver>(
     Ok(Some(parts))
 }
 
-/// Whether any of `types` is of a type that is applied or projected — a function, a structure or a tuple — which is what a summary of applications can state anything of.
+/// Whether any of `types` may be one that is applied or projected — a function, a structure or a tuple — which is what a summary of applications can state anything of.
+///
+/// **Read as it is written, no recursion opened ([`Driver::reduce_written`]), as what measures a parameter reads it.** This decides whether a body is walked and nothing else, so what a type counts to is never worked out for it. One left waiting, on a case or on a recursion, may be any of the three, and the body is walked.
 pub(super) fn any_applicable<D: Driver>(driver: &mut D, types: &[Term]) -> Result<bool, D::Error> {
+    let mut reducts = Reducts::default();
     for type_ in types {
         // A type no arm of which is applied or projected is settled before anything is run ([`arm_heads`]).
         if arm_heads(&*driver, type_).is_some_and(|heads| !heads.function && !heads.product) {
             continue;
         }
-        if matches!(
-            &*driver.force(type_)?,
-            Subterm::FuncType(_) | Subterm::StructType(_) | Subterm::TupleType(_)
-        ) {
+        let written = match forceable(type_) {
+            true => driver.reduce_written(type_, &mut reducts)?,
+            false => type_.clone(),
+        };
+        let applicable = match &*written {
+            Subterm::FuncType(_)
+            | Subterm::StructType(_)
+            | Subterm::TupleType(_)
+            | Subterm::Match(_) => true,
+            // A call of a recursion left unopened may come to any of the three. A variable applied is a type nothing here takes apart.
+            Subterm::Apply(_) | Subterm::Instance(_) | Subterm::Proj(_) => !matches!(
+                &**stopped_at(&written),
+                Subterm::Var(_) | Subterm::Metavar(_)
+            ),
+            _ => false,
+        };
+        if applicable {
             return Ok(true);
         }
     }

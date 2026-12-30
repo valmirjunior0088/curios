@@ -31,9 +31,12 @@ fn a_recursion_in_a_type_is_refused_within_a_small_budget() {
 fn over_a_type_a_value_decides(body: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Bool, prove}
+        use /std/{Nat, Bool, Str, prove}
         use /std/Bool/{Holds}
         def slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+        def Row(b: Bool) -> Type => match b | true => Nat | false => Str end;
+        def Pair(b: Bool) -> Type => match b | true => Nat | false => {Nat, Nat} end;
+        def Act(b: Bool) -> Type => match b | true => Nat | false => (Nat) -> Nat end;
         def Ty(b: Bool) -> Type => match b | true => Nat | false => Bool end;
         def Of(b: Bool, _A: Type) -> Type => match b | true => Nat | false => Bool end;
         ${body}
@@ -49,6 +52,9 @@ fn a_type_long_to_compute_is_computed_only_where_a_value_is_given_at_it() {
     for accepted in [
         "def hand(p: Ty(Nat/eql(slow(100000000), 0))) -> Nat => 0;",
         "def hand(p: Of(Nat/eql(slow(100000000), 0), Nat)) -> Nat => 0;",
+        "def hand(p: Row(Nat/eql(slow(100000000), 0))) -> Nat => 0;",
+        "def hand(p: Pair(Nat/eql(slow(100000000), 0))) -> Nat => 0;",
+        "def hand(p: Act(Nat/eql(slow(100000000), 0))) -> Nat => 0;",
         "def same(p: Ty(Nat/eql(slow(100000000), 0))) -> Ty(Nat/eql(slow(100000000), 0)) => p;",
     ] {
         assert_eq!(

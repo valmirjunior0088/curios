@@ -783,3 +783,23 @@ fn a_closed_argument_over_a_long_list_is_read_within_the_budget() {
 
     typecheck(&source).unwrap_or_else(|error| panic!("{error}"));
 }
+
+// A parameter at a type that waits on a case is read for how the body applies it, whatever else the definition takes: `use_` applies `p` at `n`, so `rec` handed to it goes on at `k`. Handed `k + 1`, it goes on where it stood.
+#[test]
+fn a_function_at_a_type_left_waiting_is_read_for_where_it_is_applied() {
+    let source = |at: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            def Held(b: Bool) -> Type => match b | true => (Nat) -> Nat | false => Nat end;
+            def use_(b: Bool, p: Held(b), n: Nat) -> Nat => match b | true => p(n) | false => 0 end;
+            def rec(n: Nat) -> Nat => match n | 0 => 7 | k + 1 => use_(true, rec, ${at}) end;
+            /std/print("ok")
+            "#,
+            at
+        )
+    };
+
+    assert_eq!(recorded(&source("k"), "/rec"), [Totality::Total; 2]);
+    assert_eq!(recorded(&source("k + 1"), "/rec"), [Totality::Unfounded; 2]);
+}
