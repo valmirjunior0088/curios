@@ -759,6 +759,10 @@ pub fn transitively_ground(context: &Context, id: MetavarId) -> bool {
 impl Context<'_> {
     /// Retry parked constraints woken by freshly landed solutions, to fixpoint. A woken goal re-runs standing on the frames it holds: converts and is dropped, mismatches and errors at its origin, or re-parks still blocked. Each round consumes wake signals and ids solve exactly once, so this terminates.
     pub fn retry_parked(&mut self) -> Result<(), Error> {
+        // Most ask with nothing solved since, and a span for each of those would cost a recording more than the retries it tells.
+        if !self.has_newly_solved() {
+            return Ok(());
+        }
         profile!("typing::retry_parked");
 
         loop {
