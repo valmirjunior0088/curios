@@ -1188,3 +1188,42 @@ fn a_field_reduction_comes_to_is_read_off_a_solution_whichever_part_is_first() {
     assert_eq!(run(&read("(k, unwrap(g(x)).0)", "((a, b), 3)")), b"ok");
     assert_eq!(run(&read("(unwrap(g(x)).0, k)", "(3, (a, b))")), b"ok");
 }
+
+/// An index an arm solves to one its scrutinee's type states is typed there and no more, so what was typed at the scrutinee is not refused in the arm. A value whose type names a match on `q: Eq()(n, n)` in its index, typed with two variables where it is declared, is matched on at one; and so is an equation in an arm that solves `m` to a call holding the matched value at its case. With the call's own argument written at its type, that match is a mismatch, and is told as one.
+#[test]
+fn an_index_an_arm_solves_is_typed_where_its_scrutinee_is() {
+    let at_one = r#"
+        use /std/{Nat, Eq, Option}
+        def need(k: Nat, j: Nat, _: Eq()(Option/some(k), Option/some(j))) -> Nat => 0;
+        def count(x: Nat, y: Nat, e: Eq()(x, y)) -> Nat =>
+            match x | 0 => 0 | k + 1 => match y | 0 => 0 | j + 1 => need(k, j, match e | refl() => Eq/refl() end) end end;
+        induct Two: (Nat) -> Type | a(n: Nat): (n) | b(n: Nat): (n) end
+        def made(x: Nat, y: Nat, e: Eq()(x, y)) -> Two(match x | 0 => 0 | k + 1 => match y | 0 => 0 | j + 1 => need(k, j, match e | refl() => Eq/refl() end) end end) =>
+            Two/a(count(x, y, e));
+        pub def f(n: Nat, q: Eq()(n, n)) -> Nat => match made(n, n, q) | a(_) => 0 | b(_) => 1 end;
+        /std/print("ok")
+        "#;
+    assert_eq!(run(at_one), b"ok");
+
+    let held = |x: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            induct Vect: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+            induct Tag: (Nat, Nat) -> pub Type | tag(a: Nat, b: Nat): (a, b) end
+            pub def f(p: Nat, q: Nat, m: Nat, g: (@a: Nat, @b: Nat, Vect(a + b), Tag(a, b)) -> Nat, v: Vect(p + q), e: Eq()(g(v, Tag/tag(p, q)), m)) -> Nat =>
+                let no = (${x}, r: Eq()(g(v, x), m)) =>
+                    match v | nil() => 0 | cons(_, _) => match r | refl() => 0 end end;
+                no(Tag/tag(p, q), e);
+            /std/print("ok")
+            "#,
+            x
+        )
+    };
+    assert_eq!(run(&held("x")), b"ok");
+    let report = error(&held("x: Tag(p, q)"));
+    assert!(
+        report.starts_with("type mismatch") && !report.contains(DEFECT_LINE),
+        "{report}"
+    );
+}

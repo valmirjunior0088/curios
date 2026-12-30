@@ -617,7 +617,7 @@ struct Boundary {
 
 /// What is refused of `item` for its own terms.
 ///
-/// **It stops at what a rule meets only where it reads it, and then answers wrongly or not at all.** A metavariable in an arm no reduction takes is read by none; a local is captured by the next binder a comparison mints, the certifier minting its own from zero; an index no scope binds denotes whatever depth a reader meets it at; and a declaration is read at each assignment of its own sorts and at its own levels, which only one that names none past them can be (`instantiate_qualities`). And a payload that reads its own item's entries may be typed without end.
+/// **It stops at what a rule meets only where it reads it, and then answers wrongly or not at all.** A metavariable in an arm no reduction takes is read by none; a local is captured by the next binder a comparison mints, the certifier minting its own from zero; an index no scope binds denotes whatever depth a reader meets it at; and a declaration is read at each assignment of its own sorts and at its own levels, which only one that names none past them can be (`instantiate_qualities`). And a payload that reads its own item's entries is typed by what the item has not shown yet.
 ///
 /// **The counts are asked first, and alone where one is wrong**: every reader of a case opens its parameters at the family's, the questions after it among them.
 fn at_the_boundary(item: &Item) -> Boundary {
@@ -684,7 +684,7 @@ fn at_the_boundary(item: &Item) -> Boundary {
     for (name, member) in indexed_by_itself(item) {
         judged.push(refusal(name, Error::IndexedByItsGroup { member }));
     }
-    // What an entry holds past those domains, a case's payload and targets and a record's or a concept's fields, reads no entry of its own item: inside its item a member is its signature, and the item's entries are in the registry while it is judged, so a read of one there would read what the item is still making. The item is not judged: a payload whose type takes a value of its own family apart may be typed by typing its like at the payloads each turn opens, another term every time, which the table of the typings under way does not tell ([`Certifier::typing_once`]).
+    // What an entry holds past those domains, a case's payload and targets and a record's or a concept's fields, reads no entry of its own item: inside its item a member is its signature, and the item's entries are in the registry while it is judged, so a read of one there would read what the item is still making. The item is not judged: an arm takes the indices of its scrutinee's type as typed where that type was formed (`bind_solutions`, `curios-cert/src/certifier/infer/eliminate.rs`), and those of a type read off this item's entries are not typed yet.
     for (name, through) in reads_itself(item) {
         stops.push(refusal(name, Error::ReadsItsGroup { through }));
     }

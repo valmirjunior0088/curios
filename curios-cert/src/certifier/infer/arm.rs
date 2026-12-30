@@ -11,7 +11,8 @@ use {
     },
     crate::{Certifier, Counted, Error},
     curios_core::{
-        Atom, Build, Carrier, Entry, Free, InductType, Intrinsic, Keys, Nat, Term, goal_at,
+        Atom, Build, Carrier, Entry, Free, InductType, Intrinsic, Keys, Nat, Telescope, Term,
+        goal_at,
     },
     curios_num::Binary,
     curios_rules::{Invert, catch_all_tests, solve_indices},
@@ -109,12 +110,39 @@ fn generated_types(carrier: &Carrier) -> Vec<Term> {
     }
 }
 
-/// What a case's index equations settled before its value is put in force: the targets its constructor aims at, the variables they solved and the field reads they equated.
+/// What a case's index equations settled before its value is put in force: the targets its constructor aims at, the variables they solved, the type each solution stands at already ([`standing`]) and the field reads they equated.
 #[derive(Default)]
 struct Indexed {
     targets: Vec<Term>,
     variables: Vec<(Free, Term)>,
+    standing: Vec<Option<Term>>,
     fields: Vec<(Term, Term)>,
+}
+
+/// The type each of `solutions` stands at already, where it is one of `actuals`, the indices the scrutinee's type writes: its entry of `indices`, the family's telescope at the scrutinee's parameters, opened at the indices before it.
+fn standing(
+    indices: &Telescope<()>,
+    actuals: &[Term],
+    solutions: &[(Free, Term)],
+) -> Vec<Option<Term>> {
+    let mut cursor = indices.cursor();
+    let mut entries = Vec::with_capacity(actuals.len());
+    for actual in actuals {
+        let Entry { domain, .. } = cursor
+            .entry()
+            .expect("a family's type writes one index an entry");
+        entries.push((actual, domain));
+        cursor.advance(actual.clone());
+    }
+
+    solutions
+        .iter()
+        .map(|(_, solution)| {
+            let entry = entries.iter().find(|(actual, _)| *actual == solution);
+
+            entry.map(|(_, type_)| type_.clone())
+        })
+        .collect()
 }
 
 /// Who enters an arm.
@@ -206,9 +234,11 @@ pub fn enter<'s, T>(
                 return Ok(None);
             };
 
+            let standing = standing(&at.indices(), &family.indices, &variables);
             let indexed = Indexed {
                 targets,
                 variables,
+                standing,
                 fields,
             };
             at_case(
@@ -242,6 +272,7 @@ fn at_case<'s, T>(
     let Indexed {
         targets,
         variables: mut solutions,
+        standing,
         fields,
     } = indexed;
     if entering == (Entering::Read { withdrew: true })
@@ -263,14 +294,13 @@ fn at_case<'s, T>(
         _ => None,
     };
     let mut assumed = Vec::new();
-    let indexed = solutions.len();
     let outcome = certifier.tried(|certifier| {
         assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
         assumed.extend(fields.iter().cloned());
         bind_solutions(
             certifier,
             &solutions,
-            indexed,
+            &standing,
             &fields,
             entering,
             case.as_ref(),

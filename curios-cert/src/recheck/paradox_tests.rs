@@ -774,7 +774,7 @@ end
 /sys/Bool/True/qed()
 "#;
 
-// An entry that reads its own item's cases is refused before it is judged. Judged, the last two would be typed without end: typing the payload types the λ, whose inner arm solves `k` to a λ that is typed in turn, spelled otherwise at each turn.
+// An entry that reads its own item's cases is refused before it is judged. An arm takes the indices of its scrutinee's type as typed where that type was formed, and those of a type read off this item's entries are not typed yet.
 #[test]
 fn a_payload_that_takes_its_own_family_apart_is_refused_unjudged() {
     for module in [

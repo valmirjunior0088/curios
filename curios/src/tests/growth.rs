@@ -1184,6 +1184,44 @@ fn a_chain_of_alternatives_is_certified_in_its_length() {
     );
 }
 
+/// The certifier takes a chain of matches on an indexed family in its length, whether the family has one case or two: what an arm solves is an index of its scrutinee's type, typed with that type, where typing it again would walk the chain before it once more in every arm.
+#[test]
+fn a_chain_of_matches_on_an_indexed_family_is_certified_in_its_length() {
+    for (cases, arms) in [
+        ("| read(n: Nat, value: Nat): (n)", "| read(_, v) => v"),
+        (
+            "| read(n: Nat, value: Nat): (n) | done(n: Nat): (n)",
+            "| read(_, v) => v | done(n) => n",
+        ),
+    ] {
+        let chain = |count: usize| {
+            let steps = (0..count)
+                .map(|at| {
+                    let next = at + 1;
+                    fill!(
+                        "    let x${next} = match b(x${at}) ${arms} end;\n",
+                        next,
+                        at,
+                        arms
+                    )
+                })
+                .collect::<String>();
+            fill!(
+                "use /std/{Nat}\n\ninduct Read: (Nat) -> Type ${cases} end\n\ndef f(b: (n: Nat) -> Read(n), x0: Nat) -> Nat =>\n${steps}    x${count};\n\n/std/print(\"\")\n",
+                cases,
+                steps,
+                count
+            )
+        };
+        let [[_, fewer], [_, more]] = [8, 16].map(|count| looks_checking(&chain(count)));
+
+        assert!(
+            more < fewer * 5,
+            "the certifier looked at {more} nodes at 16 matches and {fewer} at 8, over {cases}"
+        );
+    }
+}
+
 /// A guard is kept past another by reading the one an arm adds, and no other in view: twice the guards are looked at fewer than three times as often, where each read again beside every other took more than four.
 #[test]
 fn a_guard_is_kept_past_another_with_no_other_read() {
