@@ -144,3 +144,12 @@ test a_character_no_reader_could_see_is_spelled_by_its_scalar_value =>
         Test/equal(Spell/spell(' '), "' '"),
         Test/equal(Spell/spell('"'), "'\"'"),
         Test/equal(Spell/spell('\''), "'\\''")]);
+
+-- A mapping answers on both sides of its page, which ends at U+0102: its last character, the first past it, one that becomes a character past it, and the two whose place holds U+0000, `ß` for becoming two and U+0000 for being itself.
+test a_mapping_answers_on_both_sides_of_its_page =>
+    Test/all([
+        Test/equal(Char/to_lower('\u{102}'), "\u{103}"),
+        Test/equal(Char/to_upper('\u{103}'), "\u{102}"),
+        Test/equal(Char/to_upper('\u{FF}'), "\u{178}"),
+        Test/equal(Char/to_upper('\u{DF}'), "SS"),
+        Test/equal(Char/to_upper('\u{0}'), "\u{0}")]);

@@ -280,47 +280,53 @@ fn a_mapping_s_records_map_every_scalar_as_its_rows_do() {
     }
 }
 
-/// A packed mapping is its records, seventeen bytes each, read back as they were written, a target the record does not have read as U+0000.
+/// Every packed mapping maps every scalar as the database's rows do, read as `/std` reads it: a scalar the page holds becomes the one at its place there, and one past the page, or whose place holds U+0000, what the records make of it.
 #[test]
-fn a_packed_mapping_reads_back_as_its_records() {
+fn a_packed_mapping_maps_every_scalar_as_its_rows_do() {
     let mappings = packed_mappings();
+    let packed = |name: &str| -> &[u8] {
+        let table = mappings.iter().find(|table| table.name == name);
 
-    for (mapping, (name, records)) in
-        mappings
-            .iter()
-            .zip([("upper", UPPER), ("lower", LOWER), ("fold", FOLD)])
-    {
-        assert_eq!(mapping.name, name);
-        assert_eq!(mapping.bytes.len(), PACKED_RECORD * records.len());
-        check_records(&mapping.bytes, records);
-    }
-    assert_eq!(mappings.len(), 3);
-}
-
-/// Each record of `packed` reads back as the record of `records` beside it, a target the record does not have read as U+0000.
-fn check_records(packed: &[u8], records: &[(u32, u32, u8, &[u32])]) {
+        &table.expect("`/sys/unicode` names the table").bytes
+    };
     let three = |bytes: &[u8]| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0]);
 
-    for (packed, &(first, last, step, targets)) in packed.chunks(PACKED_RECORD).zip(records) {
-        let mut padded = targets.to_vec();
-        padded.resize(3, 0);
-        assert_eq!(
-            (
-                three(&packed[0..]),
-                three(&packed[3..]),
-                packed[6],
-                usize::from(packed[7])
-            ),
-            (first, last, step, targets.len())
-        );
-        assert_eq!(
-            [
-                three(&packed[8..]),
-                three(&packed[11..]),
-                three(&packed[14..])
-            ],
-            [padded[0], padded[1], padded[2]]
-        );
+    for (page, name, rows) in [
+        ("upper_page", "upper", UPPER_ROWS),
+        ("lower_page", "lower", LOWER_ROWS),
+        ("fold_page", "fold", FOLD_ROWS),
+    ] {
+        let page: Vec<u32> = packed(page).chunks(3).map(three).collect();
+        assert_eq!(page.len(), PACKED_PAGE as usize, "{name}");
+        let unpacked: Vec<(u32, u32, u8, Vec<u32>)> = packed(name)
+            .chunks(PACKED_RECORD)
+            .map(|record| {
+                let targets = record[8..].chunks(3).map(three);
+                (
+                    three(record),
+                    three(&record[3..]),
+                    record[6],
+                    targets.take(usize::from(record[7])).collect(),
+                )
+            })
+            .collect();
+        let records: Vec<(u32, u32, u8, &[u32])> = unpacked
+            .iter()
+            .map(|(first, last, step, targets)| (*first, *last, *step, targets.as_slice()))
+            .collect();
+
+        let wrong: Vec<String> = (0..=0x10_FFFF)
+            .filter(|&scalar| {
+                let read = match page.get(scalar as usize) {
+                    Some(&one) if one != 0 => vec![one],
+                    _ => by_records(&records, scalar),
+                };
+
+                read != by_rows(rows, scalar)
+            })
+            .map(|scalar| format!("U+{scalar:04X}"))
+            .collect();
+        assert!(wrong.is_empty(), "{name} is packed otherwise: {wrong:?}");
     }
 }
 

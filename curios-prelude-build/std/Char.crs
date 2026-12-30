@@ -127,13 +127,21 @@ pub def to_ascii_upper(c: Char) -> Char =>
     | false => c
     end;
 
+-- Every place of `/sys/unicode/upper_page` spells a scalar value, decided by reading each when `/std` is built.
+def upper_paged: Holds(unicode/every_scalar_lands(/sys/unicode/upper_page)) =
+    True/qed();
+
 -- Every record of `/sys/unicode/upper` maps onto scalar values, decided by reading each when `/std` is built.
 def upper_lands: Holds(unicode/every_record_lands(/sys/unicode/upper)) =
     True/qed();
 
 --- `c` in upper case: its full mapping, the database's `Uppercase_Mapping`, as text — one to three characters, `ß` becoming `SS` — and `c` itself where the database maps it to no other. What `Str/to_upper` writes for each character of a text.
 pub def to_upper(c: Char) -> Str =>
-    unicode/mapping(/sys/unicode/upper, upper_lands, c);
+    unicode/mapping(/sys/unicode/upper_page, upper_paged, /sys/unicode/upper, upper_lands, c);
+
+-- Every place of `/sys/unicode/lower_page` spells a scalar value, decided by reading each when `/std` is built.
+def lower_paged: Holds(unicode/every_scalar_lands(/sys/unicode/lower_page)) =
+    True/qed();
 
 -- Every record of `/sys/unicode/lower` maps onto scalar values, decided by reading each when `/std` is built.
 def lower_lands: Holds(unicode/every_record_lands(/sys/unicode/lower)) =
@@ -141,7 +149,11 @@ def lower_lands: Holds(unicode/every_record_lands(/sys/unicode/lower)) =
 
 --- `c` in lower case, as text: its full mapping, the database's `Lowercase_Mapping` (`İ` becomes `i̇`), or `c` itself where there is none. It reads no context, so `Σ` becomes `σ`; `Str/to_lower` writes a word's final sigma as `ς`.
 pub def to_lower(c: Char) -> Str =>
-    unicode/mapping(/sys/unicode/lower, lower_lands, c);
+    unicode/mapping(/sys/unicode/lower_page, lower_paged, /sys/unicode/lower, lower_lands, c);
+
+-- Every place of `/sys/unicode/fold_page` spells a scalar value, decided by reading each when `/std` is built.
+def fold_paged: Holds(unicode/every_scalar_lands(/sys/unicode/fold_page)) =
+    True/qed();
 
 -- Every record of `/sys/unicode/fold` maps onto scalar values, decided by reading each when `/std` is built.
 def fold_lands: Holds(unicode/every_record_lands(/sys/unicode/fold)) =
@@ -149,7 +161,7 @@ def fold_lands: Holds(unicode/every_record_lands(/sys/unicode/fold)) =
 
 --- `c` folded for caseless comparison, as text: its full folding, the database's `Case_Folding` common and full rows (`ß` and `ẞ` become `ss`, `Σ` and `ς` both become `σ`), or `c` itself where there is none. `Str/to_casefold` applies it to each character.
 pub def to_casefold(c: Char) -> Str =>
-    unicode/mapping(/sys/unicode/fold, fold_lands, c);
+    unicode/mapping(/sys/unicode/fold_page, fold_paged, /sys/unicode/fold, fold_lands, c);
 
 -- Every place of the canonical decomposition's characters spells a scalar value, decided by reading each when `/std` is built.
 def canonical_lands: Holds(

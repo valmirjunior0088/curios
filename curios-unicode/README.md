@@ -38,9 +38,17 @@ The Unicode Character Database the toolchain pins, read once. The build script r
 
 **Decision.** A case mapping is read off the database's rows — upper and lower case the simple mapping of `UnicodeData.txt` with the unconditional rows of `SpecialCasing.txt` over it, folding the common and full rows of `CaseFolding.txt` — and written as records, each covering the scalars from its first to its last a step of one or two apart, each scalar becoming one to three: the record's first target moved as far as the scalar is from the record's first, then the others as written. `/sys` carries a record in seventeen bytes, a target the record does not have written as U+0000, so that every target slot holds a scalar value.
 
-**Rationale.** A mapping changes some 1,500 scalars, most a constant distance from what they become, many in runs where upper and lower case alternate; a record that steps by two holds such a run as Go's `CaseRanges` marks one `UpperLower`, so a mapping takes some 200 to 270 records. One shape for a scalar that becomes one and one that becomes several keeps one search and one fact over a table, which `/std/Char` holds by reduction when `/std` is built, so each character a lookup builds carries the proof that it is a scalar value; with every slot a scalar value, the fact states a record's targets with no case for how many it has.
+**Rationale.** A mapping changes some 1,500 scalars, most a constant distance from what they become, many in runs where upper and lower case alternate; a record that steps by two holds such a run as Go's `CaseRanges` marks one `UpperLower`, so a mapping takes some 190 to 270 records. One shape for a scalar that becomes one and one that becomes several keeps one search and one fact over a table, which `/std/Char` holds by reduction when `/std` is built, so each character a lookup builds carries the proof that it is a scalar value; with every slot a scalar value, the fact states a record's targets with no case for how many it has.
 
 **Rejected.** Records of one target beside a table of the scalars that become several: about a third smaller, at two searches a lookup and two facts a mapping. A pair for each scalar, as Rust's own tables are: some six times the records. A class code a run indexing a list of distances, as the property tables carry codes: a second table to read and to hold a fact of, and an alternating run spelled scalar by scalar.
+
+### A mapping has a page of what its first 259 scalars become
+
+**Decision.** `/sys` carries beside each mapping's records a page: what every scalar below U+0103 becomes, three bytes each, itself where the mapping leaves it. One that becomes several has U+0000 there and is read from its record. A record whose every scalar the page answers for is left out of the records. `mapping`, in `/std/Char/unicode`, reads the page and searches the records for any other scalar.
+
+**Rationale.** The scalars are those a property's page holds, for its reason. Written as what each becomes, the page is a table of scalars as a decomposition's is, read and proved by what reads and proves that one, and a letter costs one read. Of these scalars `ß` alone becomes several. It adds 777 bytes to a mapping, which only a program that asks the mapping carries.
+
+**Rejected.** A page that says which record covers a scalar, a third of the size: every letter then reads its record's seventeen bytes and computes its target. The page ahead of the records in one table, as a property's is: each fact about a record then excepts the places the page takes, and the search has to state that its answer lies past them.
 
 ### A decomposition is packed whole, as entries naming a run of a table of scalars
 

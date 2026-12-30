@@ -1,4 +1,4 @@
-//! The tables as `/sys` carries them: a property's a page of the codes of its first scalars and then a run of seven bytes a range, the three properties a grapheme cluster reads as one such table, a mapping's a record of seventeen, a decomposition's an entry of seven naming a run of a table of scalars, three bytes each, a composite nine, and each class set the codes its classes are read by.
+//! The tables as `/sys` carries them: a property's a page of the codes of its first scalars and then a run of seven bytes a range, the three properties a grapheme cluster reads as one such table, a mapping's a page of what its first scalars become, three bytes each, beside records of seventeen, a decomposition's an entry of seven naming a run of a table of scalars, three bytes each, a composite nine, and each class set the codes its classes are read by.
 
 use {
     crate::{
@@ -15,7 +15,7 @@ use {
 /// How many bytes a run takes packed: its first scalar and its last, three bytes each, least significant first, then its class's code.
 pub const PACKED_RUN: usize = 7;
 
-/// How many scalars, from U+0000 on, the page a property's table opens with gives the code of, a byte each: the room of 37 runs, so that a run stands at [`PACKED_RUN`] times its place in the table, the page counted.
+/// How many scalars, from U+0000 on, a page holds: in a property's table the code of each, a byte each, and in a mapping's page what each becomes, three bytes each. The room of 37 runs, so that a run stands at [`PACKED_RUN`] times its place in the table, the page counted.
 pub const PACKED_PAGE: u32 = 37 * PACKED_RUN as u32;
 
 /// What a code of `Indic_Conjunct_Break` is counted in where one byte holds a scalar's three classes: past every code of `Grapheme_Cluster_Break`, which is counted in ones.
@@ -43,7 +43,7 @@ pub const PACKED_COMPOSITE: usize = 9;
 pub struct PackedTable {
     /// The name `/sys/unicode` gives the table.
     pub name: &'static str,
-    /// The table's bytes, its entries in the order of their scalars: a property's page of [`PACKED_PAGE`] codes, then the runs of the scalars past it as [`PACKED_RUN`] bytes each, with none for the class of the scalars no run names, and a binary property's each of code `1`; a mapping's records as [`PACKED_RECORD`] bytes; a decomposition's entries as [`PACKED_ENTRY`], with the scalars they name at three bytes each; and the composites as [`PACKED_COMPOSITE`].
+    /// The table's bytes, its entries in the order of their scalars: a property's page of [`PACKED_PAGE`] codes, then the runs of the scalars past it as [`PACKED_RUN`] bytes each, with none for the class of the scalars no run names, and a binary property's each of code `1`; a mapping's page as what each of as many scalars becomes, three bytes each, and its records as [`PACKED_RECORD`] bytes, with none whose every scalar the page answers for; a decomposition's entries as [`PACKED_ENTRY`], with the scalars they name at three bytes each; and the composites as [`PACKED_COMPOSITE`].
     pub bytes: Vec<u8>,
 }
 
@@ -141,9 +141,27 @@ fn three(number: u32) -> [u8; 3] {
     [low, middle, high]
 }
 
+/// What each of a page's scalars becomes under a mapping, three bytes each: itself where no record steps through it, and U+0000 where it becomes several, which its record alone spells.
+fn single(table: &[(u32, u32, u8, &[u32])]) -> Vec<u8> {
+    (0..PACKED_PAGE)
+        .flat_map(|scalar| {
+            let record = table.iter().find(|&&(first, last, step, _)| {
+                (first..=last).contains(&scalar) && (scalar - first).is_multiple_of(u32::from(step))
+            });
+            three(match record {
+                None => scalar,
+                Some(&(first, _, _, &[target])) => target + (scalar - first),
+                Some(_) => 0,
+            })
+        })
+        .collect()
+}
+
+/// A mapping's records, but those whose every scalar the page answers for.
 fn records(table: &[(u32, u32, u8, &[u32])]) -> Vec<u8> {
     table
         .iter()
+        .filter(|&&(_, last, _, targets)| PACKED_PAGE <= last || targets.len() != 1)
         .flat_map(|&(first, last, step, targets)| {
             let count = u8::try_from(targets.len()).expect("a scalar becomes at most three");
             let slots = (0..3).flat_map(|slot| three(targets.get(slot).copied().unwrap_or(0)));
@@ -264,22 +282,27 @@ pub fn packed_normalization() -> Vec<PackedTable> {
     ]
 }
 
-/// Every mapping, packed for `/sys/unicode`.
+/// Every mapping, packed for `/sys/unicode`: its page, then its records.
 pub fn packed_mappings() -> Vec<PackedTable> {
-    vec![
-        PackedTable {
-            name: "upper",
-            bytes: records(UPPER),
-        },
-        PackedTable {
-            name: "lower",
-            bytes: records(LOWER),
-        },
-        PackedTable {
-            name: "fold",
-            bytes: records(FOLD),
-        },
+    [
+        ("upper_page", "upper", UPPER),
+        ("lower_page", "lower", LOWER),
+        ("fold_page", "fold", FOLD),
     ]
+    .into_iter()
+    .flat_map(|(page, name, table)| {
+        [
+            PackedTable {
+                name: page,
+                bytes: single(table),
+            },
+            PackedTable {
+                name,
+                bytes: records(table),
+            },
+        ]
+    })
+    .collect()
 }
 
 fn codes<C: Copy>(
