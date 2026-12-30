@@ -814,6 +814,7 @@ impl<'s> Context<'s> {
     }
 
     /// What `work` answers, with everything it solved undone: a question, which leaves nothing behind it.
+    #[inline(always)]
     pub(crate) fn retracting<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
         self.closing_after(work, |_| false)
     }
@@ -821,6 +822,7 @@ impl<'s> Context<'s> {
     /// What `work` answers, with what it solved kept where `stands` says so of the answer. It is undone where it does not, and wherever `work` ends in an error, which answers nothing that what it solved could belong to.
     ///
     /// **It is the one way to try something and take it back.** The scope it opens on both solvers is closed on every way out of `work`, a `?` among them, so none is left for an outer one to close, with every constraint rewritten since in its journal.
+    #[inline(always)]
     pub(crate) fn kept_where<T, E>(
         &mut self,
         work: impl FnOnce(&mut Self) -> Result<T, E>,
@@ -830,6 +832,9 @@ impl<'s> Context<'s> {
     }
 
     /// `work` between a mark and the end of what it opened, with what it solved undone unless `stands` says otherwise of what it came to.
+    ///
+    /// **Folded into its caller, and so are the two that ask it.** Some of what is tried is a recursion, as comparing two types is, and a call of its own here is a frame of every level of it, on a page whose engine gives one stack of a fixed size.
+    #[inline(always)]
     fn closing_after<R>(
         &mut self,
         work: impl FnOnce(&mut Self) -> R,

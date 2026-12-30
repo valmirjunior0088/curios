@@ -14,6 +14,26 @@ use {
     std::{collections::BTreeSet, rc::Rc},
 };
 
+/// Register `concept`, of one parameter, with no method and no superclass.
+fn register_show(context: &mut Context, concept: &Global, parameter: Free) {
+    context
+        .register_struct(
+            concept,
+            StructDecl {
+                universe_context: UniverseContext::default(),
+                arity: Telescope::build([(parameter, Term::type_ground())], Telescope::done(())),
+                result_sort: GroundSort::Type(Level::zero()),
+                rep_public: true,
+                polarities: Vec::new(),
+                variances: Vec::new(),
+            },
+        )
+        .expect("a name is registered once");
+    context
+        .register_concept(concept, ConceptDecl { supers: Vec::new() })
+        .expect("a name is registered once");
+}
+
 #[test]
 fn universe_dependencies_of_a_solved_meta_follow_only_its_materialized_solution() {
     let mut context = context();
@@ -421,22 +441,7 @@ fn a_witness_whose_bound_waits_leaves_an_oracle_undecided_and_parks_outside_it()
         ["t", "ok", "A", "P"].map(|name| context.fresh(Some(name)));
     let list = |of: Term| Term::intrinsic(Intrinsic::list_type(of));
     let shown = |of: Term| Term::struct_type(concept, [list(of)]);
-    context
-        .register_struct(
-            &concept,
-            StructDecl {
-                universe_context: UniverseContext::default(),
-                arity: Telescope::build([(parameter, Term::type_ground())], Telescope::done(())),
-                result_sort: GroundSort::Type(Level::zero()),
-                rep_public: true,
-                polarities: Vec::new(),
-                variances: Vec::new(),
-            },
-        )
-        .expect("a name is registered once");
-    context
-        .register_concept(&concept, ConceptDecl { supers: Vec::new() })
-        .expect("a name is registered once");
+    register_show(&mut context, &concept, parameter);
     let bound = Term::apply(Term::free_var(&decided), [Term::free_var(&element)]);
     let signature = Term::func_type_marked(
         [
@@ -474,6 +479,51 @@ fn a_witness_whose_bound_waits_leaves_an_oracle_undecided_and_parks_outside_it()
     assert_eq!(context.parked_len(), 0);
     assert!(found(&mut context));
     assert_eq!(context.parked_len(), 1);
+}
+
+/// A witness that matches and whose own premise no witness answers is refused with the match undone, by both of the search's entries: `Show(List(Nat))` where lists show their elements and `Nat` has no `Show`.
+#[test]
+fn a_witness_whose_premise_has_none_leaves_nothing_behind_it() {
+    let mut context = context();
+    let concept = named("Show");
+    let [element, shown, parameter] = ["t", "s", "A"].map(|name| context.fresh(Some(name)));
+    let list = |of: Term| Term::intrinsic(Intrinsic::list_type(of));
+    let show = |of: Term| Term::struct_type(concept, [of]);
+    register_show(&mut context, &concept, parameter);
+    let signature = Term::func_type_marked(
+        [
+            (Plicity::Implicit, element, Term::type_ground()),
+            (Plicity::Witness, shown, show(Term::free_var(&element))),
+        ],
+        show(list(Term::free_var(&element))),
+    );
+    let witness = Witness {
+        name: named("show"),
+        module: Qualifier::empty(),
+        universe_context: UniverseContext::empty(),
+        signature,
+    };
+    assert!(
+        context
+            .insert_witness(concept, WitnessKey::from([HeadKey::List]), witness)
+            .is_none()
+    );
+    let goal = show(list(Term::intrinsic(Intrinsic::NatType)));
+    let slot = MetavarId(0);
+    context.birth_metavar(slot, Vec::<(Free, Term)>::new(), goal.clone());
+    let provenance = WitnessOrigin {
+        func: CalleeId::Anonymous,
+        role: None,
+    };
+
+    let found = resolve_witness(&mut context, &goal, None, &embed(&goal));
+    assert!(found.is_err());
+    assert_eq!(context.solutions_committed(), 0);
+
+    let answered = resolve_witness_goal(&mut context, slot, &goal, provenance, &embed(&goal));
+    assert!(answered.is_err());
+    assert_eq!(context.solutions_committed(), 0);
+    assert_eq!(context.universes().open_scopes(), 0);
 }
 
 /// A rollback invalidates what can rest on what it undid. One that unwound nothing keeps the cached reducts — a witness probe rolls back after every trial, and a clear at each would throw away the reducts the next node needs — and one that unwound a solution keeps what was filed before its mark, which read nothing it unwound, and drops what was filed since, which may have read what it unwound.
