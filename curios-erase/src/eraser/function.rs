@@ -4,7 +4,7 @@
 //!
 //! **A function's runtime arity is its telescope's length.** Whether a binder carries anything is read off its type, and a function value stands at several types: the one it is checked against where it is written, with a caller's arguments substituted in, and the one its callee declares, with a variable where that argument goes. One reads a parameter as a proof or a type where the other reads a variable, so an arity decided by either is an arity the other does not have. Nothing is decided: every binder is a parameter, and what a proof or a type passes for one is the content-free stand-in. A parameter nothing reads is the optimizer's to remove, where it sees every call (`curios-cps`).
 //!
-//! Application evaluates head first, then its arguments in order (under the operand law the erasure order *is* the runtime order). No application is walked at a proof or a type: every place that holds a value asks [`Eraser::kept_operand`] first, a function's body among them. Every argument has its slot; one whose type here is a proof or a type fills it with its stand-in rather than a materialized witness (proof irrelevance — the slot stays, only its contents collapse).
+//! An application computes its arguments first, in the order they are written through every list it fills, and then makes its calls (under the operand law the erasure order *is* the runtime order). No application is walked at a proof or a type: every place that holds a value asks [`Eraser::kept_operand`] first, a function's body among them. Every argument has its slot; one whose type here is a proof or a type fills it with its stand-in rather than a materialized witness (proof irrelevance — the slot stays, only its contents collapse).
 
 use {
     super::{Eraser, Outcome},
@@ -14,6 +14,28 @@ use {
     curios_core::Build,
     std::slice,
 };
+
+/// One application of a spine, its arguments still to be computed.
+struct Applied {
+    params: Vec<curios_core::Term>,
+    /// What its head takes, as [`Self::head_type`] states it.
+    telescope: curios_core::Telescope<curios_core::Term>,
+    head_type: curios_core::Term,
+    /// What it comes to.
+    type_: curios_core::Term,
+    /// Where it stands, for an error of it, where the walk around it does not say.
+    extent: Option<curios_core::Extent>,
+}
+
+/// The lambda `apply` hands every argument it takes, where its head is one written there: a `let` ([`Eraser::erase_redex`]).
+fn applied_in_full(apply: &curios_core::Apply) -> Option<&curios_core::Func> {
+    match &*apply.head {
+        curios_core::Subterm::Func(func) if func.telescope.len() == apply.params().count() => {
+            Some(func)
+        }
+        _ => None,
+    }
+}
 
 impl Eraser<'_> {
     pub fn erase_func(
@@ -102,6 +124,9 @@ impl Eraser<'_> {
         Ok(())
     }
 
+    /// Erase an application with those its head nests, `f(a)(b)` as one spine: the function it all starts at, then every argument in the order it is written, through every list, and then the calls.
+    ///
+    /// So nothing stands between a call that answers a function and the application of what it answers, which the optimizer makes one call of. Inside a hidden argument the head is walked by itself, since each term there is bound once ([`Eraser::walk`]).
     pub fn erase_apply(
         &mut self,
         context: &mut Reader,
@@ -109,43 +134,85 @@ impl Eraser<'_> {
         expected: &curios_core::Term,
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
-        let head = &apply.head;
-        let params = apply.params().cloned().collect::<Vec<_>>();
-
-        if let curios_core::Subterm::Func(func) = &**head
-            && func.telescope.len() == params.len()
-        {
+        if let Some(func) = applied_in_full(apply) {
+            let params = apply.params().cloned().collect::<Vec<_>>();
             return self.erase_redex(context, func, &params, hint);
         }
 
-        let head_type = self.type_of(context, head)?;
-        let head_type = reduced(context, &head_type)?;
-        let ft = match &*head_type {
+        // Outermost first, as the heads are gone down.
+        let mut spine = vec![self.in_spine(context, apply, expected.clone(), None)?];
+        let mut head = &apply.head;
+        while !self.hidden.entered
+            && let curios_core::Subterm::Apply(inner) = &**head
+            && applied_in_full(inner).is_none()
+        {
+            let type_ = spine[spine.len() - 1].head_type.clone();
+            spine.push(self.in_spine(context, inner, type_, head.extent())?);
+            head = &inner.head;
+        }
+
+        let mut callee =
+            emitted!(self.walk(context, head, &spine[spine.len() - 1].head_type, None)?);
+
+        // Every argument has its slot, which is what makes the call's arity the callee's whatever type either is read at; each is erased against its instantiated (dependent) domain, a proof or a type there as the stand-in.
+        let mut computed = Vec::with_capacity(spine.len());
+        for applied in spine.iter().rev() {
+            let telescope = applied.telescope.clone();
+            match self
+                .slots(context, telescope, &applied.params)
+                .map_err(|error| error.at_opt(applied.extent))?
+            {
+                Ok(arguments) => computed.push(arguments),
+                Err(diverged) => return Ok(diverged),
+            }
+        }
+
+        // The last is the application this was asked of, which the statement is named after.
+        let calls = spine.iter().rev().zip(computed).enumerate();
+        for (depth, (applied, arguments)) in calls {
+            let hint = hint.filter(|_| depth + 1 == spine.len());
+            let call = curios_anf::Rhs::Apply { callee, arguments };
+            callee = emitted!(
+                self.bind_stated(context, hint, call, &applied.type_)
+                    .map_err(|error| error.at_opt(applied.extent))?
+            );
+        }
+
+        Ok(Outcome::Emitted(callee))
+    }
+
+    /// `apply` as its spine holds it: its arguments, and the function type its head is read at.
+    fn in_spine(
+        &mut self,
+        context: &mut Reader,
+        apply: &curios_core::Apply,
+        type_: curios_core::Term,
+        extent: Option<curios_core::Extent>,
+    ) -> Result<Applied, Error> {
+        let head_type = self
+            .type_of(context, &apply.head)
+            .and_then(|head_type| reduced(context, &head_type))
+            .map_err(|error| error.at_opt(extent))?;
+        let telescope = match &*head_type {
             curios_core::Subterm::FuncType(curios_core::FuncType { telescope, .. }) => {
                 telescope.clone()
             }
             _ => unreachable!("erase: applied a non-function"),
         };
+        let params = apply.params().cloned().collect::<Vec<_>>();
         assert_eq!(
             params.len(),
-            ft.len(),
+            telescope.len(),
             "erase: application arity disagrees with the function type",
         );
 
-        let callee = emitted!(self.walk(context, head, &head_type, None)?);
-
-        // Every argument has its slot, which is what makes the call's arity the callee's whatever type either is read at; each is erased against its instantiated (dependent) domain, a proof or a type there as the stand-in.
-        let arguments = match self.slots(context, ft, &params)? {
-            Ok(arguments) => arguments,
-            Err(diverged) => return Ok(diverged),
-        };
-
-        self.bind_stated(
-            context,
-            hint,
-            curios_anf::Rhs::Apply { callee, arguments },
-            expected,
-        )
+        Ok(Applied {
+            params,
+            telescope,
+            head_type,
+            type_,
+            extent,
+        })
     }
 
     /// Erase a literal lambda applied in full: at run time the `let` it is, each argument erased once at the domain the arguments before it give it, a proof or a type there as the stand-in, and named by its parameter; and to every type the function it is, each parameter assumed at its declared domain and never defined as its argument, which is how the certifier typed the body.
@@ -222,10 +289,7 @@ impl Eraser<'_> {
                     self.walk_inferred(context, &tail, hint)
                 })
             }),
-            curios_core::Subterm::Apply(apply)
-                if let curios_core::Subterm::Func(func) = &*apply.head
-                    && func.telescope.len() == apply.params().count() =>
-            {
+            curios_core::Subterm::Apply(apply) if let Some(func) = applied_in_full(apply) => {
                 let arguments = apply.params().cloned().collect::<Vec<_>>();
 
                 recurse(|| self.erase_redex(context, func, &arguments, hint))

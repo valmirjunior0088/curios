@@ -230,3 +230,39 @@ fn a_closure_of_one_arity_reaches_its_call_with_nothing_to_cast() {
         );
     }
 }
+
+/// A recursion that answers a function, applied at every turn to an argument that turn computes, takes the argument as a parameter of its own and runs as a loop: the argument is computed ahead of the recursive call, so nothing stands between what the call answers and its application.
+#[test]
+fn a_recursion_applied_to_an_argument_it_computes_builds_no_closure() {
+    const DESCENT: &str = r#"
+        use /std/{Nat, List, Proc, prove}
+        def down(n: Nat, a: Nat) -> Nat =>
+            Nat/descend(
+                (x: Nat) => x,
+                (_: Nat) => (Nat) -> Nat,
+                (x, again) =>
+                    match x
+                    | 0 => (a) => a
+                    | k + 1 => (a) => again(k, prove())((a * 31 + k) % 65537)
+                    end,
+                n)(
+                a);
+        def entry() -> /std/Io({}) =>
+            let taint = List/length(Proc/args()!);
+            /std/print(Nat/to_str(down(taint, 7)));
+        entry()
+        "#;
+
+    let wat = wat(DESCENT);
+    let closures = user_allocations(&wat, "struct.new $clsr/");
+    assert!(
+        closures.is_empty(),
+        "the function each turn answers is never built: {closures:?}"
+    );
+    for hot_loop in loops_containing(&wat, "65537") {
+        assert!(
+            !hot_loop.contains("call_indirect"),
+            "and none is called through: {hot_loop}"
+        );
+    }
+}

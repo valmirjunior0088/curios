@@ -493,6 +493,44 @@ entry
     );
 }
 
+/// `f(x + 1)(x + 2)` computes `x + 1`, then `x + 2`, and then calls `f` and what it answers, one after the other: each argument in the order it is written, and nothing between the two calls.
+#[test]
+fn an_application_through_two_lists_computes_every_argument_and_then_calls() {
+    let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let (f, x) = (fresh(Some("f")), fresh(Some("x")));
+    let one = curios_core::Term::func_type([(fresh(None), nat.clone())], nat.clone());
+    let two = curios_core::Term::func_type([(fresh(None), nat.clone())], one);
+    let past = |n| {
+        curios_core::Term::intrinsic(curios_core::Intrinsic::nat_add(
+            curios_core::Term::free_var(&x),
+            nat_lit(n),
+        ))
+    };
+    let parameters = [(f, two), (x, nat.clone())];
+    let applied = curios_core::Term::apply(
+        curios_core::Term::apply(curios_core::Term::free_var(&f), [past(1)]),
+        [past(2)],
+    );
+    let erased = erase(
+        &module(
+            Vec::new(),
+            curios_core::Term::func(parameters.clone(), applied),
+        ),
+        curios_core::Term::func_type(parameters, nat),
+    );
+
+    let order = bound(&erased)
+        .map(|rhs| match rhs {
+            curios_anf::Rhs::Operation { operands, .. } => format!("{:?}", operands[1]),
+            curios_anf::Rhs::Apply { arguments, .. } => format!("a call of {}", arguments.len()),
+            other => panic!("nothing else is bound: {other:?}"),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(order.len(), 4, "{order:?}");
+    assert_ne!(order[0], order[1], "the two arguments are told apart");
+    assert_eq!(order[2..], ["a call of 1", "a call of 1"], "{order:?}");
+}
+
 #[test]
 fn a_capturing_closure_stores_no_capture_list() {
     let x = fresh(Some("x"));
