@@ -440,6 +440,7 @@ fn an_open_call_waits_in_an_arm_on_a_call_of_the_same_function_alone() {
         fill!(
             r#"
             use /std/{Nat, Eq}
+            def read(f: (Nat) -> ${answer}, n: Nat) -> ${answer} => f(n);
             def take(f: (Nat) -> ${answer}, @x: Nat, ${parameters}) -> Nat => x;
             def _used(f: (Nat) -> ${answer}, g: (Nat) -> ${answer}) -> Nat => ${body};
             /std/print("ok")
@@ -450,7 +451,11 @@ fn an_open_call_waits_in_an_arm_on_a_call_of_the_same_function_alone() {
         )
     };
 
-    for (answer, read, scrutinee) in [("Nat", "f(x)", "f(3)"), ("{Nat, Nat}", "f(x).0", "f(3).0")] {
+    for (answer, read, scrutinee) in [
+        ("Nat", "f(x)", "f(3)"),
+        ("{Nat, Nat}", "f(x).0", "f(3).0"),
+        ("Nat", "f(x)", "read(f, 3)"),
+    ] {
         for parameters in [
             "_read: Eq()(${read}, 0), _at: Eq()(x, 3)",
             "_at: Eq()(x, 3), _read: Eq()(${read}, 0)",
@@ -477,6 +482,7 @@ fn an_open_call_waits_in_an_arm_on_a_call_of_the_same_function_alone() {
     for body in [
         "take(f, Eq/refl())",
         "match g(3) | 0 => take(f, Eq/refl()) | _ + 1 => 0 end",
+        "match read(g, 3) | 0 => take(f, Eq/refl()) | _ + 1 => 0 end",
     ] {
         let report = error(&program("Nat", "f(x)", "_read: Eq()(${read}, 0)", body));
         assert!(report.contains("type mismatch"), "{body}: {report}");

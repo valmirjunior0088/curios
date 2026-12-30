@@ -82,7 +82,7 @@ pub fn blocked_on_unsolved_metavar(context: &Context, term: &Term) -> bool {
 
 /// Whether an equation some arm assumes may answer `term`, or what it is a call or a projection of, once what it holds open is solved: `f(?x)` is apart from `0` at every `?x`, but in an arm that says `f(3)` is `0`.
 ///
-/// **Only where an equation is about what the call is headed by** ([`KeyHead`]), as the arm wrote its scrutinee. With none, no solution makes the two one, and a pair that waited would be told as undecided for the mismatch it is. Nothing is reduced to ask, so a scrutinee that comes to such a call only by its definition, `small(3)` where `small(n)` is `f(n)`, is not seen here.
+/// **Only where an equation is about what the call is headed by** ([`KeyHead`]), as the arm wrote its scrutinee or as what it wrote comes to. With none, no solution makes the two one, and a pair that waited would be told as undecided for the mismatch it is. Nothing is reduced to ask: a scrutinee that comes to such a call by its definition, `read(f, 3)` where `read(f, n)` is `f(n)`, is read as reduction settled it when it left `term` stuck.
 fn awaits_an_equation(context: &Context, term: &Term) -> bool {
     if !context.has_scrutinee_refinements() {
         return false;
@@ -98,7 +98,9 @@ fn awaits_an_equation(context: &Context, term: &Term) -> bool {
         if !context.any_unsolved([term]) {
             return false;
         }
-        if KeyHead::of(term).is_some_and(|head| context.scrutinee_head_refined(head)) {
+        if KeyHead::of(term).is_some_and(|head| {
+            context.scrutinee_head_refined(head) || context.scrutinee_comes_to(head)
+        }) {
             return true;
         }
         term = head;

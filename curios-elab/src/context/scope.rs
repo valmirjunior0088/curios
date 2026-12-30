@@ -992,6 +992,15 @@ impl<'s> Context<'s> {
         self.typing.frames.scrutinee_head_refined(head)
     }
 
+    /// Whether the scrutinee of an equation in view comes to a call told apart as `head` is: its reduced spelling, where one is settled.
+    pub(crate) fn scrutinee_comes_to(&self, head: KeyHead) -> bool {
+        self.visible_scrutinee_entries().any(|(name, _)| {
+            self.settled_key(&name)
+                .flatten()
+                .is_some_and(|settled| KeyHead::of(&settled.reduct) == Some(head))
+        })
+    }
+
     /// The value an equation in force gives `key`, a probe as its key spells it ([`key_spelling`]): the first of the candidates in force ([`Frames::scrutinee_candidates`](super::Frames::scrutinee_candidates)) whose spelling and `key` can be held to one universe instance ([`hold_at_one_instance`]), the two read as their key spells them, so they differ in levels alone; none where no candidate can be.
     ///
     /// **The commitment is in the accessor, so no read of the store rests on an instance it has not held.** The key cannot carry this: it is computed when an arm is entered, which is before the levels in it are solved, and it is then found for as long as the arm stands. The certifier needs none of it because it is handed a zonked module, where every instance is already ground and keying on the scrutinee itself is exact ([Case equations and their key](../../../documentation/design/soundness/case-equations-and-their-key.md)). A candidate that declines commits nothing, so the next is asked as if it had not been, and one the probe is held to is the one the certifier's key meets once the levels close: no candidate before it can be one with the probe at any instance.
