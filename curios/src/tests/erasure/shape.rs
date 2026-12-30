@@ -337,5 +337,5 @@ fn a_program_that_asks_a_latch_holds_each_family_once() {
             .expect("a declared family is named");
         assert_eq!(named(name), 1, "`{name}` is held more than once");
     }
-    assert_eq!(named("/sys/Option{Type}"), 1);
+    assert_eq!(named("/std/Option/Option{Type}"), 1);
 }

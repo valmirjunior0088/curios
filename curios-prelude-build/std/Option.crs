@@ -1,9 +1,16 @@
-pub use /sys/{def Option}
-pub use /sys/Option/{none, some}
+pub use Option/{none, some}
 
 use /std/{Bool, Eq, Show, Spell, Fmt, Result, Hash}
 use /std/ops/{Cmp, Ord, Eql, Monad}
 use /std/Bool/{True, False}
+
+--- A value that may be absent.
+pub induct Option(A: Sort): pub Type
+--- There is none.
+| none()
+--- The value is there.
+| some(A)
+end
 
 --- `f` on the value, or `none`.
 pub def bind(@A: Sort, @B: Sort, m: Option(A), f: (A) -> Option(B)) -> Option(B) =>

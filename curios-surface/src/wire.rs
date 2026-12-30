@@ -16,7 +16,7 @@ use {
 
 /// The type `wire` stands for.
 ///
-/// An option is `/sys/Option`, the family `syntax` names, at the sort its element's own signature produces: the instance elaboration gives an `Option` written of the same element, so a program's own type and a row's are one term. Every leaf is an intrinsic carrier, closed, so its sort is stated by its signature.
+/// An option is `/std/Option`, the family `syntax` names, at the sort its element's own signature produces: the instance elaboration gives an `Option` written of the same element, so a program's own type and a row's are one term. Every leaf is an intrinsic carrier, closed, so its sort is stated by its signature.
 pub fn wire_term(wire: &WireType, syntax: &SyntaxRegistry) -> Term {
     let intrinsic = match wire {
         WireType::Nat => Intrinsic::NatType,

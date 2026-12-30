@@ -2,7 +2,7 @@
 //!
 //! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — but for `Eq`, the proposition a declaration states its bound in, `/sys/Bool`'s `Holds`, the proof of `True`, and `known_of_holds`, the step to the bound the node asks for, each named absolutely so a declaration resolves wherever the roster puts it.
 //!
-//! `Option`, `Eq` and `known_of_holds` are parsed from declarations so a repeated lowering of each written `Type` or `Prop` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
+//! `Eq` and `known_of_holds` are parsed from declarations so a repeated lowering of each written `Type` or `Prop` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
 //!
 //! **An entry states its name, its parameters' names and its node; its types are `Intrinsic::signature`'s.** The table is `curios-core`'s and both checkers type a node by it, and a declaration here is that row read into a signature (`projected.rs`), so the roster cannot disagree with the checkers and there is no second statement to keep in step. What is the roster's own is which node a name builds: `gt` is `lt` with its operands the other way round, and `Flt/of_nat` rounds ties to even.
 //!
@@ -37,23 +37,7 @@ use {
     },
 };
 
-// Ordinary declarations use the parser's source identities: every repeated lowering of a written `Type` must share its universe seed, including the family and constructor signatures synthesized from it.
-fn option_decl() -> TopItem {
-    let module: Module = r#"
-        --- A value that may be absent.
-        pub induct Option(A: Sort): pub Type
-        --- There is none.
-        | none()
-        --- The value is there.
-        | some(A)
-        end
-    "#
-    .parse()
-    .expect("the ordinary Option declaration parses");
-    module.items.into_iter().next().expect("one declaration")
-}
-
-// Beside `Option`, for a declaration of `/sys` to state a claim by: `/sys` is compiled before `/std` and names nothing of it.
+// For a declaration of `/sys` to state a claim by: `/sys` is compiled before `/std` and names nothing of it. Parsed, as an ordinary declaration is, for the parser's source identities: every repeated lowering of a written `Type` must share its universe seed, including the family and constructor signatures synthesized from it.
 fn eq_decl() -> TopItem {
     let module: Module = r#"
         --- Propositional equality: `x` and `y` are one value.
@@ -1010,7 +994,7 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
 
 /// Construct the generated `/sys` surface module.
 ///
-/// **One declared roster.** Every `/sys` module is a `SysModule` with a label: the carriers, written here from the intrinsic table, then the wire-code mirror and the Unicode tables. `Option` and `Eq` stand beside them at the root. No host operation is declared here: a host's rows are `foreign` declarations of `/std`, in the module that reads each.
+/// **One declared roster.** Every `/sys` module is a `SysModule` with a label: the carriers, written here from the intrinsic table, then the wire-code mirror and the Unicode tables. `Eq` stands beside them at the root. No host operation is declared here: a host's rows are `foreign` declarations of `/std`, in the module that reads each.
 ///
 /// Public for `curios-prelude`'s suite, which asks what the roster declares; the prelude's build takes it through [`sys_source`].
 pub fn sys_module(syntax: &SyntaxRegistry) -> Module {
@@ -1019,7 +1003,7 @@ pub fn sys_module(syntax: &SyntaxRegistry) -> Module {
         .chain(code_modules())
         .chain(unicode_modules())
         .flat_map(SysModule::into_items)
-        .chain([option_decl(), eq_decl()])
+        .chain([eq_decl()])
         .collect();
 
     Module::built(items)

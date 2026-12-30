@@ -410,8 +410,8 @@ fn a_proposition_and_a_type_under_one_implicit_are_refused_in_either_order() {
             "def _mixed: Option(Type) = Option/some(Nat)",
             ("Option/some(Nat)", "Option/some(Holds(true))"),
             "/_mixed",
-            "/sys/Option(Prop)",
-            "/sys/Option(Type)",
+            "/std/Option/Option(Prop)",
+            "/std/Option/Option(Type)",
         ),
         (
             "def _mixed(b: Bool) -> Nat => let arm = match b | true => Nat | false => Bool end; 0",

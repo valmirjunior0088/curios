@@ -78,7 +78,7 @@ fn named(names: &[&str]) -> Module {
 #[test]
 fn a_name_an_identifier_cannot_hold_prints_quoted_and_reads_back() {
     let names = [
-        "row/1$/sys/Option{Type}",
+        "row/1$/std/Option/Option{Type}",
         "func/2$/std/ops/Monad/Lift(Io, /std/Io/Try/Try)/1",
         "say \"hi\" \\ there",
         "func/3$/count",
@@ -86,7 +86,7 @@ fn a_name_an_identifier_cannot_hold_prints_quoted_and_reads_back() {
     let text = named(&names).to_string();
 
     assert!(
-        text.contains(r#"(func $"row/1$/sys/Option{Type}""#),
+        text.contains(r#"(func $"row/1$/std/Option/Option{Type}""#),
         "{text}"
     );
     assert!(

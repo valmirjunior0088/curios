@@ -174,7 +174,7 @@ fn the_per_character_walk_reads_each_character_whole_without_allocating() {
         assert!(
             walk.iter()
                 .filter(|line| line.starts_with("struct.new"))
-                .all(|line| line.contains("/sys/Option")),
+                .all(|line| line.contains("/std/Option/Option")),
             "the walk allocates nothing of its own, neither its state nor its suffix:\n{}",
             walk.join("\n"),
         );

@@ -161,7 +161,6 @@ const SYS_READERS: &[(&str, &[&str])] = &[
     ("Int", &["Int"]),
     ("Flt", &["Flt"]),
     ("List", &["List"]),
-    ("Option", &["Option"]),
     ("Eq", &["Eq"]),
     ("Box", &["Box"]),
     ("Io", &["Io", "internal"]),

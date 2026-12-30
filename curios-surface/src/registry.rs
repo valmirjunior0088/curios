@@ -28,9 +28,9 @@ const STD: &str = "std";
 pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
     roots: RootSyntax { sys: SYS, std: STD },
     option: OptionSyntax {
-        family: name(&[SYS, "Option"]),
-        some: name(&[SYS, "Option", "some"]),
-        none: name(&[SYS, "Option", "none"]),
+        family: name(&[STD, "Option", "Option"]),
+        some: name(&[STD, "Option", "Option", "some"]),
+        none: name(&[STD, "Option", "Option", "none"]),
     },
     monad: MonadSyntax {
         bind: field(&[STD, "ops", "Monad", "Monad"], "bind"),

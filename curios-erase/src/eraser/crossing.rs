@@ -2,7 +2,7 @@
 //!
 //! **A declaration states its type, and what crosses is read off it here**, where the function that calls the host is built and nowhere before: each operand and each result is looked up among the types the wire's words make ([`curios_surface::wire_type`]), at its head as the certifier reduces it, so no judgment reads a host's words and none can disagree with what is called. A type no word writes is refused ([`Error::Unworded`]), since Core holds more types than cross.
 //!
-//! An option crosses as its element's list would, holding the one value `some` holds, so below this a call takes and answers a list where its row states an option; the conversion to and from `/sys/Option` is made here, beside the call, where the family is known.
+//! An option crosses as its element's list would, holding the one value `some` holds, so below this a call takes and answers a list where its row states an option; the conversion to and from `/std/Option` is made here, beside the call, where the family is known.
 //!
 //! The lane is `curios_abi::LANE_IN` and `curios_abi::LANE_OUT`: a call is made with no token, and where it answers a token instead of a reply, its description suspends on the token's handle, asks again with the token once it is ready, and is cancelled by cutting the call with its token through the same row, which answers the token again until what the call asked for has ended. A call that asks again or cuts sends fillers for the row's operands, which its answerer does not read once a token is given. The suspension itself is one shape every row shares ([`curios_anf::SuspensionOperation::Later`]), so all a row defines is its call.
 
@@ -16,7 +16,7 @@ use {
     std::sync::Arc,
 };
 
-/// The option a row states in one of its places: `/sys/Option`'s family at the sorts its instance states, and its two constructors.
+/// The option a row states in one of its places: `/std/Option`'s family at the sorts its instance states, and its two constructors.
 #[derive(Debug, Clone, Copy)]
 struct OptionFamily {
     id: curios_anf::FamilyId,

@@ -207,7 +207,7 @@ fn a_library_definition_is_answered_with_its_type_and_text() {
     );
 }
 
-/// A path a module exports a declaration at answers the declaration it exports: `/std` exports `/sys`'s `Option`, which is answered with its constructors and the concepts its witnesses satisfy.
+/// A path a module exports a declaration at answers the declaration it exports: `/std` exports `Option` out of the module that declares it, which is answered with its constructors and the concepts its witnesses satisfy.
 #[test]
 fn a_re_exported_path_answers_the_declaration_behind_it() {
     let described = described(POINT, "/std/Option").expect("the library exports it");
@@ -218,7 +218,7 @@ fn a_re_exported_path_answers_the_declaration_behind_it() {
             described.path().as_str(),
             described.declared,
         ),
-        ("/std/Option", "/sys/Option", Declared::Inductive),
+        ("/std/Option", "/std/Option/Option", Declared::Inductive),
     );
     assert_eq!(described.members, ["none", "some"]);
     assert_eq!(

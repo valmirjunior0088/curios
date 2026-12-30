@@ -280,7 +280,7 @@ fn sequences_spell_as_their_bracketed_literals() {
 
 #[test]
 fn structural_values_spell_as_type_qualified_constructor_paths() {
-    // The declaration lives at `/sys/Option`, while its derived spelling is `Option/some`, through the public facade.
+    // The declaration lives at `/std/Option/Option`, while its derived spelling is `Option/some`, by its family's own name.
     assert_eq!(
         run(r#"
         use /std/{Nat, Str, Option, Result, Ordering, Io, Spell, print}

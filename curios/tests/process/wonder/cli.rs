@@ -813,44 +813,23 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
     fs::create_dir_all(&root).unwrap();
     let named = |path: &str| stdout(&curios(&root, &["wonder", "--name", path], ""));
 
-    let option = named("/std/Option");
+    let list = named("/std/List");
     assert!(
-        option.starts_with("/std/Option\n│  transparent, intrinsic\n│  witnesses: "),
-        "{option}"
+        list.starts_with("/std/List\n│  intrinsic\n│  witnesses: "),
+        "{list}"
     );
     assert!(
-        option.contains(concat!(
-            "│  pub induct Option(A: Sort): pub Type\n",
-            "│  --- There is none.\n",
-            "│  | none()\n",
-            "│  --- The value is there.\n",
-            "│  | some(A)\n",
-            "│  end\n",
-            "├─ try; curios wonder --name /std/Option --witnesses\n",
-            "└─ [declaration] /std/Option\n",
+        list.contains(concat!(
+            "│  pub def List(T: Sort) -> Type\n",
+            "├─ try; curios wonder --name /std/List --witnesses\n",
+            "└─ [declaration] /std/List\n",
             "\n",
-            "/std/Option\n",
+            "/std/List\n",
+            "│  public module, exposing ",
         )),
-        "{option}"
+        "the module lists what it exposes beside the declaration: {list}"
     );
-    assert!(
-        option.contains("more names\n├─ pub use Option/{none, some}\n"),
-        "the module lists what it exposes beside the declaration: {option}"
-    );
-    assert!(!option.contains("/sys"), "{option}");
-
-    assert_eq!(
-        named("/std/Option/some"),
-        concat!(
-            "/std/Option/some\n",
-            "│  intrinsic\n",
-            "├─ pub induct Option(A: Sort): pub Type\n",
-            "│  --- The value is there.\n",
-            "│  | some(A)\n",
-            "│  end\n",
-            "└─ [declaration] /std/Option/some\n",
-        )
-    );
+    assert!(!list.contains("/sys"), "{list}");
 
     // What the compiler provides states no totality, a function no more than a type: no author wrote a body that could be partial.
     let add = named("/std/Nat/add");
@@ -866,6 +845,43 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
             "│  public module",
         )),
         "{add}"
+    );
+
+    // A family the library declares is its author's, whatever the compiler builds of it: answered at the module that declares it, and so is each of its constructors.
+    let option = named("/std/Option");
+    assert!(
+        option.starts_with("/std/Option\n│  transparent\n│  witnesses: "),
+        "{option}"
+    );
+    assert!(
+        option.contains(concat!(
+            "│  pub induct Option(A: Sort): pub Type\n",
+            "│  --- There is none.\n",
+            "│  | none()\n",
+            "│  --- The value is there.\n",
+            "│  | some(A)\n",
+            "│  end\n",
+            "├─ try; curios wonder --name /std/Option --witnesses\n",
+            "└─ [declaration] /std/Option/Option\n",
+            "\n",
+            "/std/Option\n",
+        )),
+        "{option}"
+    );
+    assert!(
+        option.contains("more names\n├─ pub use Option/{none, some}\n"),
+        "the module lists what it exposes beside the declaration: {option}"
+    );
+    assert_eq!(
+        named("/std/Option/some"),
+        concat!(
+            "/std/Option/some\n",
+            "├─ pub induct Option(A: Sort): pub Type\n",
+            "│  --- The value is there.\n",
+            "│  | some(A)\n",
+            "│  end\n",
+            "└─ [declaration] /std/Option/Option/some\n",
+        )
     );
 
     // A type the library's author wrote states its totality, as a function does, and nothing more: one that ends in `Prop` says on its line that it is a proposition.
