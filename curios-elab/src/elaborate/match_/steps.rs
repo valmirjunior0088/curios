@@ -510,6 +510,42 @@ impl Equated {
         self.taken_apart(context)
     }
 
+    /// The equation of the lengths of its two sides where it refutes them, one a word met inside the other: a length against itself and a number more. `None` where they are no words, and where the lengths say nothing by themselves: read as a fact, such an equation would be named in a report, and nobody wrote it.
+    pub fn of_lengths_apart(self, context: &mut Context) -> Result<Option<Self>, Error> {
+        let Some(lengths) = self.of_lengths(context)? else {
+            return Ok(None);
+        };
+        let read = lengths.clone().reduced(context)?;
+        let [(more, length), (less, itself)] = read.sides.each_ref().map(Nat::decompose);
+
+        Ok((more != less && length == itself).then_some(lengths))
+    }
+
+    /// The equation of the lengths of its two sides, or `None` where they are no words.
+    fn of_lengths(self, context: &mut Context) -> Result<Option<Self>, Error> {
+        let value = context.fresh(None);
+        let word = Term::free_var(&value);
+        let carrier = reduce_with(context, &self.carrier)?;
+        let length = match &*carrier {
+            Subterm::Intrinsic(Intrinsic::ListType(element)) => Intrinsic::ListLen {
+                element: element.clone(),
+                list: word,
+            },
+            Subterm::Intrinsic(Intrinsic::BytesType) => Intrinsic::BytesLen(word),
+            _ => return Ok(None),
+        };
+
+        self.at_part(
+            context,
+            &PartRead {
+                value,
+                type_: Term::intrinsic(Intrinsic::NatType),
+                read: Term::intrinsic(length),
+                beside: false,
+            },
+        )
+    }
+
     /// The equation of the parts at `place` of its two sides, one constructor or literal having built both, each as it reduces: `None` where a part is typed by others that are not one, or the sort of its type is not decided yet.
     pub fn part(self, context: &mut Context, place: usize) -> Result<Option<Self>, Error> {
         let equated = self.reduced(context)?;
@@ -987,6 +1023,14 @@ impl Steps {
                         }
                     }
                 }
+            }
+        }
+
+        // Read once nothing more is solved, and where no arm is written: an arm somebody wrote has the words themselves.
+        if closes {
+            for position in 0..steps.standing.len() {
+                let lengths = steps.standing[position].clone().of_lengths_apart(context)?;
+                steps.standing.extend(lengths);
             }
         }
 
