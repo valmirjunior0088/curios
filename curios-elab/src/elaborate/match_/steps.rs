@@ -503,7 +503,7 @@ impl Equated {
     /// What its two sides, each as it reduces, are to one another.
     fn compared(&self, context: &mut Context) -> Result<Compared, Error> {
         let [a, b] = &self.sides;
-        if another_case(context, a, b, &[])? || another_case(context, b, a, &[])? {
+        if another_case(context, a, b)? || another_case(context, b, a)? {
             return Ok(Compared::Apart);
         }
 

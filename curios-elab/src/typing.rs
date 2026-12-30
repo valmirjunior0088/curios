@@ -2695,7 +2695,7 @@ pub fn refuted_guard(
     let Some(case) = comes_to(context, head).probed()? else {
         return Ok(None);
     };
-    if another_case(context, &case, value, &[]).probed()? != Some(true) {
+    if another_case(context, &case, value).probed()? != Some(true) {
         return Ok(None);
     }
 
@@ -2791,7 +2791,7 @@ pub fn overturned(
     };
     let case = reduce_with(context, &handed)?;
 
-    Ok(another_case(context, &case, asked, &[])?.then_some((handed, case)))
+    Ok(another_case(context, &case, asked)?.then_some((handed, case)))
 }
 
 /// `guard` by value, each local it names handed back by a function applied to it, `((ys: List(A)) => ys)(xs)` for `xs`: the same term to conversion, and one no equation is recorded under, so in either checker it computes as far as what its locals stand for lets it, where the guard as it is written is answered by its equation first. A type is left as it stands, no case being of one. `None` where it names a definition still being checked, which computes to nothing.
@@ -2861,7 +2861,7 @@ pub fn overruled_guard(context: &mut Context) -> Result<Option<DeadArm>, Error> 
                 let Some(case) = reduce_with(context, &spelled).probed()? else {
                     return Ok(None);
                 };
-                let another = another_case(context, &case, &asked, &[]).probed()?;
+                let another = another_case(context, &case, &asked).probed()?;
 
                 Ok::<_, Error>((another == Some(true)).then_some(case))
             })?;

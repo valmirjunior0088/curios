@@ -188,13 +188,12 @@ pub fn unless_never_taken(
     certifier: &mut Certifier,
     refusal: Error,
     assumed: &[(Term, Term)],
-    binders: &[Free],
 ) -> Result<(), Error> {
     if refusal.is_exhausted() {
         return Err(refusal);
     }
 
-    match computes_to_another_case(certifier, assumed, binders)? {
+    match computes_to_another_case(certifier, assumed)? {
         true => Ok(()),
         false => Err(refusal),
     }
@@ -204,13 +203,12 @@ pub fn unless_never_taken(
 pub fn computes_to_another_case(
     certifier: &mut Certifier,
     assumed: &[(Term, Term)],
-    binders: &[Free],
 ) -> Result<bool, Error> {
     for (scrutinee, case) in assumed {
         let Some(reduced) = certifier.reduce_forced(scrutinee.clone()).probed()? else {
             continue;
         };
-        if another_case(certifier, &reduced, case, binders)? {
+        if another_case(certifier, &reduced, case)? {
             return Ok(true);
         }
     }
@@ -227,11 +225,10 @@ pub fn never_taken(
     certifier: &mut Certifier,
     scrutinee: &Term,
     value: &Term,
-    binders: &[Free],
 ) -> Result<bool, Error> {
     let scrutinee = certifier.by_value(scrutinee);
 
-    another_case(certifier, &scrutinee, value, binders)
+    another_case(certifier, &scrutinee, value)
 }
 
 /// Teach an arm that its scrutinee **is** this case's value, which is what specializes the context the body is checked in.

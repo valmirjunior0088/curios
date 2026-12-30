@@ -262,7 +262,7 @@ fn at_case<'s, T>(
     read: impl FnOnce(&mut Certifier<'s>, &Term) -> Result<T, Error>,
 ) -> Result<Option<T>, Error> {
     let value = arm.value(binders).expect("an arm at a case has its value");
-    if never_taken(certifier, scrutinee, &value, binders)? {
+    if never_taken(certifier, scrutinee, &value)? {
         return Ok(None);
     }
 
@@ -273,7 +273,7 @@ fn at_case<'s, T>(
     } = indexed;
     if entering == (Entering::Read { withdrew: true })
         && certifier.on_a_whole_budget(|certifier| {
-            is_withdrawn(certifier, (scrutinee, &value), &solutions, binders)
+            is_withdrawn(certifier, (scrutinee, &value), &solutions)
         })?
     {
         return Ok(None);
@@ -300,7 +300,7 @@ fn at_case<'s, T>(
     match outcome {
         Ok(read) => Ok(Some(read)),
         Err(refusal) => {
-            unless_never_taken(certifier, refusal, &assumed, binders)?;
+            unless_never_taken(certifier, refusal, &assumed)?;
             certifier.withdrew_an_arm();
             Ok(None)
         }
@@ -316,13 +316,12 @@ fn is_withdrawn(
     certifier: &mut Certifier,
     (scrutinee, value): (&Term, &Term),
     solutions: &[(Free, Term)],
-    binders: &[Free],
 ) -> Result<bool, Error> {
     let mut solutions = solutions.to_vec();
     let assumed = certifier
         .scoped(|certifier| assume_case_value(certifier, scrutinee, value, &mut solutions))?;
 
-    computes_to_another_case(certifier, &assumed, binders)
+    computes_to_another_case(certifier, &assumed)
 }
 
 /// Refuse an arm entered over another count of binders than its case has.

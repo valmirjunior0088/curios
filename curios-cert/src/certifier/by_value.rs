@@ -143,8 +143,8 @@ impl<'s> Certifier<'s> {
                             return Ok::<_, Error>(false);
                         };
 
-                        Ok(another_case(certifier.certifier, &computed, &case, &[])?
-                            || another_case(certifier.certifier, &case, &computed, &[])?)
+                        Ok(another_case(certifier.certifier, &computed, &case)?
+                            || another_case(certifier.certifier, &case, &computed)?)
                     };
                     match index {
                         Some(index) => {

@@ -486,97 +486,59 @@ fn a_value_is_another_case_only_where_it_names_one_that_clashes() {
         Term::variant(family, Vec::<Term>::new(), tag, Vec::<Term>::new())
     };
 
-    for (label, scrutinee, case, binders, expected) in [
+    for (label, scrutinee, case, expected) in [
         (
             "a literal against the other literal",
             bool_(false),
             bool_(true),
-            Vec::new(),
             true,
         ),
-        (
-            "a literal against itself",
-            bool_(true),
-            bool_(true),
-            Vec::new(),
-            false,
-        ),
-        (
-            "an integer against another",
-            int(5),
-            int(3),
-            Vec::new(),
-            true,
-        ),
-        (
-            "an integer against itself",
-            int(3),
-            int(3),
-            Vec::new(),
-            false,
-        ),
-        ("a byte against another", byte(5), byte(3), Vec::new(), true),
-        ("a byte against itself", byte(3), byte(3), Vec::new(), false),
-        (
-            "zero against a successor",
-            nat(0),
-            successor(&pred),
-            vec![pred],
-            true,
-        ),
-        (
-            "a positive literal against zero",
-            nat(2),
-            nat(0),
-            Vec::new(),
-            true,
-        ),
+        ("a literal against itself", bool_(true), bool_(true), false),
+        ("an integer against another", int(5), int(3), true),
+        ("an integer against itself", int(3), int(3), false),
+        ("a byte against another", byte(5), byte(3), true),
+        ("a byte against itself", byte(3), byte(3), false),
+        ("zero against a successor", nat(0), successor(&pred), true),
+        ("a positive literal against zero", nat(2), nat(0), true),
         (
             "a positive literal against a successor",
             nat(2),
             successor(&pred),
-            vec![pred],
             false,
         ),
         (
             "a successor over a variable against zero",
             successor(&n),
             nat(0),
-            Vec::new(),
             false,
         ),
         (
             "a variable against a literal",
             Term::free_var(&n),
             nat(0),
-            Vec::new(),
             false,
         ),
         (
             "two constructors of a relevant family",
             constructed(relevant, "a"),
             constructed(relevant, "b"),
-            Vec::new(),
             true,
         ),
         (
             "one constructor of a relevant family",
             constructed(relevant, "a"),
             constructed(relevant, "a"),
-            Vec::new(),
             false,
         ),
         (
             "two constructors of a proposition",
             constructed(proposition, "a"),
             constructed(proposition, "b"),
-            Vec::new(),
             false,
         ),
     ] {
         assert_eq!(
-            another_case(&mut certifier, &scrutinee, &case, &binders)
-                .expect("the certifier answers"),
+            another_case(&mut certifier, &scrutinee, &case).expect("the certifier answers"),
             expected,
             "{label}",
         );

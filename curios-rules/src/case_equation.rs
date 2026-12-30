@@ -4,7 +4,7 @@
 mod tests;
 
 use {
-    crate::{Driver, Invert, Judge, WeakHeadHost, invert_indices, may_be_one},
+    crate::{Alike, Driver, Judge, WeakHeadHost, compared, may_be_one},
     curios_common::recurse,
     curios_core::{
         Apply, Atom, Bound, Build, Cases, Free, Func, Global, Instance, Intrinsic, Keys, Match,
@@ -197,29 +197,19 @@ fn tested_arm<E>(
     Ok(decided.then(|| default.clone()))
 }
 
-/// Whether `scrutinee`, read as reduction leaves it, is a value of another case than `case`: a literal or a constructed value that the unifier excusing an absent arm ([`invert_indices`]) finds in a definite clash with `case`. An arm at `case` under such a scrutinee is one no reduction takes. `binders` are the case's own, which the unifier may solve; a case's value names each of them once, so the answer is the same where none is named.
+/// Whether `scrutinee`, read as reduction leaves it, is a value of another case than `case`: a literal or a constructed value that the comparison excusing an absent arm ([`solve_indices`](crate::solve_indices)) finds apart from `case`. An arm at `case` under such a scrutinee is one no reduction takes. The case is built over binders of its own, each named once, so none is asked to be anything.
 ///
 /// **Both checkers read it, each over what its own reduction answers.** The certifier types no such arm. The elaborator types every arm a reader wrote, and words its refusal of one by this; a refused arm of a match it built itself it leaves as it stands.
 pub fn another_case<J: Judge>(
     judge: &mut J,
     scrutinee: &Term,
     case: &Term,
-    binders: &[Free],
 ) -> Result<bool, J::Error> {
     if !stands_as_a_case(scrutinee) {
         return Ok(false);
     }
 
-    Ok(matches!(
-        invert_indices(
-            judge,
-            None,
-            slice::from_ref(scrutinee),
-            slice::from_ref(case),
-            binders
-        )?,
-        Invert::Impossible
-    ))
+    Ok(matches!(compared(judge, scrutinee, case)?, Alike::Apart))
 }
 
 /// Whether `term` already is a value that names its case: a constructed value, or a literal of a carrier an elimination reads.

@@ -243,7 +243,7 @@ impl Stated {
         let Some([_, side, case]) = self.sides(context)? else {
             return Ok(None);
         };
-        if !another_case(context, &side, &case, &[])? {
+        if !another_case(context, &side, &case)? {
             return Ok(None);
         }
 
