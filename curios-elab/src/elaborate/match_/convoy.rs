@@ -19,7 +19,7 @@
 //! **It is written only where nothing is lost by it.** Where the case already solves a variable the function would leave unsolved, where the goal does not name the side, and where the goal restated is no type, the match is the one it was.
 
 use {
-    super::{NominalSplit, decided, open_payload},
+    super::{NominalSplit, circles::may_lead_back, decided, open_payload},
     crate::{
         Context, Error, KeyHead, PartAtType, WrittenAs, abstract_occurrences, arm_spelling,
         check_is_sort, children, holds_a_call, is_proof_of, is_prop, one_once_joined, reduce_with,
@@ -106,28 +106,7 @@ impl Convoy {
 
         let goal = moving.proofs_bound_again(context, &goal)?;
 
-        let telescope = split.indices(context)?;
-        let mut telescope = telescope.cursor();
-        telescope.advance(left.clone());
-        let Some(Entry { domain, .. }) = telescope.entry() else {
-            unreachable!("an equation has two sides");
-        };
-        let side = Parameter {
-            binder: context.fresh(None),
-            type_: domain,
-            // As it is written: by value a side may hold a case where the value matched is asked for at the type it was declared at, which is no term.
-            argument: written_right.clone(),
-        };
-        let equation = Parameter {
-            binder: context.fresh(None),
-            type_: Term::induct_type_at(
-                split.name,
-                split.universes.clone(),
-                split.params.clone(),
-                vec![written_left.clone(), Term::free_var(&side.binder)],
-            ),
-            argument: split.stands.clone(),
-        };
+        let (side, equation) = Self::over_its_side(context, split)?;
 
         // What the goal and each proof's type are read through, the proofs of both bound again already.
         let moved = moving
@@ -153,6 +132,66 @@ impl Convoy {
         };
 
         Ok(convoy.is_typed(context)?.then_some(convoy))
+    }
+
+    /// The function `split` is written as where its case would solve a variable that may lead back to itself ([`may_lead_back`]): its own variable is solved in that one's place, and the equation is left standing. The goal names none of it.
+    pub fn left_standing(
+        context: &mut Context,
+        split: &NominalSplit,
+    ) -> Result<Option<Self>, Error> {
+        let equality = Global::Authored(context.syntax().equality.family.authored());
+        let [left, right] = split.actual_indices.as_slice() else {
+            return Ok(None);
+        };
+        if split.name != equality
+            || !solved(context, split, left, right)?.is_some_and(|solved| solved.circles)
+        {
+            return Ok(None);
+        }
+
+        let (side, equation) = Self::over_its_side(context, split)?;
+
+        Ok(Some(Self {
+            left: split.written_indices()[0].clone(),
+            side,
+            equation,
+            proofs: Vec::new(),
+            goal: split.goal.clone(),
+        }))
+    }
+
+    /// The function's first two parameters: a variable for the right side of the equation `split` is on, and the equation with it.
+    fn over_its_side(
+        context: &mut Context,
+        split: &NominalSplit,
+    ) -> Result<(Parameter, Parameter), Error> {
+        let [left, right] = split.written_indices() else {
+            unreachable!("an equation has two sides");
+        };
+        let indices = split.indices(context)?;
+        let mut telescope = indices.cursor();
+        telescope.advance(split.actual_indices[0].clone());
+        let Some(Entry { domain, .. }) = telescope.entry() else {
+            unreachable!("an equation has two sides");
+        };
+        let side = Parameter {
+            binder: context.fresh(None),
+            type_: domain,
+            // As it is written: by value a side may hold a case where the value matched is asked for at the type it was declared at, which is no term.
+            argument: right.clone(),
+        };
+        let equation = Parameter {
+            binder: context.fresh(None),
+            type_: Term::induct_type_at(
+                split.name,
+                split.universes.clone(),
+                split.params.clone(),
+                vec![left.clone(), Term::free_var(&side.binder)],
+            ),
+            argument: split.stands.clone(),
+        };
+
+        Ok((side, equation))
     }
 
     /// Whether the goal and each parameter's type are types over the parameters before them. Where one is not, the term a spelling of the side stands in needs the side itself, and the match is left as it was; a refusal by the budget says nothing of it and is answered.
@@ -410,6 +449,8 @@ struct Solved {
     read: Vec<Term>,
     /// Whether the two sides stand apart past what it solves.
     apart: bool,
+    /// Whether it would solve a variable that may lead back to itself ([`may_lead_back`]), which is left out of the rest: the match is written to solve none ([`Convoy::left_standing`]).
+    circles: bool,
 }
 
 /// What the case of `split`, a match on an equation, teaches with `right` for its right side: nothing where the two sides clash.
@@ -434,16 +475,26 @@ fn solved(
         else {
             return Ok(None);
         };
-        context.refine_solved(&solved.solutions);
+        let (circles, solutions) =
+            solved
+                .solutions
+                .into_iter()
+                .partition::<Vec<_>, _>(|(name, value)| {
+                    !labels.contains(name) && may_lead_back(context, name, value)
+                });
+        context.refine_solved(&solutions);
         let apart = !are_one(context, left, right, false)?;
-        let read = solved
-            .solutions
+        let read = solutions
             .iter()
             .filter(|(name, _)| !labels.contains(name))
             .map(|(name, _)| Term::free_var(name))
             .collect();
 
-        Ok(Some(Solved { read, apart }))
+        Ok(Some(Solved {
+            read,
+            apart,
+            circles: !circles.is_empty(),
+        }))
     })
 }
 

@@ -93,10 +93,6 @@ impl Driver for Scope {
         None
     }
 
-    fn refined(&self) -> Vec<(Term, Term)> {
-        Vec::new()
-    }
-
     fn universe_floor(&self) -> usize {
         0
     }

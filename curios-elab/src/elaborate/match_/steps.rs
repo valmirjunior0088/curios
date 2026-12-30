@@ -20,8 +20,9 @@
 
 use {
     super::{
-        Front, NominalSplit, Scrutinee, SequenceSplit, absurd, names_read, open_payload,
-        over_its_value,
+        Front, NominalSplit, Scrutinee, SequenceSplit, absurd,
+        circles::{leads_back, may_be_led_back_to},
+        names_read, open_payload, over_its_value,
     },
     crate::{
         Context, DEAD_ARM_ALLOWANCE, Error, Expectation, Layout, Mode, abstract_occurrences,
@@ -34,7 +35,7 @@ use {
         Intrinsic, Many, Match, Nat, Proj, Scope, Sort, Subterm, Telescope, Term, Two, Universes,
         Variant, goal_at,
     },
-    curios_rules::{Driver, Invert, another_case, reached},
+    curios_rules::{Invert, another_case},
     curios_surface::{Lowered, Unsaid, embed, embed_unplaced, embed_unsaid},
     std::{
         collections::{BTreeSet, VecDeque},
@@ -500,21 +501,21 @@ impl Equated {
         }
     }
 
-    /// The variable it solves, with what it solves it to, where the certifier's one rule does ([`is_solved_to`]).
+    /// The variable it solves, with what it solves it to, where the certifier's one rule does and nothing leads back to the variable ([`leads_back`]).
     fn solution(&self, context: &Context) -> Option<(Free, Term)> {
         let [a, b] = &self.sides;
 
         [(a, b), (b, a)].into_iter().find_map(|(side, other)| {
             let name = variable(side)?;
 
-            (context.assumption(&name).is_some() && is_solved_to(context, &name, other))
+            (context.assumption(&name).is_some() && !leads_back(context, &name, other))
                 .then(|| (name, other.clone()))
         })
     }
 
     /// The first record a side reads a field of that opens, over its fields, put in force as the arm that solves its variable will have it: `q` of `q.0.1`.
     ///
-    /// A record the literal of its fields reaches opens to nothing the certifier would read, since the step is a match whose case solves the variable ([`is_solved_to`]): `m` of an `M(A)`, in the arm of a match on `remove(@A, m.root)`, whose case may hold `m` and is known of a term that names `A`, as the literal does.
+    /// A record the literal of its fields reaches opens to nothing the certifier would read, since the step is a match whose case solves the variable: `m` of an `M(A)`, in the arm of a match on `remove(@A, m.root)`, whose case may hold `m` and is known of a term that names `A`, as the literal does.
     fn opened(&self, context: &mut Context) -> Result<Option<RecordOpened>, Error> {
         for name in self.sides.iter().filter_map(record_read) {
             let Some(type_) = context.assumption(&name).cloned() else {
@@ -525,7 +526,7 @@ impl Equated {
                 continue;
             };
             let [literal, _] = &opened.by.sides;
-            if !is_solved_to(context, &name, literal) {
+            if leads_back(context, &name, literal) {
                 continue;
             }
             opened.put_in_force(context);
@@ -659,11 +660,6 @@ impl Equated {
             _ => Ok(Compared::Stuck),
         }
     }
-}
-
-/// Whether the certifier solves `name` to `value`, by the one question it asks of the two: a variable is no part of its own value, read through what is in force ([`reached`]).
-fn is_solved_to(context: &Context, name: &Free, value: &Term) -> bool {
-    !reached(context, &context.refined(), value, name)
 }
 
 fn variable(term: &Term) -> Option<Free> {
@@ -1907,6 +1903,107 @@ enum Told {
     Whole,
 }
 
+impl Told {
+    fn is_empty(&self) -> bool {
+        matches!(self, Self::Each(places) if places.is_empty())
+    }
+
+    /// Those of this and of `other`.
+    fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Each(mut told), Self::Each(others)) => {
+                told.extend(others);
+
+                Self::Each(told)
+            }
+            (Self::Whole, _) | (_, Self::Whole) => Self::Whole,
+        }
+    }
+}
+
+/// The payload of each case `family` may be a value of.
+fn payloads_of(context: &Context, family: &InductType) -> Result<Vec<Telescope<Vec<Term>>>, Error> {
+    let declaration = context
+        .induct_decl(&family.name)
+        .expect("a type the scope holds is of a declared family");
+    let instance = declaration.at(&family.universes);
+
+    declaration
+        .constructor_order()
+        .map(|tag| {
+            instance
+                .payload(tag, &family.params)
+                .expect("a constructor of a family is one of its cases")
+                .map_err(Error::from)
+        })
+        .collect()
+}
+
+/// The indices of `family` that are variables a case would solve to what leads back to them ([`leads_back`]).
+///
+/// **Handed over, such an index is a variable of the function's own**, which the case solves in its place, and the equation of the two is one a step leaves standing. Matched where it stands, the case would solve it, and whatever reads it in the arm would spend the budget. The arm then knows the value by the function's name for it alone, so what it says of the value itself is lost to it, and it is asked only where a case would tie the circle.
+fn tied_by_a_case(context: &mut Context, family: &InductType) -> Result<Told, Error> {
+    let mut tied = BTreeSet::new();
+    let variables = family
+        .indices
+        .iter()
+        .map(|index| variable(&arm_spelling(context, index)))
+        .collect::<Vec<_>>();
+    if !variables
+        .iter()
+        .flatten()
+        .any(|name| may_be_led_back_to(context, name))
+    {
+        return Ok(Told::Each(tied));
+    }
+
+    let telescope = context
+        .induct_decl(&family.name)
+        .expect("a type the scope holds is of a declared family")
+        .at(&family.universes)
+        .indices_at(&family.params)
+        .map_err(Error::from)?;
+    for payload in payloads_of(context, family)? {
+        tied.extend(context.with_frame(|context| {
+            let (labels, targets) = open_payload(context, payload);
+            let solution =
+                solve_case_indices(context, &telescope, &family.indices, &targets, &labels)?;
+            let Invert::Solved(solved) = solution else {
+                return Ok::<_, Error>(BTreeSet::new());
+            };
+
+            Ok(solved
+                .solutions
+                .iter()
+                .filter(|(name, value)| {
+                    variables.contains(&Some(*name)) && leads_back(context, name, value)
+                })
+                .flat_map(|(name, _)| {
+                    (0..variables.len()).filter(|place| variables[*place] == Some(*name))
+                })
+                .collect())
+        })?);
+    }
+    let entries = entries(context, telescope);
+
+    Ok(
+        match tied
+            .iter()
+            .any(|place| is_told_with_another(&entries, *place))
+        {
+            true => Told::Whole,
+            false => Told::Each(tied),
+        },
+    )
+}
+
+/// Whether the type of the index at `place` names another's, or another's names it: no equation tells it by itself.
+fn is_told_with_another(entries: &[(Free, Term)], place: usize) -> bool {
+    let names = |place: usize, other: usize| entries[place].1.mentions_free(&entries[other].0);
+
+    (0..entries.len()).any(|other| names(place, other) || names(other, place))
+}
+
 /// The indices of `family` the certifier leaves standing against those of a case whose arm takes a step of what they say, or whose `goal` one of them moves ([`Equated::moves`]). None where every such arm holds `value`, what is matched and no proof, to its case, and reads them off it.
 ///
 /// **Each case is asked for itself.** Whether an arm records the equation of the value and the case is read once the case's own variables are solved: `mk(m)` names a local, and names none in the arm that solves `m` to `0` ([`Context::records_of`]).
@@ -1921,15 +2018,7 @@ fn said_past_the_certifier(
         .expect("a type the scope holds is of a declared family");
     let instance = declaration.at(&family.universes);
     let telescope = instance.indices_at(&family.params).map_err(Error::from)?;
-    let cases = declaration
-        .constructor_order()
-        .map(|tag| {
-            instance
-                .payload(tag, &family.params)
-                .expect("a constructor of a family is one of its cases")
-                .map_err(Error::from)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let cases = payloads_of(context, family)?;
     let entries = entries(context, telescope.clone());
 
     let (mut said, mut said_whole, mut held_in_all) = (BTreeSet::new(), false, true);
@@ -1961,11 +2050,9 @@ fn said_past_the_certifier(
                 }
             }
 
-            let names =
-                |place: usize, other: usize| entries[place].1.mentions_free(&entries[other].0);
-            let whole = standing.iter().any(|(place, _)| {
-                (0..entries.len()).any(|other| names(*place, other) || names(other, *place))
-            });
+            let whole = standing
+                .iter()
+                .any(|(place, _)| is_told_with_another(&entries, *place));
             let sides = [&family.indices, &targets].map(|indices| Term::tuple(indices.to_vec()));
             let equated = match whole {
                 true if context.any_unsolved(&sides) => Vec::new(),
@@ -2049,14 +2136,17 @@ impl Scrutinee {
             return Ok(None);
         }
         let is_proof = is_prop(context, &self.type_)?;
-        if !is_proof && (self.is_held_in_every_case(context, family) || self.is_read(context)?) {
+        let tied = tied_by_a_case(context, family)?;
+        if !is_proof
+            && tied.is_empty()
+            && (self.is_held_in_every_case(context, family) || self.is_read(context)?)
+        {
             return Ok(None);
         }
-        let value = (!is_proof).then_some(&self.stands);
-        let told = said_past_the_certifier(context, family, value, goal)?;
-        if let Told::Each(places) = &told
-            && places.is_empty()
-        {
+        // Handed over, a value is held to its case by no arm.
+        let value = (!is_proof && tied.is_empty()).then_some(&self.stands);
+        let told = said_past_the_certifier(context, family, value, goal)?.and(tied);
+        if told.is_empty() {
             return Ok(None);
         }
         let telescope = context

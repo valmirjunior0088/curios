@@ -742,11 +742,6 @@ impl Driver for Certifier<'_> {
         Certifier::applications(self, name)
     }
 
-    /// The case equations of the arms in force, each keyed by value where it was recorded (`Certifier::refine`) and restated under an arm's solution (`Scope::restate`), so none names a `let`-bound local.
-    fn refined(&self) -> Vec<(Term, Term)> {
-        self.scope.refined()
-    }
-
     fn universe_floor(&self) -> usize {
         self.universe_parameters
     }

@@ -93,10 +93,6 @@ impl Driver for Unreducing {
             .map(|(_, applications)| applications.clone())
     }
 
-    fn refined(&self) -> Vec<(Term, Term)> {
-        Vec::new()
-    }
-
     fn universe_floor(&self) -> usize {
         0
     }

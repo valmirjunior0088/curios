@@ -5,7 +5,7 @@
 //! The equations are solved as one problem, in order, over one set of flexible variables, one for each index, its two sides the scrutinee's and the case's:
 //!
 //! - **Deletion.** An equation whose sides are one value however their variables come out is removed ([`compared`]): one term on both sides, and two values built alike of parts that are, two inhabitants of a proposition among them, at which inversion decides nothing.
-//! - **Solution.** A flexible variable on one side is solved to the other where the equation is homogeneous, no equation its type names standing ([`Unifier::homogeneous`]), the variable is not among the locals that side reaches through what is in force ([`Unifier::reaches`]), and the value fits it ([`fits_its_variable`]). Where both sides are flexible variables the scrutinee's is refined to the case's, and the case's is solved instead where that does not fit. Every equation after a solution, and every solution before it, is read through it.
+//! - **Solution.** A flexible variable on one side is solved to the other where the equation is homogeneous, no equation its type names standing ([`Unifier::homogeneous`]), the variable is not among the locals that side reaches ([`reached`]), and the value fits it ([`fits_its_variable`]). Where both sides are flexible variables the scrutinee's is refined to the case's, and the case's is solved instead where that does not fit. Every equation after a solution, and every solution before it, is read through it.
 //! - **Conflict.** Two values never one, by how they are built: constructors of a relevant family under different tags, two literals that differ, or such a pair at one place beneath what both are built alike by. No value reaches the case.
 //! - **Anything else stands**, without taking its siblings with it: it specializes nothing, and keeps the arm mandatory. No equation is read twice but to compare two values: one that stands may hold two that a later solution tells apart, so each is compared once more at the end, through every solution.
 //!
@@ -158,7 +158,7 @@ pub fn invert_indices<J: Judge>(
         })
         .collect();
 
-    Unifier::new(&*judge, flex, equations).solve(judge)
+    Unifier::new(flex, equations).solve(judge)
 }
 
 /// The most-general solution of `actuals ~ targets` for one case, as one idempotent substitution, each equation read at `indices`, the family's index telescope at the scrutinee's parameters: what an arm is specialized by, computed here so both checkers compute it by one function.
@@ -223,7 +223,7 @@ pub fn fits_its_type<J: Judge>(
                     ),
                 };
 
-                // A type may be its own function's answer, where a solution leads back to its variable ([`Unifier::reaches`]).
+                // A type may be its own function's answer, where a solution leads back to its variable ([`reached`]).
                 judge.level(&answer, |judge| fits_its_type(judge, &answer, &applied))
             })
         }
@@ -290,7 +290,7 @@ pub enum Alike {
     Undecided,
 }
 
-/// `this` against `that`, each part of either forced as a judgment forces it. Nothing is solved, and the answer is of all the pairs together, so one met again is not read again. Met beneath itself it counts for nothing: two values that go round alike come out one, by which an equation is dropped, a fact lost and none gained.
+/// `this` against `that`, each part of either forced as a judgment forces it. Nothing is solved, and the answer is of all the pairs together, so one met again is not read again. Met beneath itself it counts for nothing, which is sound since what is handed on without a constructor taken off has been read already, and any other pair is met again only beneath one: two values that go round alike differ at no depth.
 ///
 /// **Two constructors are told apart where their family is relevant**: irrelevance makes every two inhabitants of a proposition one value, so a tag read there would contradict conversion. Relevance is read off the sort the family is declared into, and a family the registry does not answer for is undecided: the tag's license is the declared sort.
 pub fn compared<J: Judge>(judge: &mut J, this: &Term, that: &Term) -> Result<Alike, J::Error> {
@@ -369,22 +369,20 @@ struct Equation {
     stands: bool,
 }
 
-/// One problem's state: the variables it may solve, what the arms in force refine, the solutions found so far, and the equation at each index.
+/// One problem's state: the variables it may solve, the solutions found so far, and the equation at each index.
 ///
 /// **Solutions are kept as found.** A solution is not substituted through the equations after it: each side is read through the ones there are when it is met.
 struct Unifier<'f> {
     flex: &'f [Free],
-    refined: Vec<(Term, Term)>,
     solutions: Vec<(Free, Term)>,
     written: Vec<Term>,
     equations: Vec<Equation>,
 }
 
 impl<'f> Unifier<'f> {
-    fn new<J: Judge>(judge: &J, flex: &'f [Free], equations: Vec<Equation>) -> Self {
+    fn new(flex: &'f [Free], equations: Vec<Equation>) -> Self {
         Self {
             flex,
-            refined: judge.refined(),
             solutions: Vec::new(),
             written: Vec::new(),
             equations,
@@ -470,7 +468,7 @@ impl<'f> Unifier<'f> {
         compared(judge, &this, &that)
     }
 
-    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable it forces to read as its value, forced in turn. A solution that leads back to its own variable by way of an equation in force ([`Unifier::reaches`]) is read for as long as that goes round: nothing here ends it. A field read whose root is solved is read as the solution's field, which reduction takes from there.
+    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable it forces to read as its value, forced in turn. **Each solution is followed once**: one may lead back to its own variable by way of a scrutinee held to its case, which nobody asks of it here ([`reached`]), and the variable then stands as itself, the two being one value in the arm. A field read whose root is solved is read as the solution's field, which reduction takes from there.
     fn read<J: Judge>(&self, judge: &mut J, term: &Term) -> Result<Term, J::Error> {
         let mut followed = Vec::new();
         let mut term = self.forced(judge, term)?;
@@ -486,7 +484,7 @@ impl<'f> Unifier<'f> {
         Ok(term)
     }
 
-    /// `term` forced once, a solved root's field read off its solution. **Charged, for whoever reads a term may be read without end**: a solution may lead back to its own variable ([`Unifier::reaches`]), alone or beneath a constructor in each part of itself, and a judge may remember what it forced and charge nothing for it.
+    /// `term` forced once, a solved root's field read off its solution. **Charged, for whoever reads a term may be read without end**: a solution may lead back to its own variable ([`reached`]), alone or beneath a constructor in each part of itself, and a judge may remember what it forced and charge nothing for it.
     fn forced<J: Judge>(&self, judge: &mut J, term: &Term) -> Result<Term, J::Error> {
         judge.charge(Cost::STEP, term)?;
         judge.force_asking(&self.rooted(term))
@@ -538,7 +536,9 @@ impl<'f> Unifier<'f> {
         name: Free,
         value: &Term,
     ) -> Result<bool, J::Error> {
-        if matches!(&**value, Subterm::Metavar(_)) || self.reaches(&*judge, value, &name) {
+        if matches!(&**value, Subterm::Metavar(_))
+            || reached(&*judge, &self.solutions, value, &name)
+        {
             return Ok(false);
         }
         if !fits_its_variable(judge, &name, value)? {
@@ -547,26 +547,6 @@ impl<'f> Unifier<'f> {
         self.solutions.push((name, value.clone()));
 
         Ok(true)
-    }
-
-    /// The occurs check, read through what is in force: whether `name` is among the locals `value` reaches — those it names, closed under the solutions found, the definitions in scope ([`Driver::unfold`]), and every refinement in force whose refined term names one, its value's locals joining ([`Driver::refined`]).
-    ///
-    /// **Where the value takes a local apart, what that local's type names is read too** ([`Driver::named_by_the_type`]), closed under the solutions, the definitions and the types of the locals. Typing goes down its term, and types what is no part of it in one place, the arms of a match, which solve what the scrutinee's type names: with `x` bound to `match a | kept(k) => k end` over `a: Kept(x)`, that match would be typed inside its own typing. A value with no match in it is typed once, whatever the types of its locals name, as `s.x` is over `s: S(x)`. No refinement is followed from a type: a call that takes a type names it beside each value it takes, and would lead from any other value of that type to what the call came to.
-    ///
-    /// **What it finds is a circle, and what it does not find is no proof that there is none.** A solution that reaches its own variable ties one, as `t := node(p.0)` does where an arm refined `p.0` to `node(t)`, which the certifier would read back to `t` by name. But it follows names, and an equation in force may answer a form that shares none with its key: a call that names no local, or one that comes to the key once reduced. A solution may then lead back to its own variable. Nothing false follows, the two being one value in the arm, and whoever follows solutions is charged for it. The closure reduces nothing, and it may refuse a value naming a local some refined term names without the value naming that term, which leaves an equation undecided and nothing worse.
-    fn reaches<D: Driver>(&self, driver: &D, value: &Term, name: &Free) -> bool {
-        let solved = self
-            .solutions
-            .iter()
-            .map(|(name, value)| (Term::free_var(name), value.clone()));
-        let stands_for = self
-            .refined
-            .iter()
-            .cloned()
-            .chain(solved)
-            .collect::<Vec<_>>();
-
-        reached(driver, &stands_for, value, name)
     }
 
     /// `term` with every solution substituted until it names none: as many rounds as the longest chain of solutions, which no solution reaching its own variable bounds by their count.
@@ -604,48 +584,45 @@ impl<'f> Unifier<'f> {
     }
 }
 
-/// Whether `name` is among the locals `value` reaches: those it names, closed under the definitions in scope and under `stands_for`, each a term beside what is put for it.
+/// The occurs check: whether `name` is among the locals `value` reaches, those it names closed under `solutions` and the definitions in scope ([`Driver::unfold`]).
+///
+/// **Where the value takes a local apart, what that local's type names is read too** ([`Driver::named_by_the_type`]), closed under the solutions, the definitions and the types of the locals. Typing goes down its term, and types what is no part of it in one place, the arms of a match, which solve what the scrutinee's type names: with `x` bound to `match a | kept(k) => k end` over `a: Kept(x)`, that match would be typed inside its own typing. A value with no match in it is typed once, whatever the types of its locals name, as `s.x` is over `s: S(x)`.
+///
+/// **Nothing is asked of the scrutinees held to their cases.** With `g(y)` held to `k + 1`, `k` solved to `p(g(y))` leads back to `k` for whoever reads the case in the scrutinee's place. Nothing false follows: the two are one value in every run that reaches the arm, and the budget ends whoever goes round. Whether to write a match that solves such a variable is elaboration's to ask.
 pub fn reached<D: Driver>(
     driver: &D,
-    stands_for: &[(Term, Term)],
+    solutions: &[(Free, Term)],
     value: &Term,
     name: &Free,
 ) -> bool {
     let mut pending = value.mentions().locals().copied().collect::<Vec<_>>();
     let mut seen = BTreeSet::new();
-
     while let Some(local) = pending.pop() {
         if local == *name {
             return true;
         }
-        if !seen.insert(local) {
-            continue;
-        }
-        if let Some(definition) = driver.unfold(&local) {
-            pending.extend(definition.mentions().locals().copied());
-        }
-        for (term, standing) in stands_for {
-            if term.mentions_free(&local) {
-                pending.extend(standing.mentions().locals().copied());
+        if seen.insert(local) {
+            for bound in bound_to(driver, solutions, &local) {
+                pending.extend(bound.mentions().locals().copied());
             }
         }
     }
 
     // The terms are walked only where the type of a local they name leads there at all.
-    typed_over(driver, stands_for, seen.iter().copied(), name) && {
+    typed_over(driver, solutions, seen.iter().copied(), name) && {
         let bound = seen
             .iter()
-            .flat_map(|local| bound_to(driver, stands_for, local))
+            .flat_map(|local| bound_to(driver, solutions, local))
             .chain([value])
             .flat_map(locals_taken_apart);
-        typed_over(driver, stands_for, bound, name)
+        typed_over(driver, solutions, bound, name)
     }
 }
 
-/// Whether the type of one of `locals` leads to `name`: whether it is among the locals their types name, closed under what each is bound to and the types of the locals.
+/// Whether the type of one of `locals` leads to `name`: whether it is among the locals their types name, closed under the solutions, the definitions and the types of the locals.
 fn typed_over<D: Driver>(
     driver: &D,
-    stands_for: &[(Term, Term)],
+    solutions: &[(Free, Term)],
     locals: impl Iterator<Item = Free>,
     name: &Free,
 ) -> bool {
@@ -656,7 +633,7 @@ fn typed_over<D: Driver>(
             return true;
         }
         if seen.insert(local) {
-            for bound in bound_to(driver, stands_for, &local) {
+            for bound in bound_to(driver, solutions, &local) {
                 pending.extend(bound.mentions().locals().copied());
             }
             pending.extend(driver.named_by_the_type(&local));
@@ -666,16 +643,16 @@ fn typed_over<D: Driver>(
     false
 }
 
-/// What `local` is bound to: what is put for it, and its definition in scope.
+/// What `local` is bound to: its solution, and its definition in scope.
 fn bound_to<'t, D: Driver>(
     driver: &'t D,
-    stands_for: &'t [(Term, Term)],
+    solutions: &'t [(Free, Term)],
     local: &Free,
 ) -> impl Iterator<Item = &'t Term> {
-    let put = stands_for
+    let solution = solutions
         .iter()
-        .find(|(term, _)| matches!(&**term, Subterm::Var(var) if var.as_free() == Some(local)))
-        .map(|(_, standing)| standing);
+        .find(|(solved, _)| solved == local)
+        .map(|(_, solution)| solution);
 
-    put.into_iter().chain(driver.unfold(local))
+    solution.into_iter().chain(driver.unfold(local))
 }

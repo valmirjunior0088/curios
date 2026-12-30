@@ -2,6 +2,8 @@
 //!
 //! An eliminator *resolves* its scrutinee and its result, *enters* a case, which is the frame an arm is typed in and the type it is typed at, and *rebuilds* the match from its arms ([`NominalSplit`], [`BoolSplit`], [`SwitchSplit`], [`NatSplit`], [`SequenceSplit`]). What an arm's body is comes from whoever asked: a match written one level deep hands its lowered arm to be checked ([`elaborate_match`]), and the matrix compiler hands the rows of the case over the columns left (`matrix`). So what an arm assumes is stated once and read by both.
 
+mod circles;
+
 mod convoy;
 use convoy::*;
 
@@ -2437,6 +2439,15 @@ impl NominalSplit {
     /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left. Where it is left as it was, what looking for the side solved or joined is undone.
     pub fn written_as_a_function(self, context: &mut Context) -> Result<Self, Error> {
         self.written_as_a_function_of(context, Moved::Term)
+    }
+
+    /// This match, its equation left standing where its case would solve a variable that leads back to itself ([`Convoy::left_standing`]).
+    pub fn leaving_a_circle(mut self, context: &mut Context) -> Result<Self, Error> {
+        if self.convoy.is_none() {
+            self.convoy = Convoy::left_standing(context, &self)?;
+        }
+
+        Ok(self)
     }
 
     fn written_as_a_function_of(

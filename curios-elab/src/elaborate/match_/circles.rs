@@ -11,7 +11,7 @@ use {
     std::{cell::OnceCell, collections::BTreeSet},
 };
 
-/// Whether `value` put for `name` may lead back to `name`, by names: it names one of the locals a scrutinee does whose case leads there. Asked of a match somebody wrote, whose equation stands beside its arm where nothing is solved of it, for a proof to read.
+/// Whether `value` put for `name` may lead back to `name`, by names: it names one of the locals a scrutinee does whose case leads there. Asked of a match somebody wrote, whose equation stands beside its arm where nothing is solved of it, for a proof to read. A scrutinee that names no local, as `spin(3)`, is passed over: the equation is one its author asks to have solved, and a circle by way of it costs nothing until the arm reads round it.
 pub fn may_lead_back(context: &Context, name: &Free, value: &Term) -> bool {
     let in_force = InForce::with(context, None);
     let mut read = Read::default();
@@ -19,7 +19,7 @@ pub fn may_lead_back(context: &Context, name: &Free, value: &Term) -> bool {
     while let Some(held) = in_force
         .held
         .iter()
-        .position(|held| !read.cases.contains(&held.place) && held.shares_a_local(&read.locals))
+        .position(|held| !read.cases.contains(&held.place) && held.names_one_of(&read.locals))
     {
         read.case_of(&in_force, held);
     }
@@ -52,7 +52,7 @@ pub fn leads_back(context: &Context, name: &Free, value: &Term) -> bool {
             };
             while let Some(next) = in_force.held.iter().position(|held| {
                 !brought.cases.contains(&held.place)
-                    && held.shares_a_local(&brought.locals)
+                    && held.may_be_called_by(&brought.locals)
                     && read.calls(context, held.calls(&in_force))
             }) {
                 if next == place {
@@ -177,8 +177,13 @@ impl<'c, 'l> InForce<'c, 'l> {
 }
 
 impl Held {
-    fn shares_a_local(&self, locals: &BTreeSet<Free>) -> bool {
+    fn names_one_of(&self, locals: &BTreeSet<Free>) -> bool {
         !self.locals.is_disjoint(locals)
+    }
+
+    /// Whether a reader of `locals` may come to a call of it: it names one of them, or none at all, as `spin(3)` does, which any reader may call.
+    fn may_be_called_by(&self, locals: &BTreeSet<Free>) -> bool {
+        self.locals.is_empty() || self.names_one_of(locals)
     }
 
     fn calls(&self, in_force: &InForce) -> &Calls {
@@ -221,7 +226,7 @@ impl Read {
     fn every_scrutinee(&mut self, in_force: &InForce) {
         while let Some(next) = in_force.held.iter().position(|held| {
             !self.cases.contains(&held.place)
-                && held.shares_a_local(&self.locals)
+                && held.may_be_called_by(&self.locals)
                 && self.calls(in_force.context, held.calls(in_force))
         }) {
             self.case_of(in_force, next);

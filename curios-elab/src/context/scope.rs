@@ -1007,7 +1007,7 @@ impl<'s> Context<'s> {
         None
     }
 
-    /// What the arms in force refine, each as a term naming the refined term's locals beside its value: each variable an arm refines, and each scrutinee equation in force under its key ([`curios_rules::Driver::refined`]).
+    /// What the arms in force refine, each as a term naming the refined term's locals beside its value: each variable an arm refines, and each scrutinee equation in force under its key.
     pub(crate) fn in_force_refinements(&self) -> Vec<(Term, Term)> {
         let frames = &self.typing.frames;
         let variables = frames

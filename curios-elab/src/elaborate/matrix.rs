@@ -2417,6 +2417,7 @@ impl<'m> Compiler<'m> {
                         .on_its_form(context, &goal, &mode, vacuous)?
                         .moving_its_variable(context)?;
                 }
+                split = split.leaving_a_circle(context)?;
                 // The one constructor left is a case as a named one is, its arm the rows that write a binder. Several left are one arm, which states none of them.
                 let last = match binders.is_empty() {
                     true => None,

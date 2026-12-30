@@ -565,6 +565,71 @@ fn a_type_an_arm_gives_is_said_by_what_the_arm_solved() {
     assert!(refusal.starts_with("type mismatch"), "{refusal}");
 }
 
+/// A call and its index name one local, and a payload is of what stands under a constructor there: what a typed interpreter with a substitution in its types writes at every application. The arm holds the call to its case, and what the index says of the payload names no call of it.
+#[test]
+fn a_payload_is_at_the_type_its_calls_index_says() {
+    for (call, answer, other) in [
+        ("run(s)", "put(b, s)", "put(a, s)"),
+        ("made(a, b, s)", "put(b, s)", "put(a, s)"),
+        ("deep(n)", "at(n + 1)", "at(n)"),
+        ("of(n, at)", "at(n + 1)", "at(n)"),
+        ("closed(n)", "level(n + 1)", "level(n)"),
+    ] {
+        let over = |answer: &str| {
+            fill!(
+                r#"
+                use /std/{Nat}
+                induct Ty: Type | base() | arrow(Ty, Ty) end
+                induct Val: (Ty) -> Type | unit(): (Ty/base()) | clo(a: Ty, b: Ty, body: Val(b)): (Ty/arrow(a, b)) end
+                def put(t: Ty, s: Ty) -> Ty => match t | base() => s | arrow(a, b) => Ty/arrow(put(a, s), put(b, s)) end;
+                def some(t: Ty) -> Val(t) => match t | base() => Val/unit() | arrow(a, b) => Val/clo(a, b, some(b)) end;
+                def made(a: Ty, b: Ty, s: Ty) -> Val(put(Ty/arrow(a, b), s)) => some(put(Ty/arrow(a, b), s));
+                def of(n: Nat, at: (Nat) -> Ty) -> Val(Ty/arrow(at(n), at(n + 1))) => some(Ty/arrow(at(n), at(n + 1)));
+                def level(n: Nat) -> Ty => match n | 0 => Ty/base() | i + 1 => Ty/arrow(Ty/base(), level(i)) end;
+                def closed(n: Nat) -> Val(Ty/arrow(level(n), level(n + 1))) => some(Ty/arrow(level(n), level(n + 1)));
+                def opened(
+                    a: Ty, b: Ty, s: Ty, run: (t: Ty) -> Val(put(Ty/arrow(a, b), t)),
+                    n: Nat, at: (Nat) -> Ty, deep: (n: Nat) -> Val(Ty/arrow(at(n), at(n + 1))),
+                ) -> Val(${answer}) =>
+                    match ${call} | clo(_, _, body) => body end;
+                /std/print("ok")
+                "#,
+                call,
+                answer
+            )
+        };
+
+        assert_eq!(run(&over(answer)), b"ok", "{call}");
+        let refusal = error(&over(other));
+        assert!(refusal.starts_with("type mismatch"), "{call}\n{refusal}");
+    }
+}
+
+/// What is known of a call is read in the arm at its case, beside a payload the arm names at the type its index says.
+#[test]
+fn a_fact_of_a_call_is_read_beside_its_payload() {
+    let over = |stated: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            induct Ty: pub Type | base() | arrow(a: Ty, b: Ty) end
+            induct Tm: (Ty) -> pub Type | lam(a: Ty, b: Ty, body: Tm(b)): (Ty/arrow(a, b)) end
+            def opened(
+                P: (t: Ty, Tm(t)) -> Type, at: (Nat) -> Ty, g: (n: Nat) -> Tm(Ty/arrow(at(n), at(n + 1))),
+                n: Nat, h: P(Ty/arrow(at(n), at(n + 1)), g(n)), used: (Tm(at(n + 1))) -> Nat,
+            ) -> Nat =>
+                match g(n) | lam(a, b, body) => let _: P(Ty/arrow(a, b), ${stated}) = h; used(body) end;
+            /std/print("ok")
+            "#,
+            stated
+        )
+    };
+
+    assert_eq!(run(&over("Tm/lam(a, b, body)")), b"ok");
+    let refusal = error(&over("g(n + 1)"));
+    assert!(refusal.starts_with("type mismatch"), "{refusal}");
+}
+
 /// A scrutinee that is a call is called once, whether or not a proof of an arm reads what it was declared at.
 #[test]
 fn a_call_matched_on_is_made_once() {

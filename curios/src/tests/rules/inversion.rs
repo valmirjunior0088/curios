@@ -2626,3 +2626,178 @@ fn an_arm_is_owed_where_a_function_may_answer_what_holds_it_cut_down() {
         });
     }
 }
+
+/// Two values of one length are solved to one another under a match on a call that names them both: the value names no such call, so what the call is known to be is not read of it.
+#[test]
+fn a_variable_is_solved_under_a_call_that_names_it() {
+    let over = |claim: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, Option}
+            induct Two: (Nat) -> Type | a(n: Nat): (n) | b(n: Nat): (n) end
+            def sum(x: Nat, y: Nat) -> Two(x + y) => Two/a(x + y);
+            induct Stack: (Nat) -> Type | nil(): (0) | push(n: Nat, s: Stack(n)): (n + 1) end
+            def size(n: Nat, s: Stack(n)) -> Nat => match s | nil() => 0 | push(k, t) => size(k, t) + 1 end;
+            pub def f(n: Nat, x: Stack(n), y: Stack(n), z: Stack(n), q: Eq()(Option/some(x), Option/some(y))) -> Eq()(x, ${claim}) =>
+                match sum(size(n, x), size(n, y))
+                | a(_) => match q | refl() => Eq/refl() end
+                | b(_) => match q | refl() => Eq/refl() end
+                end;
+            /std/print("ok")
+            "#,
+            claim
+        )
+    };
+
+    assert_eq!(run(&over("y")), b"ok");
+    let refusal = error(&over("z"));
+    assert!(refusal.starts_with("type mismatch"), "{refusal}");
+}
+
+/// So many calls, each held to a case whose part is solved to a part of the next, and the last to one of the first: the equation that would close them is left standing, where each reading through the ring would go round until the budget ends it. The variable it is of names none of the calls, and none of them names it.
+#[test]
+fn a_solution_that_closes_a_ring_of_calls_is_left_standing() {
+    for calls in 1..=3 {
+        let over = |claim: &str| {
+            let each = |line: fn(usize, usize) -> String| {
+                (0..calls)
+                    .map(|call| line(call, (call + 1) % calls))
+                    .collect::<Vec<_>>()
+            };
+            let declared = each(|call, _| {
+                format!(
+                    "def f{call}(n: Nat) -> Nat => match n | 0 => {} | i + 1 => i end;",
+                    call + 3
+                )
+            })
+            .join("\n");
+            let told = each(|call, next| {
+                format!(
+                    "e{call}: (b: Nat, p: Eq()(f{call}(k), b + 1)) -> Eq()(b, pred(f{next}(x))),"
+                )
+            })
+            .join(" ");
+            let matched = each(|call, _| format!("match f{call}(k) | 0 => 0 | p{call} + 1 => match e{call}(p{call}, Eq/refl()) | refl() =>")).join(" ");
+            let ends = "end end ".repeat(calls);
+            fill!(
+                r#"
+                use /std/{Nat, Eq}
+                def pred(n: Nat) -> Nat => match n | 0 => 0 | i + 1 => i end;
+                ${declared}
+                pub def held(k: Nat, x: Nat, ${told} q: Eq()(k + 1, x + 1)) -> Nat =>
+                    ${matched} match q | refl() => let _: Eq()(${claim}) = Eq/refl(); 0 end ${ends};
+                /std/print("ok")
+                "#,
+                declared,
+                told,
+                matched,
+                claim,
+                ends
+            )
+        };
+
+        assert_eq!(run(&over("pred(f0(k)) + 0, pred(f0(k))")), b"ok", "{calls}");
+        let refusal = error(&over("f0(k), f0(k) + 1"));
+        assert!(refusal.starts_with("type mismatch"), "{calls}\n{refusal}");
+    }
+}
+
+/// A call can drop a local it is made at, so it is met by a call at another: what a value reads is told by what is called, and not by every local of the call.
+#[test]
+fn a_call_that_drops_a_local_is_met_without_it() {
+    let program = r#"
+        use /std/{Nat, Eq}
+        def drop(n: Nat, _m: Nat) -> Nat => match n | 0 => 3 | i + 1 => i end;
+        def down(n: Nat) -> Nat => match n | 0 => 0 | i + 1 => i end;
+        def pick(c: Nat, x: Nat, y: Nat) -> Nat => match c | 0 => x | _ + 1 => y end;
+        pub def f(
+            k: Nat, m: Nat, c: Nat,
+            e: (x: Nat, p: Eq()(drop(k, m), x + 1)) -> Eq()(x, pick(c, down(drop(k, 0)), down(drop(k, 0)))),
+        ) -> Nat =>
+            match drop(k, m)
+            | 0 => 0
+            | x + 1 =>
+                match e(x, Eq/refl())
+                | refl() => match c | 0 => let _: Eq()(x + 0, x) = Eq/refl(); 0 | _ + 1 => 0 end
+                end
+            end;
+        /std/print("ok")
+    "#;
+
+    assert_eq!(run(program), b"ok");
+}
+
+/// A match on an equation that would lead its variable back to itself, by way of a call an arm around holds to its case, leaves the equation standing in its arm: what it says is still proved there, nothing it does not say is, and neither spends the budget. The call is met through a definition, in an arm of one, and through the field of a pair of a `let`.
+#[test]
+fn a_match_that_would_tie_a_circle_leaves_its_equation_to_its_arm() {
+    for (matched, solved) in [
+        ("both(y, g).0", "g(y)"),
+        ("pick(c, y, g)", "pick(c, y, g)"),
+        ("p.0", "y"),
+    ] {
+        let over = |claim: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Bool, Eq}
+                def low(n: Nat) -> Nat => match n | 0 => 0 | j + 1 => j end;
+                def less(m: Bool, n: Nat) -> Nat => match m | true => low(n) | false => 0 end;
+                def both(y: Nat, g: (Nat) -> Nat) -> {Nat, Nat} => (g(y), 0);
+                def pick(c: Bool, y: Nat, g: (Nat) -> Nat) -> Nat => match c | true => g(y) | false => 1 end;
+                pub def f(c: Bool, m: Bool, y: Nat, g: (Nat) -> Nat, all: (a: Nat, b: Nat) -> Eq()(a, b)) -> Nat =>
+                    let p = (y, 0);
+                    match ${matched}
+                    | 0 => 0
+                    | k + 1 =>
+                        match all(k, less(m, ${solved}))
+                        | refl() => match m | true => let _: Eq()(k, ${claim}) = Eq/refl(); 0 | false => 0 end
+                        end
+                    end;
+                /std/print("ok")
+                "#,
+                matched,
+                solved,
+                claim = claim.replace("${solved}", solved)
+            )
+        };
+
+        assert_eq!(run(&over("low(${solved})")), b"ok", "{matched}");
+        let refusal = error(&over("low(${solved}) + 1"));
+        assert!(refusal.starts_with("type mismatch"), "{matched}\n{refusal}");
+    }
+}
+
+/// So does a match on a value of any other family, of one case or of two, the variable its case would solve being handed over in its place.
+#[test]
+fn a_match_on_a_value_that_would_tie_a_circle_leaves_its_index_standing() {
+    for (family, cases, arms) in [
+        ("Same", "same(a: Nat): (a, a)", "same(_) => ${arm}"),
+        (
+            "Either",
+            "one(a: Nat): (a, a) | two(a: Nat): (a, a)",
+            "one(_) => ${arm} | two(_) => ${arm}",
+        ),
+    ] {
+        let over = |claim: &str| {
+            let arm =
+                format!("match m | true => let _: Eq()({claim}) = Eq/refl(); 0 | false => 0 end");
+            fill!(
+                r#"
+                use /std/{Nat, Bool, Eq}
+                def low(n: Nat) -> Nat => match n | 0 => 0 | j + 1 => j end;
+                def less(m: Bool, n: Nat) -> Nat => match m | true => low(n) | false => 0 end;
+                induct ${family}: (Nat, Nat) -> pub Type | ${cases} end
+                pub def f(m: Bool, y: Nat, g: (Nat) -> Nat, all: (a: Nat, b: Nat) -> ${family}(a, b)) -> Nat =>
+                    match g(y) | 0 => 0 | k + 1 => match all(k, less(m, g(y))) | ${arms} end end;
+                /std/print("ok")
+                "#,
+                family,
+                cases,
+                arms = arms.replace("${arm}", &arm)
+            )
+        };
+
+        assert_eq!(run(&over("k, low(g(y))")), b"ok", "{family}");
+        let refusal = error(&over("k, low(g(y)) + 1"));
+        assert!(refusal.starts_with("type mismatch"), "{family}\n{refusal}");
+    }
+}

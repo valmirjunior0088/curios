@@ -835,7 +835,7 @@ impl Scope {
         aside.chain(answering).collect()
     }
 
-    /// The equations in force that answer, each under its written spelling and the second one where it has one, beside the value it stands for: what a reader of a term naming a key's locals may meet ([`curios_rules::Driver::refined`]).
+    /// The equations in force that answer, each under its written spelling and the second one where it has one, beside the value it stands for: what a reader of a term naming a key's locals may meet.
     pub fn refined(&self) -> Vec<(Term, Term)> {
         self.in_force_innermost_first()
             .flat_map(|(_, entry)| {
