@@ -1399,10 +1399,16 @@ impl Context<'_> {
             .collect()
     }
 
-    /// Drain the parked store ([`Context::drain_store`]), then hold each product a literal shaped to the sort its metavariable was declared at ([`Context::hold_shapes`]). Run after each top-level item and after the entrypoint body, so an unresolvable constraint is attributed to the definition that produced it and held frames do not pile up.
+    /// Drain the parked store ([`Context::drain_store`]), then hold each product a literal shaped to the sort its metavariable was declared at ([`Context::hold_shapes`]), and refuse a record held to a type whose fields all came to propositions ([`UniverseSolver::propositions_held_to_a_type`](crate::UniverseSolver::propositions_held_to_a_type)). Run after each top-level item and after the entrypoint body, so an unresolvable constraint is attributed to the definition that produced it and held frames do not pile up.
     pub(crate) fn drain_parked(&mut self) -> Result<(), Error> {
         self.drain_store()?;
-        self.hold_shapes()
+        self.hold_shapes()?;
+
+        // Told after the shapes, whose report says the slot and the type.
+        match self.universes().propositions_held_to_a_type() {
+            Some(site) => Err(Error::record_of_propositions().at_opt(site)),
+            None => Ok(()),
+        }
     }
 
     /// Seek the proof of each omitted slot whose sort was open where it was made ([`UnsortedSlot`]) and has come to a proposition's, as one that was a bound from the start is sought ([`retry_discharge`]), and answer whether any was. One whose sort is open still is asked again at the next round, and one that is a value is unification's, as it was.

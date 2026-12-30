@@ -8,7 +8,7 @@
 mod test_support;
 
 use {
-    crate::{Constrained, Occurrence, UniverseSolver, UniverseStateToken},
+    crate::{Constrained, Occurrence, RecordAt, UniverseSolver, UniverseStateToken},
     curios_common::Entropy,
     curios_core::{
         Build, Extent, Hearing, Level, Quality, Term, UniverseConstraintOrigin, UniverseContext,
@@ -121,8 +121,8 @@ impl<'a> UniverseMutation<'a> {
         self.solver.unify_qualities(this, that, site)
     }
 
-    pub fn note_quality_join(&mut self, this: Quality, that: Quality, site: Option<Extent>) {
-        self.solver.note_quality_join(this, that, site);
+    pub fn joined_quality(&mut self, fields: &[Quality], at: RecordAt) -> Quality {
+        self.solver.joined_quality(fields, at)
     }
 
     pub fn instantiate(

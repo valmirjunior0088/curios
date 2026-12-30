@@ -415,3 +415,96 @@ fn the_library_holds_proofs_where_it_holds_data() {
 
     assert_eq!(run(source), b"3");
 }
+
+// A pair of two values whose sorts are both left to inference is what they come to: `no` is handed two proofs, so their pair is a proof, and `Eq` relates it to itself. Handed to a parameter that takes a type, the pair is refused where the second proof makes it a proposition, and is taken where one of the two is a number.
+#[test]
+fn a_pair_of_two_open_sorts_is_what_they_come_to() {
+    let source = |bound: &str, handed: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            def kept(@A: Type, _a: A) -> Nat => 0;
+            def f(P: Prop, Q: Prop, p: P, q: Q) -> Nat => let no = ${bound}; no(${handed});
+            /std/print("ok")
+            "#,
+            bound,
+            handed
+        )
+    };
+
+    let linked = "(x, y, z, link: Eq()(z, (x, y))) => 0";
+    assert_eq!(run(&source(linked, "p, q, (p, q), Eq/refl()")), b"ok");
+
+    let kept = "(x, y) => kept((x, y))";
+    assert_eq!(run(&source(kept, "1, q")), b"ok");
+    let report = error(&source(kept, "p, q"));
+    assert!(
+        report.starts_with("sort mismatch") && !report.contains("bug of the compiler"),
+        "{report}"
+    );
+}
+
+// A pair handed on through a name is looked at by nobody again once its sorts are known, so it is told where the item closes; and a `Sort` the declaration wrote beside a proposition is what makes their pair a type, which no caller could state otherwise.
+#[test]
+fn a_pair_held_to_a_type_is_told_wherever_its_sorts_become_known() {
+    let source = |binders: &str, body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            def kept(@A: Type, _a: A) -> Nat => 0;
+            def f(${binders}) -> Nat => ${body};
+            /std/print("ok")
+            "#,
+            binders,
+            body
+        )
+    };
+
+    let proofs = "P: Prop, Q: Prop, p: P, q: Q";
+    let named = "let no = (x, y) => let t = (x, y); kept(t); no";
+    let report = error(&source(proofs, &format!("{named}(p, q)")));
+    assert!(
+        report.starts_with("sort mismatch")
+            && report.contains("each of its fields came to a proposition"),
+        "{report}"
+    );
+    assert_eq!(run(&source(proofs, &format!("{named}(1, q)"))), b"ok");
+
+    // With a name between or without, the author is told one thing: the `Sort` that can only be `Type`, where it is written.
+    let binders = "@A: Sort, Q: Prop, a: A, q: Q";
+    let straight = error(&source(binders, "\nkept((a, q))"));
+    assert!(
+        straight.starts_with("sort decided") && straight.contains("this `Sort` can only be `Type`"),
+        "{straight}"
+    );
+    let named = "\nlet no = (x, y) => kept((x, y)); no(a, q)";
+    let turned = "\nlet no = (y, x) => kept((x, y)); no(q, a)";
+    for held in [named, turned] {
+        assert_eq!(error(&source(binders, held)), straight, "{held}");
+    }
+    assert_eq!(run(&source("@A: Type, Q: Prop, a: A, q: Q", named)), b"ok");
+}
+
+// A pair no text writes the type of stands over two sorts left to a caller as one written does: handed to a parameter that states a sort of its own, or a type, it is refused by its own report, a pair inside a pair counted by its leaves. One nothing holds to a sort may be either, and is taken.
+#[test]
+fn a_pair_only_read_over_two_sorts_is_refused_where_it_is_held_to_one() {
+    let source = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            def kept(@A: Type, _a: A) -> Nat => 0;
+            def f(@A: Sort, @B: Sort, @C: Sort, a: A, b: B, c: C, k: (@D: Sort, d: D) -> Nat) -> Nat => ${body};
+            /std/print("ok")
+            "#,
+            body
+        )
+    };
+
+    for held in ["k((a, b))", "kept((a, b))", "kept(((a, b), c))"] {
+        let report = error(&source(held));
+        assert!(report.starts_with("ambiguous sort"), "{held}: {report}");
+    }
+    for taken in ["k(a)", "kept((a, 1))", "let p = (a, b); k(a)"] {
+        assert_eq!(run(&source(taken)), b"ok", "{taken}");
+    }
+}

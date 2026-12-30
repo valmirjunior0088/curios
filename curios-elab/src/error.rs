@@ -1871,6 +1871,7 @@ macro_rules! parts {
             | Self::SortDecidedTwice { prop: _, other: _ }
             | Self::TooManySorts { stated: _ }
             | Self::RecordOverTwoSorts
+            | Self::RecordOfPropositions
             | Self::StructArityMismatch {
                 name: _,
                 expected: _,
@@ -2289,6 +2290,8 @@ pub enum Error {
     },
     /// A record type formed over two sorts its declaration leaves to a caller, each a parameter of its own: a proposition where both are stated `Prop` and a type otherwise, so no one sort is its own.
     RecordOverTwoSorts,
+    /// A record type held to `Type` whose fields all came to propositions once the item was read, so that it is one: told where no slot and no type are at hand, as a literal's own report has them.
+    RecordOfPropositions,
     /// A struct or a concept was declared at sort `Prop` but a field is informative (its type is not itself a proposition). Proof irrelevance would then let projection observe which inhabitant was built — the singleton-elimination condition, applied at declaration time. `keyword` is the one the declaration is written with; `mark` and `field` are the offending field's mark and label, empty for a positional field or a superclass edge; `field_type` its type.
     InformativePropStruct {
         name: Global,
@@ -2785,6 +2788,7 @@ variants!(Error {
     SortDecidedTwice,
     TooManySorts,
     RecordOverTwoSorts,
+    RecordOfPropositions,
     InformativePropStruct,
     NotStrictlyPositive,
     HoldsItself,
@@ -3334,6 +3338,10 @@ impl Error {
 
     pub fn record_over_two_sorts() -> Self {
         Self::RecordOverTwoSorts
+    }
+
+    pub fn record_of_propositions() -> Self {
+        Self::RecordOfPropositions
     }
 
     pub fn informative_prop_struct<F: Into<String>, T: Into<Term>>(

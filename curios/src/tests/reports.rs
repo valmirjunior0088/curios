@@ -821,22 +821,22 @@ fn a_refused_proof_by_computing_names_the_proof_the_compiler_finds() {
 /// The report of a refused `Eq/refl()` asks whether `prove()` proves the claim, and the prover tries `Eq/refl()` first: that one stands nowhere in the text, so nothing is asked of it again, and the report comes to an end.
 #[test]
 fn a_refused_proof_by_computing_is_reported_once() {
-    for defined in [
-        "induct Sep: (A: Type, b: A) -> Type | sep(): (Nat, 0) end
-        def f(g: (Nat) -> Type, x: g(0), e: Sep(g(0), x)) -> Eq()(x, x) => match e | sep() => Eq/refl() end;",
-        "def f(P: Prop, Q: Prop, p: P, q: Q) -> Nat => let no = (x, y, z, link: Eq()(z, (x, y))) => 0; no(p, q, (p, q), Eq/refl());",
-    ] {
-        let checked = typecheck(&fill!(
+    let program = |other: &str| {
+        fill!(
             r#"
             use /std/{Nat, Eq}
-            ${defined}
+            induct Sep: (A: Type, b: A) -> Type | sep(): (Nat, 0) end
+            def f(g: (Nat) -> Type, x: g(0), y: g(0), e: Sep(g(0), x)) -> Eq()(x, ${other}) => match e | sep() => Eq/refl() end;
             /std/print("")
             "#,
-            defined
-        ));
+            other
+        )
+    };
 
-        if let Err(report) = checked {
-            assert!(!report.contains("prove()"), "{report}");
-        }
-    }
+    assert_eq!(typecheck(&program("x")), Ok(()));
+    let report = error(&program("y"));
+    assert!(
+        report.starts_with("type mismatch") && !report.contains("prove()"),
+        "{report}"
+    );
 }

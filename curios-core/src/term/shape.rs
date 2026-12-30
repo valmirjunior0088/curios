@@ -1017,16 +1017,6 @@ impl Sort {
         }
     }
 
-    /// The quality of a record of fields at `this` and at `that`: a type's where either is one, a proposition's where both are, and an open one where it is the only one that is not a proposition's. Two open qualities apart have no join a sort can state, and are read as a type's, which is what a quality nothing decides closes as.
-    pub fn join(this: Quality, that: Quality) -> Quality {
-        match (this, that) {
-            (Quality::Type, _) | (_, Quality::Type) => Quality::Type,
-            (Quality::Prop, other) | (other, Quality::Prop) => other,
-            (this, that) if this == that => this,
-            _ => Quality::Type,
-        }
-    }
-
     /// Whether this is a sort of propositions. One whose quality is open is not: irrelevance is taken where a type is known a proposition, and a sort not decided yet, or left to a caller, is not known one.
     pub fn is_prop(&self) -> bool {
         self.quality.is_prop()

@@ -1,7 +1,7 @@
 //! Quality metavariables: what unifying two decides, what a rollback takes back, and what a closing leaves.
 
 use {
-    crate::universes::solver::UniverseSolver,
+    crate::universes::solver::{RecordAt, UniverseSolver},
     curios_core::{Quality, QualityParam},
 };
 
@@ -91,7 +91,7 @@ fn noting_a_join_moves_the_state_and_requires_no_level() {
     let (mut solver, written) = writing(2);
     let before = solver.state_token();
     let mark = solver.mark();
-    solver.note_quality_join(written[0], written[1], None);
+    solver.joined_quality(&written, RecordAt::Written(None));
 
     assert_ne!(solver.state_token(), before);
     assert!(solver.state_token().requires_the_same_as(&before));
@@ -191,7 +191,7 @@ fn a_written_sort_its_declaration_decides_is_refused_with_what_it_is() {
 #[test]
 fn a_record_over_two_written_sorts_is_found_where_both_close_as_parameters() {
     let (mut solver, written) = writing(2);
-    solver.note_quality_join(written[0], written[1], None);
+    solver.joined_quality(&written, RecordAt::Written(None));
 
     assert_eq!(solver.generalize_qualities(), Ok(2));
     assert_eq!(solver.open_quality_join(), Some(None));
@@ -200,7 +200,7 @@ fn a_record_over_two_written_sorts_is_found_where_both_close_as_parameters() {
 #[test]
 fn a_record_over_two_written_sorts_held_one_is_over_one() {
     let (mut solver, written) = writing(2);
-    solver.note_quality_join(written[0], written[1], None);
+    solver.joined_quality(&written, RecordAt::Written(None));
     assert!(solver.unify_qualities(written[0], written[1], None));
 
     assert_eq!(solver.generalize_qualities(), Ok(1));
@@ -212,10 +212,70 @@ fn a_rollback_forgets_the_records_noted_since_its_mark() {
     let (mut solver, written) = writing(2);
 
     let mark = solver.mark();
-    solver.note_quality_join(written[0], written[1], None);
+    solver.joined_quality(&written, RecordAt::Written(None));
     solver.rollback(mark);
     solver.commit(mark);
 
     assert_eq!(solver.generalize_qualities(), Ok(2));
     assert_eq!(solver.open_quality_join(), None);
+}
+
+#[test]
+fn a_record_over_two_open_qualities_is_what_they_come_to() {
+    for (second, record) in [
+        (Quality::Prop, Quality::Prop),
+        (Quality::Type, Quality::Type),
+    ] {
+        let mut solver = UniverseSolver::new(0);
+        let fields = [solver.fresh_quality(), solver.fresh_quality()];
+        let joined = solver.joined_quality(&fields, RecordAt::Read);
+        assert_eq!(solver.joined_quality(&fields, RecordAt::Read), joined);
+
+        assert!(solver.unify_qualities(fields[0], Quality::Prop, None));
+        assert!(solver.unify_qualities(fields[1], second, None));
+        assert_eq!(solver.quality(joined), record);
+    }
+}
+
+#[test]
+fn a_record_held_to_a_type_blames_no_field_for_what_the_whole_is() {
+    let mut solver = UniverseSolver::new(0);
+    let fields = [solver.fresh_quality(), solver.fresh_quality()];
+    let joined = solver.joined_quality(&fields, RecordAt::Read);
+    assert!(solver.unify_qualities(joined, Quality::Type, None));
+    assert!(solver.unify_qualities(fields[0], Quality::Prop, None));
+
+    // The other field is left open, and may still be what makes the record a type.
+    assert_eq!(solver.quality(fields[1]), fields[1]);
+    assert_eq!(solver.propositions_held_to_a_type(), None);
+    assert!(solver.unify_qualities(fields[1], Quality::Prop, None));
+    assert_eq!(solver.propositions_held_to_a_type(), Some(None));
+}
+
+#[test]
+fn a_written_sort_beside_a_proposition_is_a_type_where_their_record_is() {
+    let (mut solver, written) = writing(1);
+    let fields = [written[0], solver.fresh_quality()];
+    let joined = solver.joined_quality(&fields, RecordAt::Read);
+    assert!(solver.unify_qualities(joined, Quality::Type, None));
+    assert!(solver.unify_qualities(fields[1], Quality::Prop, None));
+
+    assert_eq!(solver.quality(written[0]), Quality::Type);
+}
+
+#[test]
+fn a_record_held_to_a_proposition_is_over_propositions() {
+    let mut solver = UniverseSolver::new(0);
+    let fields = [solver.fresh_quality(), solver.fresh_quality()];
+    let joined = solver.joined_quality(&fields, RecordAt::Read);
+    let mark = solver.mark();
+    assert!(solver.unify_qualities(joined, Quality::Prop, None));
+    assert_eq!(
+        fields.map(|field| solver.quality(field)),
+        [Quality::Prop; 2]
+    );
+
+    solver.rollback(mark);
+    solver.commit(mark);
+    assert_eq!(fields.map(|field| solver.quality(field)), fields);
 }

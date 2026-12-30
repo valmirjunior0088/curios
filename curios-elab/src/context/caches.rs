@@ -143,7 +143,7 @@ struct Filed<T = Term> {
 pub struct RememberedElaboration {
     /// The term rebuilt, and its type.
     pub answer: (Term, Term),
-    /// Which sorts had been decided as it was filed: a record is sized by the sorts of its fields, and two of them open and apart are read as a type's, so an answer stands while no sort minted by then has been decided since ([`UniverseSolver::decides_outside`]).
+    /// Which sorts had been decided as it was filed: a record is sized by the sorts of its fields, and what two open ones make is not known until they are, so an answer stands while no sort minted by then has been decided since ([`UniverseSolver::decides_outside`]).
     pub sorts: QualityMark,
     /// What an answer about a term a solution could still inform rests on, which answers only while this stands; `None` of every other.
     pub footing: Option<Footing>,

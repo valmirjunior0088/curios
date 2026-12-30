@@ -2,7 +2,7 @@
 
 use {
     crate::{
-        Context, Error, Occurrence, UniverseMutation, UniverseSolver, UniverseStateToken,
+        Context, Error, Occurrence, RecordAt, UniverseMutation, UniverseSolver, UniverseStateToken,
         stamp_if_moved, zonk_universe_levels,
     },
     curios_core::{
@@ -218,6 +218,14 @@ impl<'s> Context<'s> {
     /// Close the qualities nothing decided, each as a type's ([`UniverseSolver::default_qualities`]). An item closes them once it has drained what it parked: a problem that waited on a metavariable may be the one that puts a proposition under a sort left to inference, and it is retried after the item's levels have closed.
     pub(crate) fn close_qualities(&mut self) {
         self.closing_universes(UniverseSolver::default_qualities);
+    }
+
+    /// The quality of a record of `fields`, read where they state it and kept by the solver where two are open ([`UniverseSolver::joined_quality`]).
+    pub(crate) fn record_quality(&mut self, fields: &[Quality], at: RecordAt) -> Quality {
+        match self.universes().stated_join(fields, at) {
+            Some(stated) => stated,
+            None => self.universes_mut().joined_quality(fields, at),
+        }
     }
 
     /// Hold two sorts' qualities one, as conversion compares them: an unsolved one solved to the other, and two that each state a sort one where they state the same. Where conversion answers a question asked with nothing committed it solves none, as it joins no two levels there ([`Context::withholds`]), and an equation it would have made is noted on the question.

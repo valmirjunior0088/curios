@@ -1,13 +1,14 @@
 use {
     super::{FieldSource, check_dependent_fields, park_checking, record_keyword},
     crate::{
-        Context, Error, Mode, Occurrence, RecordKeyword, TypedUse, check, check_is_sort, elaborate,
-        expect_as, pending, reduce_with, resolved_for_display, stuck_on_metavar, undetermined_type,
+        Context, Error, Mode, Occurrence, RecordAt, RecordKeyword, TypedUse, check, check_is_sort,
+        elaborate, expect_as, pending, reduce_with, resolved_for_display, stuck_on_metavar,
+        undetermined_type,
     },
     curios_common::{Plicity, position_slot},
     curios_core::{
-        Advance, Bound, Build, Entry, Extent, Field, Global, InductType, Level, Proj, Quality,
-        Sort, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
+        Advance, Bound, Build, Entry, Extent, Field, Global, InductType, Level, Proj, Sort,
+        StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
         stamp_declaration_instance,
     },
     curios_surface::{Lowered, Node, Transient, WrittenField, WrittenProj, WrittenTuple},
@@ -32,26 +33,14 @@ pub fn elaborate_tuple_type(
 
     // One walk, each field type opened once at the binders before it, rather than a recursion reopening the rest per field.
     let mut fields = Vec::new();
-    // The level of each field, as typing read it, and the quality of the record they make ([`Sort::join`]).
+    // The level and the quality of each field, as typing read it.
     let mut levels = Vec::new();
-    let mut quality = Quality::Prop;
-    // The first field at a quality nothing has solved, for the pair it makes with a second ([`UniverseSolver::note_quality_join`]).
-    let mut open: Option<Quality> = None;
+    let mut qualities = Vec::new();
     context.with_frame(|context| {
         let mut cursor = tt.telescope.cursor();
         while let Some(Entry { domain: ty, .. }) = cursor.entry() {
             let (field, field_sort) = check_is_sort(context, &ty)?;
-            let field_quality = context.universes().quality(field_sort.quality);
-            if !field_quality.is_ground() {
-                match open {
-                    Some(first) if first != field_quality => context
-                        .universes_mut()
-                        .note_quality_join(first, field_quality, extent),
-                    Some(_) => {}
-                    None => open = Some(field_quality),
-                }
-            }
-            quality = Sort::join(quality, field_sort.quality);
+            qualities.push(field_sort.quality);
             levels.push(field_sort.level);
             // A field the text writes is a written binder, read by the fields after it.
             let name = cursor.advance_labelled(|label| context.fresh_from(label));
@@ -66,7 +55,7 @@ pub fn elaborate_tuple_type(
     let sort = match fields.is_empty() {
         true => Sort::type_at(Level::zero()),
         false => Sort {
-            quality,
+            quality: context.record_quality(&qualities, RecordAt::Written(extent)),
             level: Level::max(levels),
         },
     };

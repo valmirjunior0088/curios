@@ -2343,6 +2343,11 @@ impl Displayed<'_> {
                 f.stating("it is a proposition where both are `Prop`, and a type otherwise");
                 f.stating("state one of the two as `Type` or `Prop`");
             }
+            Error::RecordOfPropositions => {
+                f.text("sort mismatch");
+                f.stating("this tuple type stands where a type is expected");
+                f.stating("each of its fields came to a proposition, so it is one");
+            }
             Error::LargeElimOfProp { name, holds_proofs } => {
                 f.text("proof matched into data");
                 f.stating(format_args!(

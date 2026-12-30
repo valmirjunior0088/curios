@@ -5,7 +5,8 @@ mod tests;
 
 use {
     crate::{
-        Binders, Context, Opened, SortReader, reduce_forced, synth_neutral, zonk_solved_term_metas,
+        Binders, Context, Opened, RecordAt, SortReader, reduce_forced, synth_neutral,
+        zonk_solved_term_metas,
     },
     curios_common::recurse,
     curios_core::{
@@ -187,11 +188,11 @@ fn classify_under(
         Subterm::TupleType(TupleType { telescope, .. }) if !telescope.is_empty() => {
             // A later field may mention an earlier one, so each opened binder joins `opened` before the walk descends. See the `FuncType` arm below for what leaving it out costs. Each field is opened once, at every binder before it: opening binder by binder would rewrite every later field, whose metavariable spines name every earlier one.
             let mut levels = Vec::new();
-            let mut quality = Quality::Prop;
+            let mut qualities = Vec::new();
             let mark = opened.len();
             telescope.walk_producing(|_, hint, ty| {
                 let field = read_under(context, binders, opened, &ty, reading)?;
-                quality = Sort::join(quality, field.quality);
+                qualities.push(field.quality);
                 levels.push(field.level);
                 let binder = context.fresh(hint);
                 let variable = Term::free_var(&binder);
@@ -201,7 +202,7 @@ fn classify_under(
             opened.truncate(mark);
 
             Sort {
-                quality,
+                quality: context.record_quality(&qualities, RecordAt::Read),
                 level: Level::max(levels),
             }
         }

@@ -9,7 +9,7 @@ use constraints::*;
 
 mod qualities;
 use qualities::*;
-pub use qualities::{QualityMark, WrittenSorts};
+pub use qualities::{QualityMark, RecordAt, WrittenSorts};
 
 #[cfg(test)]
 mod test_support;
@@ -20,7 +20,7 @@ mod tests;
 use {
     curios_common::recurse,
     curios_core::{
-        Extent, Global, Level, LevelHead, Quality, QualityMetaId, UniverseConstraint,
+        Extent, Global, Level, LevelHead, QualityMetaId, UniverseConstraint,
         UniverseConstraintOrigin, UniverseContext, UniverseError, UniverseMetaId, UniverseParam,
         UniverseRole, Universes,
     },
@@ -73,7 +73,7 @@ pub struct UniverseStateToken {
 }
 
 impl UniverseStateToken {
-    /// Whether the solver requires of every level here what it required at `other`: no metavariable minted, no constraint added and no level solved between the two. It may answer no where all of that was taken back since, a rollback restoring what a level solved rewrote and not the count of the rewrites, so it is asked before one. A weak equation requires nothing, the two instances it came from being one type whatever its levels are, so one recorded between the two is no difference here, though it is a write to whoever asks whether the solver moved at all; nor is a join of two open sorts noted, which holds no level.
+    /// Whether the solver requires of every level here what it required at `other`: no metavariable minted, a record's quality apart, of which nothing is required that its fields do not say, no constraint added and no level solved between the two. It may answer no where all of that was taken back since, a rollback restoring what a level solved rewrote and not the count of the rewrites, so it is asked before one. A weak equation requires nothing, the two instances it came from being one type whatever its levels are, so one recorded between the two is no difference here, though it is a write to whoever asks whether the solver moved at all; nor is a join of two open sorts noted, which holds no level.
     pub fn requires_the_same_as(&self, other: &Self) -> bool {
         self.next_meta == other.next_meta
             && self.constraints == other.constraints
@@ -123,8 +123,10 @@ pub struct UniverseSolver {
     /// The quality metavariables, each with what it was solved to, and the ones solved in the order they were, which a rollback unwinds ([`qualities`]).
     qualities: Vec<QualityMeta>,
     quality_log: Vec<QualityMetaId>,
-    /// Each record type formed over two open qualities apart, with its extent ([`UniverseSolver::note_quality_join`]).
-    quality_joins: Vec<(Quality, Quality, Option<Extent>)>,
+    /// Each record type over open qualities apart ([`UniverseSolver::joined_quality`]).
+    quality_joins: Vec<QualityJoin>,
+    /// How many qualities were minted as a record's. As with every quality minted, a rollback takes none back.
+    record_qualities: usize,
     /// The pairs conversion met at positions a nominal family or a definition is irrelevant in, in the order it met them. None is a constraint, since no checker compares the two levels of one; each is tried where its declaration's levels settle ([`UniverseSolver::join_weak_equations`]).
     weak: Vec<(Level, Level)>,
     /// The two levels each equation made one of, as it was asked of them, taken back with the solution it made: every pair joins two levels that were not one, so the pairs are a forest, and the way between two levels in it is the equations that made them one ([`UniverseSolver::between`]).
@@ -224,6 +226,7 @@ impl UniverseSolver {
             qualities: Vec::new(),
             quality_log: Vec::new(),
             quality_joins: Vec::new(),
+            record_qualities: 0,
             weak: Vec::new(),
             equated: Vec::new(),
             dropped_weak: Vec::new(),
@@ -315,7 +318,7 @@ impl UniverseSolver {
             next_meta: self.next_meta,
             constraints: self.constraints.mark(),
             solution_log_len: self.solution_log.len(),
-            next_quality: self.qualities.len(),
+            next_quality: self.qualities.len() - self.record_qualities,
             quality_log_len: self.quality_log.len(),
             quality_joins_len: self.quality_joins.len(),
             weak_len: self.weak.len(),
