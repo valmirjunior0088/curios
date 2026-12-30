@@ -7,8 +7,9 @@
 //! - **Deletion.** An equation whose sides are one value however their variables come out is removed ([`compared`]): one term on both sides, and two values built alike of parts that are, two inhabitants of a proposition among them, at which inversion decides nothing.
 //! - **Solution.** A flexible variable on one side is solved to the other where the equation is homogeneous, no equation its type names standing ([`Unifier::homogeneous`]), the variable is not among the locals that side reaches through what is in force ([`Unifier::reaches`]), and the value fits it ([`fits_its_variable`]). Where both sides are flexible variables the scrutinee's is refined to the case's, and the case's is solved instead where that does not fit. Every equation after a solution, and every solution before it, is read through it.
 //! - **Conflict.** Two values never one, by how they are built: constructors of a relevant family under different tags, two literals that differ, or such a pair at one place beneath what both are built alike by. No value reaches the case.
-//! - **Cycle.** A flexible variable not solved to a value that holds it as a proper part — beneath a constructor of a relevant family, a tuple or a struct literal, or as a chunk of a longer word, or under a successor — makes the case unreachable too, no finite value being its own proper part. A proof is met in no cycle, two proofs of one proposition being one value ([`Unifier::cycles`]).
-//! - **Anything else is undecided.** It stands aside without taking its siblings with it and is read again after a later solution; what is still undecided at the end specializes nothing, and keeps the arm mandatory.
+//! - **Anything else stands**, without taking its siblings with it: it specializes nothing, and keeps the arm mandatory. No equation is read twice but to compare two values: one that stands may hold two that a later solution tells apart, so each is compared once more at the end, through every solution.
+//!
+//! **A value met inside itself stands like any other.** That no finite value is its own proper part is a theorem, which a program proves of a family by its `size`; numbers and words have theirs in their successors and lengths, which the elaborator's prover reads.
 //!
 //! Two values built alike whose parts are neither one nor apart say an equation for each part, and nothing here reads one: the elaborator writes it, at the arm's head, as a match on an equation (`curios-elab/src/elaborate/match_/steps.rs`).
 //!
@@ -30,12 +31,11 @@ use {
     curios_common::Keyed,
     curios_core::{
         Build, Cost, Deduction, Enter, Entry, Field, Free, Func, FuncType, Global, Match, Names,
-        Nat, Peeled, Proj, Subterm, Telescope, Term, peel_intrinsic, peel_sequence,
-        sequence_contents,
+        Peeled, Proj, Subterm, Telescope, Term, peel_intrinsic, peel_sequence,
     },
     curios_tracing::profile,
     std::{
-        collections::{BTreeSet, HashMap, HashSet},
+        collections::{BTreeSet, HashSet},
         mem,
     },
 };
@@ -243,7 +243,7 @@ fn named_before<D: Driver>(driver: &mut D, telescope: &Telescope<()>) -> Vec<Vec
     named
 }
 
-/// Whether the family `name` is relevant, read off the sort it is declared into: `Some(false)` at `Prop`, and `None` where the registry cannot answer for it, which licenses neither a clash nor a cycle.
+/// Whether the family `name` is relevant, read off the sort it is declared into: `Some(false)` at `Prop`, and `None` where the registry cannot answer for it, which licenses no clash.
 pub fn relevance<D: Driver>(driver: &D, name: &Global) -> Option<bool> {
     let declaration = driver.induct_decl(name)?;
 
@@ -343,7 +343,7 @@ fn in_order(these: &[Term], those: &[Term]) -> impl Iterator<Item = (Term, Term)
 enum Step {
     /// Its variable solved, or its sides one.
     Ok,
-    /// Undecided as it stands, and read again after a later solution.
+    /// It stands.
     Aside,
     /// A definite clash: the case is unreachable.
     Clash,
@@ -379,24 +379,22 @@ impl<'f> Unifier<'f> {
         }
     }
 
-    /// Every position in order, then what stands, read again after each pass that solved a variable until one solves none: each such pass solves one, so there are no more of them than there are flexible variables in the problem.
-    ///
-    /// An equation read again stands until it is: those after it in the pass still name it, so none is solved ahead of an equation its type names.
+    /// Every position in order, once, and then what stands compared through every solution.
     fn solve<J: Judge>(mut self, judge: &mut J) -> Result<Invert, J::Error> {
-        loop {
-            let solved = self.solutions.len();
-            for position in 0..self.equations.len() {
-                if !self.equations[position].stands {
-                    continue;
-                }
-                match self.unify(judge, position)? {
-                    Step::Ok => self.equations[position].stands = false,
-                    Step::Aside => {}
-                    Step::Clash => return Ok(Invert::Impossible),
-                }
+        for position in 0..self.equations.len() {
+            match self.unify(judge, position)? {
+                Step::Ok => self.equations[position].stands = false,
+                Step::Aside => {}
+                Step::Clash => return Ok(Invert::Impossible),
             }
-            if self.solutions.len() == solved {
-                break;
+        }
+        for position in 0..self.equations.len() {
+            if !self.equations[position].stands {
+                continue;
+            }
+            let sides = self.sides(judge, position)?;
+            if let Alike::Apart = self.compared(judge, sides)? {
+                return Ok(Invert::Impossible);
             }
         }
 
@@ -411,59 +409,45 @@ impl<'f> Unifier<'f> {
             .any(|named| self.equations[*named].stands)
     }
 
-    /// The equation at `position`: both sides forced, and a solved variable read as its value. A solution is taken only where the equation is homogeneous.
+    /// The equation at `position`. A solution is taken only where the equation is homogeneous, the scrutinee's side refined to the case's where both are variables, and the case's solved where that refinement does not fit or would reach its own variable.
     fn unify<J: Judge>(&mut self, judge: &mut J, position: usize) -> Result<Step, J::Error> {
-        let [actual, target] = {
-            let Equation { actual, target, .. } = &self.equations[position];
-
-            [actual.clone(), target.clone()]
-        };
-        let actual = self.read(judge, &actual)?;
-        let target = self.read(judge, &target)?;
-        let homogeneous = self.homogeneous(position);
-
-        // Solution, the scrutinee's side refined to the case's where both are variables, and the case's solved where that refinement does not fit or would reach its own variable.
-        match (self.flexible(&actual), self.flexible(&target)) {
-            (Some(this), Some(that)) if this == that => Ok(Step::Ok),
-            (Some(this), Some(that)) => Ok(
-                match homogeneous
-                    && (self.solve_one(judge, this, &target)?
-                        || self.solve_one(judge, that, &actual)?)
-                {
-                    true => Step::Ok,
-                    false => Step::Aside,
-                },
-            ),
-            (Some(this), None) => self.solve_or_cycle(judge, homogeneous, this, &target),
-            (None, Some(that)) => self.solve_or_cycle(judge, homogeneous, that, &actual),
-            (None, None) => {
-                let [actual, target] = [actual, target].map(|side| self.resolved(&side));
-
-                Ok(match compared(judge, &actual, &target)? {
-                    Alike::One => Step::Ok,
-                    Alike::Apart => Step::Clash,
-                    Alike::Undecided => Step::Aside,
-                })
-            }
+        let [actual, target] = self.sides(judge, position)?;
+        let variables = [self.flexible(&actual), self.flexible(&target)];
+        if variables == [None, None] {
+            return Ok(match self.compared(judge, [actual, target])? {
+                Alike::One => Step::Ok,
+                Alike::Apart => Step::Clash,
+                Alike::Undecided => Step::Aside,
+            });
         }
-    }
-
-    /// Solve `name` to `value` where the equation is `homogeneous`, or, where `value` holds `name` as a proper part, the cycle rule's clash.
-    fn solve_or_cycle<J: Judge>(
-        &mut self,
-        judge: &mut J,
-        homogeneous: bool,
-        name: Free,
-        value: &Term,
-    ) -> Result<Step, J::Error> {
-        if homogeneous && self.solve_one(judge, name, value)? {
+        if variables[0] == variables[1] {
             return Ok(Step::Ok);
         }
-        if self.cycles(judge, value, &name)? {
-            return Ok(Step::Clash);
+        if self.homogeneous(position) {
+            for (variable, value) in variables.into_iter().zip([&target, &actual]) {
+                if let Some(name) = variable
+                    && self.solve_one(judge, name, value)?
+                {
+                    return Ok(Step::Ok);
+                }
+            }
         }
 
         Ok(Step::Aside)
+    }
+
+    /// The two sides of the equation at `position`, the scrutinee's first, each forced, and a solved variable read as its value.
+    fn sides<J: Judge>(&self, judge: &mut J, position: usize) -> Result<[Term; 2], J::Error> {
+        let Equation { actual, target, .. } = &self.equations[position];
+
+        Ok([self.read(judge, actual)?, self.read(judge, target)?])
+    }
+
+    /// Two sides against one another ([`compared`]), through every solution found so far.
+    fn compared<J: Judge>(&self, judge: &mut J, sides: [Term; 2]) -> Result<Alike, J::Error> {
+        let [this, that] = sides.map(|side| self.resolved(&side));
+
+        compared(judge, &this, &that)
     }
 
     /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable it forces to read as its value, forced in turn: no solution reaches its own variable, so the reading ends. A field read whose root is solved is read as the solution's field, which reduction takes from there.
@@ -491,7 +475,7 @@ impl<'f> Unifier<'f> {
     /// `term` with the solutions substituted where it is a projection whose head names one: the field of a solved root, which reduction reads off the solution.
     fn rooted(&self, term: &Term) -> Term {
         match &**term {
-            Subterm::Proj(_) if self.names_a_solution(term, term) => self.resolved(term),
+            Subterm::Proj(_) => self.resolved(term),
             _ => term.clone(),
         }
     }
@@ -565,82 +549,6 @@ impl<'f> Unifier<'f> {
             .collect::<Vec<_>>();
 
         reached(driver, &stands_for, value, name)
-    }
-
-    /// The cycle rule: whether `value`, which the flexible variable `named` was not solved to, holds `named` as a proper part ([`Unifier::holds`]), so that no value of `named` is `value` and the case is unreachable.
-    ///
-    /// **A proof is met in no cycle.** Two proofs of one proposition are one value, so a proof that holds `h` is `h` wherever their two propositions are one: `(h, h)` and a literal of a structure of proofs as much as `wrap(h)`. The rule is asked where an equation the type names still stands, so `(P, h) ~ ({P, P}, (h, h))`, read as a cycle, would refute that two propositions that imply one another are one. What is asked is the type of `named`: the value it would have to be is at that type, and so is a proof where `named` is one. A type no sort is read of is not known to be data's, and the equation stands undecided.
-    fn cycles<J: Judge>(
-        &self,
-        judge: &mut J,
-        value: &Term,
-        named: &Free,
-    ) -> Result<bool, J::Error> {
-        if !self.holds(judge, value, &Term::free_var(named))? {
-            return Ok(false);
-        }
-        let Some(type_) = judge.assumption(named).cloned() else {
-            return Ok(false);
-        };
-
-        Ok(judge.is_proposition(&type_)? == Some(false))
-    }
-
-    /// Whether `value` holds `named` as a proper part, as it is written.
-    ///
-    /// The walk goes beneath what a value is built of: a constructor of a relevant family, a tuple, a struct literal, and an element a word spells out, each part read as the walk reads a pair, forced and through the solutions. Met beneath one, `named` is a proper part of `value`. At the top, a word that spells out an element is longer than a chunk of it, and a successor of `named` is greater than `named`, however many it is under. That a sum is no smaller than its summand is a law, and no cycle is read off one. Anything else stops the walk: an application or a projection, whose value is no part of it as written; a proposition's constructor, which irrelevance identifies with any other proof; and a word's chunk beneath nothing, which may be the whole word.
-    fn holds<J: Judge>(&self, judge: &mut J, value: &Term, named: &Term) -> Result<bool, J::Error> {
-        let mut pending = vec![(value.clone(), false)];
-        let mut seen = HashMap::new();
-
-        while let Some((part, beneath)) = pending.pop() {
-            if beneath && part == *named {
-                return Ok(true);
-            }
-            if seen.insert(part.identity(), part.clone()).is_some() {
-                continue;
-            }
-
-            let parts = match &*part {
-                Subterm::Variant(variant) if relevance(&*judge, &variant.name) == Some(true) => {
-                    variant.payload.clone()
-                }
-                Subterm::Tuple(tuple) => tuple.fields.clone(),
-                Subterm::Struct(literal) => literal.fields.clone(),
-                Subterm::Intrinsic(_) => {
-                    let resolved = self.resolved(&part);
-                    if !beneath && Nat::succeeds(&resolved, named) {
-                        return Ok(true);
-                    }
-                    let Some(contents) = (match &*resolved {
-                        Subterm::Intrinsic(intrinsic) => sequence_contents(intrinsic),
-                        _ => None,
-                    }) else {
-                        continue;
-                    };
-                    if beneath || contents.spelled {
-                        for chunk in &contents.chunks {
-                            if self.read(judge, chunk)? == *named {
-                                return Ok(true);
-                            }
-                        }
-                    }
-                    contents.elements
-                }
-                _ => Vec::new(),
-            };
-            for each in parts {
-                pending.push((self.read(judge, &each)?, true));
-            }
-        }
-
-        Ok(false)
-    }
-
-    /// Whether either side names a variable solved so far.
-    fn names_a_solution(&self, actual: &Term, target: &Term) -> bool {
-        let solved = Names::new(self.solutions.iter().map(|(name, _)| *name));
-        actual.mentions_any(&solved) || target.mentions_any(&solved)
     }
 
     /// `term` with every solution substituted until it names none: as many rounds as the longest chain of solutions, which no solution reaching its own variable bounds by their count.

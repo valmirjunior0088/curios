@@ -30,12 +30,12 @@ fn a_forced_index_equation_refines_an_outer_hypothesis() {
     assert_eq!(infer(&mut certifier, &matched), Ok(at_b));
 }
 
-/// A forced equation whose solution would mention its own variable is never substituted. `Cyc(b)` matched against a case aimed at `b + 1` would solve `b := b + 1`: the cycle rule reads the case as one no value reaches, so the arm is typed by no rule and the match stands at its goal. Aimed at `f(b)`, an opaque `f`, which may be `b`, the occurs check leaves the arm unspecialized instead: a hypothesis at `P(b)` is what the goal asks, and one at `P(f(b))` is refused.
+/// A forced equation whose solution would mention its own variable is never substituted. `Cyc(b)` matched against a case aimed at `b + 1` would solve `b := b + 1`, and at `f(b)`, an opaque `f`, `b := f(b)`: the occurs check leaves the arm unspecialized, so a hypothesis at `P(b)` is what the goal asks, and one at `P(f(b))` is refused.
 ///
 /// The case's target names the outer `b` by its identity, so the family is declared once `b` is opened.
 #[test]
-fn a_cyclic_index_equation_is_impossible_or_refines_nothing() {
-    for (label, cyclic) in [
+fn a_cyclic_index_equation_refines_nothing() {
+    for (label, succeeds) in [
         ("a successor of the variable", true),
         ("an opaque function of the variable", false),
     ] {
@@ -55,7 +55,7 @@ fn a_cyclic_index_equation_is_impossible_or_refines_nothing() {
             ),
         );
         let b = locals[0].index();
-        let case = match cyclic {
+        let case = match succeeds {
             true => fill!("mk(): (#Nat(Succ(1, #{binding = Free(${b})} b)))", b),
             false => fill!("mk(): (/f(#{binding = Free(${b})} b))", b),
         };
@@ -65,13 +65,10 @@ fn a_cyclic_index_equation_is_impossible_or_refines_nothing() {
         assert!(taken.is_ok(), "{label}: {taken:?}");
 
         let inferred = infer(&mut certifier, &at_case);
-        match cyclic {
-            true => assert!(inferred.is_ok(), "{label}: {inferred:?}"),
-            false => assert!(
-                matches!(inferred, Err(Error::Mismatch { .. })),
-                "{label}: {inferred:?}"
-            ),
-        }
+        assert!(
+            matches!(inferred, Err(Error::Mismatch { .. })),
+            "{label}: {inferred:?}"
+        );
     }
 }
 

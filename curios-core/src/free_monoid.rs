@@ -551,43 +551,6 @@ impl Sequence {
 
         items
     }
-
-    /// What an already-reduced value certainly holds: the generators it opens with that are terms, whether it opens with any, and what follows them where anything does. A concatenation is entered once however many paths lead to it: one met again was read to its end, since the reading stops where one is not.
-    pub fn spelled(&self, value: &Term) -> (Vec<Term>, bool, Option<Term>) {
-        let mut entered = HashSet::new();
-        let mut elements = Vec::new();
-        let mut spelled = false;
-        let mut reading = Reading::before(value);
-        while let Some(part) = reading.following() {
-            match &**part {
-                Subterm::Intrinsic(Intrinsic::Bytes(run)) => spelled |= !run.is_empty(),
-                Subterm::Intrinsic(Intrinsic::List { items, .. }) => {
-                    spelled |= !items.is_empty();
-                    elements.extend(items.iter().cloned());
-                }
-                Subterm::Intrinsic(Intrinsic::BytesAppend { element, .. })
-                    if symbolic_byte(part) =>
-                {
-                    spelled = true;
-                    elements.push(element.clone());
-                }
-                Subterm::Intrinsic(
-                    Intrinsic::BytesConcat { operands } | Intrinsic::ListConcat { operands, .. },
-                ) => {
-                    if entered.insert(part.identity()) {
-                        reading.levels.push(operands);
-                    }
-                }
-                _ => {
-                    reading.stuck = Some(part);
-                    break;
-                }
-            }
-        }
-        let rest = (!reading.ended()).then(|| reading.rest(self));
-
-        (elements, spelled, rest)
-    }
 }
 
 /// One stretch of generators a reduced sequence opens with.

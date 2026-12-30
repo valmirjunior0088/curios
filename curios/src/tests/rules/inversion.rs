@@ -312,7 +312,7 @@ fn an_equation_of_two_sums_is_decided_by_no_law() {
     .by_elaborator_in("/low", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// The cycle rule over a successor: `n` is refined to the binder `z`, and the second position is `n + 1 ~ z`, a variable against a successor of itself, which no natural is. So the match needs no arm. The refusal forces `n` to itself, which is reachable.
+// No natural is a successor of itself, which the prover reads off the equation left standing, so the match needs no arm. The refusal forces `n` to itself, which is reachable.
 #[test]
 fn a_natural_met_against_its_own_successor_is_impossible() {
     control(
@@ -331,14 +331,15 @@ fn a_natural_met_against_its_own_successor_is_impossible() {
     });
 }
 
-// The cycle rule over a word: a list that spells out an element and holds `l` as a stretch is longer than `l`. The refusal puts a stretch of unknown length in the element's place, which may be empty.
+// A list that spells out an element and holds `l` as a stretch is longer than `l`, and the elaborator hands the prover their two lengths. The refusal puts a stretch of unknown length in the element's place, which may be empty.
 #[test]
 fn a_list_met_against_a_longer_list_holding_it_is_impossible() {
     control(
         r#"
-        use /std/{Nat, Eq, List}
+        use /std/{Nat, Eq, List, Bytes}
 
         def never(@l: List(Nat), @m: List(Nat), e: Eq()(l, [1, ..l])) -> Nat => match e end;
+        def bytes(@b: Bytes, e: Eq()(b, 0x[1, ..b])) -> Nat => match e end;
 
         /std/print("ok")
         "#,
@@ -350,28 +351,51 @@ fn a_list_met_against_a_longer_list_holding_it_is_impossible() {
     });
 }
 
-// The cycle rule beneath a constructor: `t` is a proper part of `node(t, t)`, and no finite tree is. The refusal puts an opaque function's value in its place, which may be `t` itself.
+// A value met inside itself is a value like any other to both checkers, so its arm is asked for: that no finite value is its own proper part is a theorem of its family, which a `size` proves, and no rule. Under a constructor, a structure's literal, a tuple, a field of a structure, and two structures each inside the other. The way out is the same in each, the sizes of the two sides, which no number makes one. Each refusal leaves out the arm the size excuses.
 #[test]
-fn a_tree_met_against_a_tree_holding_it_is_impossible() {
-    control(
-        r#"
+fn a_value_met_inside_itself_is_refuted_by_its_size_and_by_no_rule() {
+    let declared = r#"
         use /std/{Nat, Eq}
 
-        induct Tree: Type
-        | leaf()
-        | node(Tree, Tree)
-        end
+        struct S(A: Type): Type { q: Nat, t: A }
+        induct T: Type | leaf() | two(T, T) | node(S(T)) | pair({T, Nat}) end
 
-        def never(@f: (Tree) -> Tree, @t: Tree, e: Eq()(t, Tree/node(t, t))) -> Nat => match e end;
-
-        /std/print("ok")
-        "#,
-        b"ok",
-    )
-    .refused(&[("e: Eq()(t, Tree/node(t, t))", "e: Eq()(t, f(t))")])
-    .by_elaborator_in("/never", |error| {
-        matches!(error, Error::MatrixUncovered { .. })
-    });
+        def size(t: T) -> Nat =>
+            match t
+            | leaf() => 0
+            | two(l, r) => size(l) + size(r) + 1
+            | node(s) => size(s.t) + 1
+            | pair(p) => size(p.0) + 1
+            end;
+    "#;
+    for (sized, bare) in [
+        (
+            "def never(t: T, e: Eq()(t, T/two(t, t))) -> Nat => match Eq/cong(size, e) end;",
+            "def never(t: T, e: Eq()(t, T/two(t, t))) -> Nat => match e end;",
+        ),
+        (
+            "def never(s: S(T), e: Eq()(s, S { q = 0, t = T/node(s) })) -> Nat => match Eq/cong((r: S(T)) => size(r.t), e) end;",
+            "def never(s: S(T), e: Eq()(s, S { q = 0, t = T/node(s) })) -> Nat => match e end;",
+        ),
+        (
+            "def never(p: {T, Nat}, e: Eq()(p, (T/pair(p), 1))) -> Nat => match Eq/cong((r: {T, Nat}) => size(r.0), e) end;",
+            "def never(p: {T, Nat}, e: Eq()(p, (T/pair(p), 1))) -> Nat => match e end;",
+        ),
+        (
+            "def never(s: S(T), e: Eq()(s.t, T/node(s))) -> Nat => match Eq/cong(size, e) end;",
+            "def never(s: S(T), e: Eq()(s.t, T/node(s))) -> Nat => match e end;",
+        ),
+        (
+            "def never(a: S(T), b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(a))) -> Nat => let m = Eq/cong(size, h); match Eq/cong(size, k) end;",
+            "def never(a: S(T), b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(a))) -> Nat => match h | refl() => match k end end;",
+        ),
+    ] {
+        control(&format!("{declared}\n{sized}\n/std/print(\"ok\")"), b"ok")
+            .refused(&[(sized, bare)])
+            .by_elaborator_in("/never", |error| {
+                matches!(error, Error::MatrixUncovered { .. })
+            });
+    }
 }
 
 // A proposition's constructor breaks the chain: irrelevance makes `wrap(p)` one value with `p`, so the case is reachable and its arm is owed. The refusal leaves it out.
@@ -873,27 +897,6 @@ fn a_struct_literal_is_taken_apart_field_by_field() {
     });
 }
 
-// The cycle rule beneath a struct literal: `w` is a proper part of `W { next = Option/some(w) }`, and no finite record is. The refusal puts an opaque function's value in its place, which may be `w` itself.
-#[test]
-fn a_record_met_against_a_literal_holding_it_is_impossible() {
-    control(
-        r#"
-        use /std/{Nat, Eq, Option}
-
-        struct W: Type { next: Option(W) }
-
-        def never(@f: (W) -> W, @w: W, e: Eq()(w, W { next = Option/some(w) })) -> Nat => match e end;
-
-        /std/print("ok")
-        "#,
-        b"ok",
-    )
-    .refused(&[("e: Eq()(w, W { next = Option/some(w) })", "e: Eq()(w, f(w))")])
-    .by_elaborator_in("/never", |error| {
-        matches!(error, Error::MatrixUncovered { .. })
-    });
-}
-
 // A field read an index equation names is solved as a variable is, its record opened over its fields at the arm's head: a struct pattern binds projections, so `a.x` is the only name a field has, and a `refl()` match on `Eq()(a.x, b.x)` makes the two one as one on `Eq()(n, m)` does `m` and `n`. So two records are one by a match for each field, at a struct as at a tuple, a hypothesis that equates a field is used by a match on it, and a field at `Type` takes the type it is equated with. Each refusal drops one match, and what rested on it is refused where it is written.
 #[test]
 fn a_field_read_an_index_equation_names_is_solved() {
@@ -940,7 +943,7 @@ fn a_field_read_an_index_equation_names_is_solved() {
     }
 }
 
-// A field read met against a value that holds it as a proper part is the cycle rule's clash: a list field met against a longer list holding it, as `l` met against `[1, ..l]`, so the match needs no arm. The refusal holds another record's field there, which may be anything.
+// A list field met against a longer list holding it is refuted as `l` met against `[1, ..l]` is, its record opened over its fields, so the match needs no arm. The refusal holds another record's field there, which may be anything.
 #[test]
 fn a_field_read_met_against_a_longer_list_holding_it_is_impossible() {
     control(
@@ -2548,18 +2551,20 @@ fn two_functions_of_two_constructors_are_not_told_apart() {
     });
 }
 
-// A value a function answers is no part of what holds the function: over a type with no value, `(_: Empty) => n` is every function there is, so `n` may be `su((_: Empty) => n)`. Held outright, `n` is never `su(n)`.
+// A value a function answers is no part of what holds the function: over a type with no value, `(_: Empty) => n` is every function there is, so `n` may be `su((_: Empty) => n)`, and a `size` that counts what holds a function says nothing of it. Held outright, `n` is never `su(n)`, by its size.
 #[test]
 fn a_value_inside_a_function_is_no_part_of_what_holds_it() {
     control(
         r#"
-        use /std/{Eq}
+        use /std/{Nat, Eq}
         use /std/Bool/{False}
 
         induct Empty: Type end
         induct N: Type | ze() | su(N) end
 
-        def acyclic(n: N, e: Eq()(n, N/su(n))) -> False => match e end;
+        def size(n: N) -> Nat => match n | ze() => 0 | su(m) => size(m) + 1 end;
+
+        def acyclic(n: N, e: Eq()(n, N/su(n))) -> False => match Eq/cong(size, e) end;
 
         /std/print("ok")
         "#,
@@ -2567,6 +2572,7 @@ fn a_value_inside_a_function_is_no_part_of_what_holds_it() {
     )
     .refused(&[
         ("| su(N) end", "| su((Empty) -> N) end"),
+        ("su(m) => size(m) + 1", "su(_) => 1"),
         ("N/su(n)", "N/su((_: Empty) => n)"),
     ])
     .by_elaborator_in("/acyclic", |error| {

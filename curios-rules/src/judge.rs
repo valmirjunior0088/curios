@@ -273,9 +273,6 @@ pub trait Judge: Driver {
     /// Whether the type `type_` inhabits a sort below the universe `universe`: its sort as the checker's lookup classifies it, held to `universe` by subsumption. The certifier decides the levels under the declaration's constraints; the elaborator, which infers a declaration's levels, records the relation the type needs as it is written where nothing refuses it, which is how the declaration comes to state it. `false` where either is no sort the lookup can read.
     fn sort_below(&mut self, type_: &Term, universe: &Term) -> Result<bool, Self::Error>;
 
-    /// Whether `type_` is a proposition, at whatever level, so that any two of its inhabitants are one value. `None` where the checker's lookup reads no sort for it, or one that states neither `Prop` nor `Type`: what its inhabitants are is then not known, and no reader may take them for data.
-    fn is_proposition(&mut self, type_: &Term) -> Result<Option<bool>, Self::Error>;
-
     /// [`Driver::force`] as a judgment reduces: each question a stuck form puts — an equation in force its spelling misses, the payload of a proposition's one case — is answered by this checker's own conversion, as its typing's reduction answers it. Inside a plain reading it is plain, as every reduction there is.
     ///
     /// **Inversion reads by it, and totality does not.** An arm is typed under what its scrutinee's indices are to the arm's typing, which an equation in force answers up to conversion; read plainly, an index that is a guard only up to conversion would be no value the unifier can decide. The size order reads nothing an inversion concluded ([`refined_by_arm`](crate::refined_by_arm)), so the argument [`Driver::force`] states, that totality's reading rests on no verdict of conversion's, still holds.

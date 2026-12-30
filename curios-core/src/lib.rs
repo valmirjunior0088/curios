@@ -71,10 +71,7 @@ mod intrinsic;
 pub use intrinsic::{ArchivedIntrinsic, Intrinsic, IntrinsicHead, Operand, Produced, Signature};
 
 mod spine;
-pub use spine::{
-    Deduction, Peeled, SequenceContents, paired_fronts, peel_intrinsic, peel_sequence,
-    sequence_contents,
-};
+pub use spine::{Deduction, Peeled, paired_fronts, peel_intrinsic, peel_sequence};
 
 mod free_monoid;
 use free_monoid::*;

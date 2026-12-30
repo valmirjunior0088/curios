@@ -1,4 +1,4 @@
-//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, the outer solution a pinned binder is rewritten through, two struct literals taken apart, and a solution held back while an equation its type names stands.
+//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, the outer solution a pinned binder is rewritten through, two list literals told apart, and a solution held back while an equation its type names stands.
 
 use {
     super::test_support::*,
@@ -6,7 +6,7 @@ use {
     curios_common::Authored,
     curios_core::{
         Build, DEFAULT_BUDGET, Free, Func, FuncType, Global, GroundSort, Intrinsic, Level, Nat,
-        ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext, Universes,
+        Subterm, Telescope, Term,
     },
     curios_num::Integer,
     curios_rules::{Invert, another_case, invert_indices, solve_indices},
@@ -673,118 +673,6 @@ fn two_list_literals_apart_in_an_element_or_in_length_are_impossible() {
         .expect("the certifier answers");
 
         assert!(matches!(verdict, Invert::Impossible), "{label}");
-    }
-}
-
-/// A variable met against a struct literal that holds it as a proper part is the cycle rule's clash, a literal being what a value is built of: actuals `(w)` against targets `(W { (w, 0) })` make the case one no value reaches. The control holds an opaque function's value there, which may be `w` itself, and stands aside.
-#[test]
-fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
-    let mut certifier = certifier();
-    let (w, f) = (Free::local(900, Some("w")), Free::local(901, Some("f")));
-    let record = Global::Authored(Authored::from(["W"]));
-    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
-    let structure = Term::from(Subterm::StructType(StructType {
-        name: record,
-        universes: Universes::default(),
-        params: Vec::new(),
-    }));
-    // Whether a value of it is data is read off its declaration.
-    certifier
-        .declare_struct(
-            &record,
-            &StructDecl {
-                universe_context: UniverseContext::default(),
-                arity: Telescope::done(Telescope::build(
-                    [(
-                        Free::local(1, Some("next")),
-                        Term::tuple_type([
-                            (Free::local(2, None), structure.clone()),
-                            (Free::local(3, None), Term::intrinsic(Intrinsic::NatType)),
-                        ]),
-                    )],
-                    (),
-                )),
-                result_sort: GroundSort::Type(Level::constant(0)),
-                rep_public: true,
-                polarities: Vec::new(),
-                variances: Vec::new(),
-            },
-        )
-        .expect("a name is declared once");
-    certifier.assume(&w, &structure);
-    let holding = |part: Term| {
-        Term::struct_at(
-            record,
-            Universes::default(),
-            Vec::<Term>::new(),
-            [Term::tuple([part, nat(0)])],
-        )
-    };
-
-    for (part, impossible) in [
-        (Term::free_var(&w), true),
-        (Term::apply(Term::free_var(&f), [Term::free_var(&w)]), false),
-    ] {
-        let outcome = solve_indices(
-            &mut certifier,
-            &indexed([structure.clone()]),
-            &[Term::free_var(&w)],
-            &[holding(part.clone())],
-            &[],
-        )
-        .expect("the certifier answers");
-        assert_eq!(
-            matches!(outcome, Invert::Impossible),
-            impossible,
-            "{part:?}"
-        );
-    }
-}
-
-/// A proof between a variable and the value that holds it is no layer of the cycle rule: actuals `(x)` against targets `(T/c(Squash/c(x)))`, `Squash` a proposition, stand aside, since any two proofs are one and `x` may be the value itself. The control holds `x` with no proof between and is a cycle. It fails where the walk goes beneath a constructor without asking whether its family is relevant.
-#[test]
-fn a_variable_met_against_a_constructor_holding_it_beneath_a_proof_is_no_cycle() {
-    let mut certifier = certifier();
-    let family = |path: &str| Global::Authored(Authored::from([path]));
-    let type_ =
-        |path: &str| Term::induct_type(family(path), Vec::<Term>::new(), Vec::<Term>::new());
-    for (path, held, sort) in [
-        ("T", "Squash", GroundSort::Type(Level::zero())),
-        ("Squash", "T", GroundSort::Prop(Level::zero())),
-        ("L", "L", GroundSort::Type(Level::zero())),
-    ] {
-        certifier
-            .declare_induct(&family(path), &single_payload(type_(held), sort))
-            .expect("a name is declared once");
-    }
-    let built =
-        |path: &str, payload: Term| Term::variant(family(path), Vec::<Term>::new(), "c", [payload]);
-    let (x, l) = (Free::local(900, Some("x")), Free::local(901, Some("l")));
-    certifier.assume(&x, &type_("T"));
-    certifier.assume(&l, &type_("L"));
-
-    for (path, variable, target, impossible) in [
-        ("L", &l, built("L", Term::free_var(&l)), true),
-        (
-            "T",
-            &x,
-            built("T", built("Squash", Term::free_var(&x))),
-            false,
-        ),
-    ] {
-        let outcome = solve_indices(
-            &mut certifier,
-            &indexed([type_(path)]),
-            &[Term::free_var(variable)],
-            &[target],
-            &[],
-        )
-        .expect("the certifier answers");
-        assert_eq!(
-            matches!(outcome, Invert::Impossible),
-            impossible,
-            "a variable of `{path}`"
-        );
     }
 }
 

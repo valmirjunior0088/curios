@@ -650,14 +650,6 @@ impl Judge for Certifier<'_> {
         })
     }
 
-    fn is_proposition(&mut self, type_: &Term) -> Result<Option<bool>, Self::Error> {
-        match sort_of(self, type_) {
-            Ok(sort) => Ok(Some(sort.is_prop())),
-            Err(error) if reads_no_sort(&error) => Ok(None),
-            Err(error) => Err(error),
-        }
-    }
-
     /// Typing's reduction, by its door ([`Reducer::reduce_forced`]): the term read by value, its questions asked of this checker's conversion.
     fn force_asking(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Ok(Reducer::reduce_forced(self, term.clone())?)

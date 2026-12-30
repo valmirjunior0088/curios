@@ -26,8 +26,8 @@ use {
     },
     crate::{
         Binders, Error, SortReader, apply_param_types, is_prop, is_prop_to, locals_outside_spines,
-        looked_up, one_once_joined, quality_of, reduce_with, same_uncommitted, sort_of,
-        unfolded_with, written_sort_of,
+        looked_up, one_once_joined, reduce_with, same_uncommitted, sort_of, unfolded_with,
+        written_sort_of,
     },
     curios_common::recurse,
     curios_core::{
@@ -424,20 +424,6 @@ impl Judge for Context<'_> {
                 upper,
                 UniverseConstraintOrigin::Converted,
             ))
-    }
-
-    /// Read off the quality alone (`quality_of`). One left to a caller or not solved yet is neither: the certifier judges the declaration at `Prop` too.
-    fn is_proposition(&mut self, type_: &Term) -> Result<Option<bool>, Self::Error> {
-        let Some(quality) = quality_of(self, type_)? else {
-            return Ok(None);
-        };
-        SortReader::IsProposition.answering(self, quality);
-
-        Ok(match quality {
-            Quality::Prop => Some(true),
-            Quality::Type => Some(false),
-            Quality::Param(_) | Quality::Meta(_) => None,
-        })
     }
 
     /// Typing's reduction, outside `Context::plainly`: a missed equation and a one-arm match of a proposition are asked of this checker's conversion.

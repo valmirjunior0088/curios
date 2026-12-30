@@ -156,30 +156,6 @@ impl Fronts {
     }
 }
 
-/// What a `List` or `Bytes` value certainly holds, read off its front ([`sequence_contents`]).
-pub struct SequenceContents {
-    /// The generators it opens with that are terms: a literal's elements, a symbolic byte. A literal byte is a value, no term.
-    pub elements: Vec<Term>,
-    /// What follows the generators it opens with, where anything does: one stretch whose contents and length are unknown.
-    pub chunks: Vec<Term>,
-    /// Whether it opens with any generator at all, a literal byte among them, which makes it longer than what follows them.
-    pub spelled: bool,
-}
-
-/// A `List` or `Bytes` value read for what it certainly holds. `None` where `intrinsic` is no such value.
-///
-/// The piece the inverter's cycle rule reads: a value that opens with a generator before `x` is longer than `x`, as a constructor's application is larger than its payload, so `x ~ [1, ..x]` has no solution, and an element is a part of the value as a constructor's payload is. What follows the generators is one chunk, whatever it is spelled as: that a concatenation is no shorter than an operand of it is a law, and no cycle is read off one.
-pub fn sequence_contents(intrinsic: &Intrinsic) -> Option<SequenceContents> {
-    let sequence = Sequence::of(intrinsic)?;
-    let (elements, spelled, rest) = sequence.spelled(&Term::intrinsic(intrinsic.clone()));
-
-    Some(SequenceContents {
-        elements,
-        chunks: rest.into_iter().collect(),
-        spelled,
-    })
-}
-
 #[cfg(test)]
 mod monoid_tests;
 #[cfg(test)]

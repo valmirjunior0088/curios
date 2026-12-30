@@ -118,14 +118,4 @@ impl Nat {
     pub fn is_zero(term: &Term) -> bool {
         matches!(&**term, Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero)))
     }
-
-    /// Whether a reduced term is `base` under one successor or more. What the inverter's cycle rule reads of a variable met against such a number: `x ~ x + 1` has no solution.
-    pub fn succeeds(term: &Term, base: &Term) -> bool {
-        let (floor, inner) = Self::decompose(term);
-
-        !floor.is_zero() && inner == *base
-    }
 }
-
-#[cfg(test)]
-mod tests;

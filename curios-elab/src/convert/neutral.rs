@@ -664,7 +664,6 @@ pub enum SortReader {
     HoldProp,
     IsProofIn,
     IsProp,
-    IsProposition,
     OneInhabitant,
 }
 
@@ -686,9 +685,6 @@ impl SortReader {
             SortReader::HoldProp => profile!("open_sort::hold_prop" => ()),
             SortReader::IsProofIn => profile!("open_sort::is_proof_in" => ()),
             SortReader::IsProp => profile!("open_sort::is_prop" => ()),
-            SortReader::IsProposition => {
-                profile!("open_sort::is_proposition" => ());
-            }
             SortReader::OneInhabitant => {
                 profile!("open_sort::one_inhabitant" => ());
             }

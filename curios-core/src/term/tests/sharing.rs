@@ -531,13 +531,6 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
                 Ok(Fronts::Equal)
             ),
         ),
-        (
-            "what a list certainly holds",
-            matches!(
-                elements.spelled(&list),
-                (found, true, None) if found.len() == 2
-            ),
-        ),
     ];
 
     for (walk, answered) in rows {
