@@ -1079,6 +1079,22 @@ The types of a recursion hold one another in their cases and fields, never in wh
 
 A recursion need not end: a program that runs may loop. A type or a proof computes only through a recursion shown to end: along every way round it that could go on for ever, some argument keeps coming back smaller. Which argument may differ from one way to another, as where a merge goes on from either of its two lists. Smaller than an argument are a part a `match` takes out of it, a field of it or of that part, an element `List/get` reads from it or that `List/map` and `List/fold` hand on from it, what a function in it answers or a part of that, however deep the function stands, and, where it is a `Nat` a guard shows is not zero, that number less a literal of one or more, or divided by a literal of two or more. What is left of a smaller `Nat` once any other is taken off it is smaller too. A recursion that goes down by what only a proof shows, `n - size` where a hypothesis says that `size` is not zero, is written with `Nat/descend`, which takes the number it goes down by and, at each call, a proof that it went down. No `Int` counts as smaller than another, so a recursion over one counts by a `Nat`. A part of a proof is smaller only where its constructor writes its type as a declared proposition, or as a function that answers one, and the round hands it, or what it answers, to a parameter written at that proposition, and only where the proof it is taken out of was itself such a part, or a parameter written at a declared proposition: a proof held in a tuple, in a list or in a datum is not, so a premise is a payload of its own. What another function answers is known to be a part only where working it out comes to one: a recursion that goes on from what `List/find` answers is not shown to end, and one that searches the list by its own `match` is. A recursion not shown to end is accepted where one of its branches answers a value that needs neither the branch's guard nor the recursion itself, `Prime { n = 2 }` for a loop that answers a `Prime`, or where the compiler can make a value from the type it answers or from its parameters. It is refused otherwise, `def spin(n: Nat) -> False => spin(n)` among them. A type or a proof may name one, and there it stands as it is written: what is proved of its answer holds of every value of the type it answers. A refusal that waits on one names it, with the calls that keep it from being shown to end where it is of the same package. Why: [A recursion not shown to end answers a type that has a value](design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md).
 
+`pages` below goes down by a `size` that only a proof shows is not zero, and `pages(7, 3)` is `3` by `Eq/refl()`. Written as a call of itself, `pages(n - size, size)`, it runs as well, and nothing computes it in a proof.
+
+```crs
+use /std/{Nat, prove}
+use /std/Bool/{Holds}
+
+--- How many pages of `size` hold `n` lines.
+pub def pages(n: Nat, size: Nat, @h: Holds(size != 0)) -> Nat =>
+    Nat/descend(
+        (left: Nat) => left,
+        (_) => Nat,
+        (left, rest) =>
+            match left | 0 => 0 | _ => rest(left - size, prove()) + 1 end,
+        n);
+```
+
 ## Inductive declarations
 
 An inductive declaration introduces a family and its constructors.
