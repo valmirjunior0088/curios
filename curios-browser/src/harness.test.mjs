@@ -2,9 +2,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { setFlagsFromString } from "node:v8";
+import { serialize, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
 const bundled = process.env.CURIOS_JS;
@@ -19,6 +20,27 @@ const { initSync, compile, run } = await import(
 initSync({ module: readFileSync(new URL("curios_js_bg.wasm", bundle)) });
 
 const text = (bytes) => new TextDecoder().decode(bytes);
+
+/** What `compiled` prints and the trap it ends in, run by a Node whose stack is `kilobytes`: compiled by this one, since the compiler needs more of a stack than the program does. */
+const runWithin = (kilobytes, compiled) => {
+  const child = `
+import { deserialize } from "node:v8";
+import { readFileSync } from "node:fs";
+const bundle = ${JSON.stringify(bundle.href)};
+const { initSync, run } = await import(new URL("curios_js.js", bundle));
+initSync({ module: readFileSync(new URL("curios_js_bg.wasm", bundle)) });
+const { stdout, trap } = await run(deserialize(readFileSync(0)), {});
+process.stdout.write(JSON.stringify([new TextDecoder().decode(stdout), trap]));
+`;
+  const { stdout, stderr } = spawnSync(
+    process.execPath,
+    [`--stack-size=${kilobytes}`, "--input-type=module", "--eval", child],
+    { input: serialize(compiled), encoding: "utf8" },
+  );
+
+  assert.equal(stderr, "");
+  return JSON.parse(stdout);
+};
 
 /** Compile `source` and run it against `hooks`, the output streams read as text. */
 const execute = async (source, hooks = {}) => {
@@ -877,7 +899,7 @@ main()
 test("a recursion a million calls deep finishes on V8's stack, its frames past the budget on the heap", async () => {
   // The depth is read off the host, so no stage folds the recursion away; a page's stack holds a few thousand of these frames.
   const { stdout, exitCode, trap } = await execute(`
-use /std/{Bytes, Nat, Str, Json, print}
+use /std/{Bytes, Nat, print}
 def step(n: Nat) -> Nat =>
     match n | 0 => 0 | m + 1 => (step(m) * 3 + 1) % 1000003 end;
 def ping(n: Nat) -> Nat =>
@@ -887,17 +909,28 @@ def pong(n: Nat) -> Nat =>
 def main() -> /std/Io({}) =>
     let drawn = /std/rand/bytes(1)!;
     let n = Bytes/length(drawn.bytes) * 1000000;
-    let nested = Str/concat(Str/repeat("[", n / 10), Str/repeat("]", n / 10));
-    let encoded = match Json/decode(nested) | success(json) => Str/length(Json/encode(json)) | failure(_) => 0 end;
     let _ = print(Nat/to_str(step(n)))!;
     let _ = print(" ")!;
-    let _ = print(Nat/to_str(ping(n)))!;
-    let _ = print(" ")!;
+    print(Nat/to_str(ping(n)));
+main()
+`);
+
+  assert.deepEqual([stdout, exitCode, trap], ["111111 266667", 0, null]);
+});
+
+test("JSON nested a hundred thousand deep is decoded and encoded on a quarter of a page's stack", () => {
+  const compiled = compile(`
+use /std/{Bytes, Nat, Str, Json, print}
+def main() -> /std/Io({}) =>
+    let drawn = /std/rand/bytes(1)!;
+    let n = Bytes/length(drawn.bytes) * 100000;
+    let nested = Str/concat(Str/repeat("[", n), Str/repeat("]", n));
+    let encoded = match Json/decode(nested) | success(json) => Str/length(Json/encode(json)) | failure(_) => 0 end;
     print(Nat/to_str(encoded));
 main()
 `);
 
-  assert.deepEqual([stdout, exitCode, trap], ["111111 266667 200000", 0, null]);
+  assert.deepEqual(runWithin(250, compiled), ["200000", null]);
 });
 
 test("the monotonic clock answers the nanoseconds within a second, a reading just under one included", async (t) => {
