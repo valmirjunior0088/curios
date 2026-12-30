@@ -30,13 +30,13 @@ use {
     crate::{Driver, Judge, locals_beneath},
     curios_common::{Keyed, recurse},
     curios_core::{
-        Bound, Build, Deduction, Entry, Field, Free, Func, FuncType, Global, Names, Nat, Peeled,
-        Proj, StructType, Subterm, Telescope, Term, TupleType, Universes, peel_intrinsic,
-        peel_sequence, sequence_contents,
+        Bound, Build, Deduction, Enter, Entry, Field, Free, Func, FuncType, Global, Match, Names,
+        Nat, Peeled, Proj, StructType, Subterm, Telescope, Term, TupleType, Universes,
+        peel_intrinsic, peel_sequence, sequence_contents,
     },
     curios_tracing::profile,
     std::{
-        collections::{BTreeSet, HashMap},
+        collections::{BTreeSet, HashMap, HashSet},
         mem,
     },
 };
@@ -341,6 +341,28 @@ pub fn relevance<D: Driver>(driver: &D, name: &Global) -> Option<bool> {
     let declaration = driver.induct_decl(name)?;
 
     Some(!declaration.result_sort().is_prop())
+}
+
+/// The locals the scrutinees of the matches in `value` name.
+fn locals_taken_apart(value: &Term) -> Vec<Free> {
+    let mut taken = Vec::new();
+    let mut seen = HashSet::new();
+    value.walk(
+        &mut (),
+        |_, term| {
+            if !term.has_local_free() || !seen.insert(term.clone()) {
+                return Enter::Skip(());
+            }
+            if let Subterm::Match(Match { head, .. }) = &**term {
+                taken.extend(head.mentions().locals().copied());
+            }
+
+            Enter::Descend
+        },
+        |_, _, _| (),
+    );
+
+    taken
 }
 
 /// One equation's outcome inside the walk.
@@ -964,6 +986,8 @@ impl<'f> Unifier<'f> {
 
     /// The occurs check, read through what is in force: whether `name` is among the locals `value` reaches — those it names, closed under the solutions found, the definitions in scope ([`Driver::unfold`]), every refinement in force whose refined term names one, its value's locals joining ([`Driver::refined`]), and every field read equated so far that names one, its value's locals joining as well.
     ///
+    /// **Where the value takes a local apart, what that local's type names is read too** ([`Driver::named_by_the_type`]), closed under the solutions, the definitions and the types of the locals. Typing goes down its term, and types what is no part of it in one place, the arms of a match, which solve what the scrutinee's type names: with `x` bound to `match a | kept(k) => k end` over `a: Kept(x)`, that match would be typed inside its own typing. A value with no match in it is typed once, whatever the types of its locals name, as `s.x` is over `s: S(x)`. No refinement is followed from a type: a call that takes a type names it beside each value it takes, and would lead from any other value of that type to what the call came to.
+    ///
     /// Reduction brings a local into a term only through a definition, a solution or a refinement, so the closure holds every local a reader of the solution can meet: a solution that reaches its own variable ties a cycle, as `t := node(p.0)` does where an arm refined `p.0` to `node(t)`, which the certifier would read back to `t` by name. The closure reduces nothing, and it may refuse a value naming a local some refined term names without the value naming that term, which leaves an equation undecided and nothing worse.
     fn reaches<D: Driver>(&self, driver: &D, value: &Term, name: &Free) -> bool {
         let mut pending = value.mentions().locals().copied().collect::<Vec<_>>();
@@ -976,12 +1000,8 @@ impl<'f> Unifier<'f> {
             if !seen.insert(local) {
                 continue;
             }
-            if let Some((_, solution)) = self.solutions.iter().find(|(solved, _)| *solved == local)
-            {
-                pending.extend(solution.mentions().locals().copied());
-            }
-            if let Some(definition) = driver.unfold(&local) {
-                pending.extend(definition.mentions().locals().copied());
+            for bound in self.bound_to(driver, &local) {
+                pending.extend(bound.mentions().locals().copied());
             }
             let fields = self.fields.iter().map(|(read, value, _)| (read, value));
             for (refined, standing) in self.refined.iter().map(|(a, b)| (a, b)).chain(fields) {
@@ -991,7 +1011,54 @@ impl<'f> Unifier<'f> {
             }
         }
 
+        // The terms are walked only where the type of a local they name leads there at all.
+        self.typed_over(driver, seen.iter().copied(), name) && {
+            let bound = seen
+                .iter()
+                .flat_map(|local| self.bound_to(driver, local))
+                .chain([value])
+                .flat_map(locals_taken_apart);
+            self.typed_over(driver, bound, name)
+        }
+    }
+
+    /// Whether the type of one of `locals` leads to `name`: whether it is among the locals their types name, closed under the solutions, the definitions and the types of the locals.
+    fn typed_over<D: Driver>(
+        &self,
+        driver: &D,
+        locals: impl Iterator<Item = Free>,
+        name: &Free,
+    ) -> bool {
+        let mut pending = locals.collect::<Vec<_>>();
+        let mut seen = BTreeSet::new();
+        while let Some(local) = pending.pop() {
+            if local == *name {
+                return true;
+            }
+            if seen.insert(local) {
+                for bound in self.bound_to(driver, &local) {
+                    pending.extend(bound.mentions().locals().copied());
+                }
+                pending.extend(driver.named_by_the_type(&local));
+            }
+        }
+
         false
+    }
+
+    /// What `local` is bound to: its solution, and its definition in scope.
+    fn bound_to<'t, D: Driver>(
+        &'t self,
+        driver: &'t D,
+        local: &Free,
+    ) -> impl Iterator<Item = &'t Term> {
+        let solution = self
+            .solutions
+            .iter()
+            .find(|(solved, _)| solved == local)
+            .map(|(_, solution)| solution);
+
+        solution.into_iter().chain(driver.unfold(local))
     }
 
     /// The cycle rule: whether `value`, which `named` — a flexible variable or a field read — was not solved to, holds `named` as a proper part ([`Unifier::holds`]), so that no value of `named` is `value` and the case is unreachable.

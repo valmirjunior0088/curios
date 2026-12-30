@@ -204,6 +204,14 @@ pub trait Driver {
     /// The type `name` was assumed at, or `None` for a name not in scope.
     fn assumption(&self, name: &Free) -> Option<&Term>;
 
+    /// The locals the type `name` was assumed at names, which the occurs check reads beside the value's own ([`invert_indices`](crate::invert_indices)): none for a name not in scope, and none for what is still to be known of the type, which is judged again once it is.
+    fn named_by_the_type(&self, name: &Free) -> Vec<Free> {
+        self.assumption(name)
+            .into_iter()
+            .flat_map(|type_| type_.mentions().locals().copied().collect::<Vec<_>>())
+            .collect()
+    }
+
     /// A fresh binder identity, rendering as `hint`.
     ///
     /// `&mut self` for the *implementors'* sake — both mint from an interior counter and could take `&self`, but the elaborator's method is spelled `&mut` and a trait should not force a signature change to satisfy it.

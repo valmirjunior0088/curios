@@ -286,6 +286,14 @@ impl Driver for Context<'_> {
         Context::assumption(self, name)
     }
 
+    /// Its solved metavariables materialized, for the reason [`Driver::refined`] gives, and one not solved yet naming nothing: a type nobody wrote is one until its first use says what it is, and the certifier, which is handed the type whole, has the last word on what an arm solved meanwhile.
+    fn named_by_the_type(&self, name: &Free) -> Vec<Free> {
+        Context::assumption(self, name)
+            .into_iter()
+            .flat_map(|type_| locals_outside_spines(&zonk_solved_term_metas(self, type_)))
+            .collect()
+    }
+
     /// A local binder in scope, whether assumed or kept as a `let` definition.
     fn is_local(&self, name: &Free) -> bool {
         Context::assumption(self, name).is_some() || self.definition_body(name).is_some()

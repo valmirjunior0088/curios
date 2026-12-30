@@ -908,3 +908,94 @@ fn a_fact_an_arm_decided_keeps_the_type_it_has_in_the_next() {
         assert_eq!(typecheck(&program(&body)), Ok(()), "`{body}`");
     }
 }
+
+/// A variable is solved to no match on a local whose own type names it, since the arm of that match solves what the type names, and so would hold the match being typed: a match on the local, a function of one, and one on a part of it. The equation stands, and the arm is checked beside it. The controls solve the variable: to the same match over a local of another type, and to a number.
+#[test]
+fn a_variable_is_solved_to_no_match_on_a_local_whose_type_names_it() {
+    for binders in [
+        "x: Nat, a: Kept(x), e: Eq()(x, match a | kept(k) => k end)",
+        "x: (Nat) -> Nat, a: Fun(x), e: Eq()(x, (z: Nat) => match a | fun(k) => k(z) end)",
+        "x: Nat, p: {Kept(x), Nat}, e: Eq()(x, match p.0 | kept(k) => k end)",
+        "x: Nat, y: Nat, a: Kept(y), e: Eq()(x, match a | kept(k) => k end)",
+        "x: Nat, a: Kept(x), e: Eq()(x, 3)",
+    ] {
+        let declared = fill!(
+            r#"
+            induct Kept: (Nat) -> Type | kept(k: Nat): (k) end
+            induct Fun: ((Nat) -> Nat) -> Type | fun(k: (Nat) -> Nat): (k) end
+            def f(${binders}) -> Nat => match e | refl() => 0 end;
+            "#,
+            binders
+        );
+
+        assert_eq!(typecheck(&over_families(&declared)), Ok(()), "`{binders}`");
+    }
+}
+
+/// A value that takes nothing apart solves a variable that its locals' types name: a field of a structure indexed by the variable, and a call on a pair that holds a value so indexed.
+#[test]
+fn a_variable_is_solved_to_a_part_of_a_value_whose_type_names_it() {
+    let source = r#"
+        use /std/{Nat, Eq}
+        induct Kept: (Nat) -> Type | kept(k: Nat): (k) end
+        struct Is(x: Nat): pub Type { value: Nat, same: Eq()(x, value) }
+        def first(@B: Type, p: {Nat, B}) -> Nat => p.0;
+        pub def field(x: Nat, s: Is(x)) -> Eq()(x, s.value) => match s.same | refl() => Eq/refl() end;
+        pub def called(x: Nat, a: {Nat, Kept(x)}, e: Eq()(x, first(a))) -> Eq()(x, first(a)) => match e | refl() => Eq/refl() end;
+        /std/print("ok")
+        "#;
+
+    assert_eq!(run(source), b"ok");
+}
+
+/// A match on a call at a type leads from no value of that type to what the call came to: under one on a decided equality, the proof its case holds still solves one side to the other, whatever the two sides are values of.
+#[test]
+fn a_decided_equality_is_used_at_every_type_its_sides_may_have() {
+    for (binders, at) in [
+        ("n: Nat", "Nat"),
+        ("@A: Type", "A"),
+        ("@A: Type", "List(A)"),
+        ("@A: Type", "{A, Nat}"),
+        ("@A: Type", "Pair(A)"),
+        ("@A: Type", "(A) -> Nat"),
+        ("n: Nat", "Nat/Below(n)"),
+        ("F: (Nat) -> Type, n: Nat", "F(n)"),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Eq, List}
+            induct Decided(P: Prop): Type | yes(p: P) | no() end
+            struct Pair(A: Type): Type { left: A, right: A }
+            def told(@R: Type, equal: (x: R, y: R) -> Decided(Eq()(x, y)), x: R, y: R) -> Decided(Eq()(x, y)) => equal(x, y);
+            pub def f(${binders}, equal: (x: ${at}, y: ${at}) -> Decided(Eq()(x, y)), h: (${at}) -> Nat, x: ${at}, y: ${at}) -> Nat =>
+                match told(equal, x, y)
+                | yes(p) => match p | refl() => let _: Eq()(h(x), h(y)) = Eq/refl(); 1 end
+                | no() => 0
+                end;
+            /std/print("ok")
+            "#,
+            binders,
+            at
+        );
+        assert_eq!(run(&source), b"ok", "{at}");
+    }
+}
+
+/// A binder nobody typed names nothing until its type is known: an arm solves a variable to a value over one, whether its first use has said what it is by then or a later argument does.
+#[test]
+fn an_arm_solves_a_variable_to_a_value_over_a_binder_nobody_typed() {
+    for (between, handed) in [("", ""), ("_n: Eq()(y, m), ", "Eq/refl(), ")] {
+        let declared = fill!(
+            r#"
+            def f(m: Nat) -> Nat =>
+                let no = (x, y, ${between}same: Eq()(x, Option/some(y))) =>
+                    match same | refl() => let _: Eq()(x, Option/some(y)) = Eq/refl(); 0 end;
+                no(Option/some(m), m, ${handed}Eq/refl());
+            "#,
+            between,
+            handed
+        );
+
+        assert_eq!(typecheck(&over_families(&declared)), Ok(()), "`{between}`");
+    }
+}
