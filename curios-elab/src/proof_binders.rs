@@ -85,12 +85,18 @@ fn proves(context: &mut Context, kind: &DefinitionKind, type_: &Term) -> Result<
         && is_proof_in(context, &mut Opened::default(), type_)?)
 }
 
-/// The sort `definition`'s value inhabits, where it takes no parameter and its type is written as a sort ([`curios_core::Definition::value_sort`]): its value is then a type, and this is that type's own sort, read off the value. `None` where no sort is read of the value, the sort's quality is one nothing has decided, or it names a universe nothing has solved.
+/// The sort `definition`'s value inhabits, where it takes no parameter and its type is written as a sort ([`curios_core::Definition::value_sort`]): its value is then a type, and this is that type's own sort: the one the definition is written at where none is below it ([`Sort::is_least`]), and read off the value otherwise. `None` where no sort is read of the value, the sort's quality is one nothing has decided, or it names a universe nothing has solved.
 ///
 /// The type is read as written, never reduced: every definition is asked, and running each type to learn it is no sort would spend on all of them what only a type alias reads back.
 fn value_sort(context: &mut Context, definition: &Definition) -> Result<Option<Sort>, Error> {
-    if definition.proof || !matches!(&*definition.type_, Subterm::Sort(_)) {
+    let Subterm::Sort(stated) = &*definition.type_ else {
         return Ok(None);
+    };
+    if definition.proof {
+        return Ok(None);
+    }
+    if stated.is_least() {
+        return Ok(Some(stated.clone()));
     }
     let sort = sort_of(context, &definition.body).map_err(|error| {
         Error::from_reduce(error, |refusal| {

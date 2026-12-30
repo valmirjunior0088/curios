@@ -961,7 +961,7 @@ fn a_declaration_that_takes_a_decided_proof_runs_none_of_its_walk() {
     );
 }
 
-/// A declaration typed at a type computed deep is refused by the elaborator where the budget does not pay for the levels its classification descends, as the certifier refuses it: each checker pays a frame a level.
+/// A declaration typed at a type computed deep is refused by the elaborator where the budget does not pay for the levels its classification descends, as the certifier refuses it: each checker pays a frame a level. The type is one of a larger universe than the smallest, since an alias of the smallest is stated without its value being read.
 ///
 /// The control is the same program a third shallower, which both take.
 #[test]
@@ -970,8 +970,8 @@ fn a_type_computed_deep_is_refused_by_the_elaborator_as_the_certifier_refuses_it
         fill!(
             r#"
             use /std/{Nat, List}
-            def nest(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(nest(k)) end;
-            def T: Type = nest(${depth});
+            def nest(X: Type, n: Nat) -> Type => match n | 0 => X | k + 1 => List(nest(X, k)) end;
+            def T: Type = nest(Type, ${depth});
             def f(x: T) -> T => x;
             /std/print("ok")
             "#,

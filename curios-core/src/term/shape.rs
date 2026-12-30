@@ -1036,6 +1036,11 @@ pub struct Sort {
 }
 
 impl Sort {
+    /// Whether no sort of this one's quality is below it: `Type 0` or `Prop 0`, and never one whose quality is open. A type at such a sort has it for its own, with nothing read of the type.
+    pub fn is_least(&self) -> bool {
+        self.quality.is_ground() && self.level.is_zero()
+    }
+
     /// `Type` at `level`.
     pub fn type_at(level: Level) -> Sort {
         Sort {

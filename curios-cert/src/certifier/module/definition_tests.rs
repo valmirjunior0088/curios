@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_common::{Authored, fill},
-    curios_core::{DefinitionKind, Global, UniverseContext, Universes},
+    curios_core::{DefinitionKind, Exhaustion, Global, UniverseContext, Universes},
 };
 
 /// A definition written at a proposition is stated a proof, checked as any other and brought into scope with nothing to unfold to: its body is its own check's to read, and no judgment's after it. One the compiler generated at the same statement is stated none, and unfolds.
@@ -123,4 +123,41 @@ fn a_definition_at_a_statement_that_reduces_to_a_proposition_is_a_proof() {
     .expect("the definition checks");
     assert!(stated.proof);
     assert_eq!(certifier.value_at(&lemma(), &Universes::default()), None);
+}
+
+/// A definition at the least sort of its quality is stated at it with its value unread, no sort being below that one: `Kind(far)` is one of two small types whichever way `far` goes, and running `far` spends the budget. Control: at a larger sort the value may inhabit a smaller one, so it is read, and the budget is spent.
+#[test]
+fn a_definition_at_the_least_sort_is_stated_at_it_with_its_value_unread() {
+    let value_sort = |type_: &str| {
+        let mut certifier = certifier();
+        declared(
+            &mut certifier,
+            r#"
+def /Kind: (b: #BoolType) -> Type =
+    (b: #BoolType) => #{goal = Type} match b | false => #NatType | true => #BoolType end;
+
+#{rec = /walk}
+def /walk: (n: #NatType) -> #BoolType =
+    (n: #NatType) => #{goal = #BoolType} match n | 0 => true | k + 1 => /walk(k) end;
+
+def /far: #BoolType = /walk(200000);
+"#,
+        );
+
+        check_definition(
+            &mut certifier,
+            &lemma(),
+            &DefinitionKind::Authored,
+            &term(type_),
+            &term("/Kind(/far)"),
+            &UniverseContext::empty(),
+        )
+        .map(|stated| stated.value_sort.map(curios_core::Sort::term))
+    };
+
+    assert_eq!(value_sort("Type"), Ok(Some(term("Type"))));
+    assert!(
+        value_sort("#{level = 1} Type").is_err_and(|error| error.is_exhausted()),
+        "the value is read at a sort that is not the least"
+    );
 }

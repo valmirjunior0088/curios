@@ -51,6 +51,8 @@ fn over_a_type_a_value_decides(body: &str) -> String {
 fn a_type_long_to_compute_is_computed_only_where_a_value_is_given_at_it() {
     for accepted in [
         "def hand(p: Ty(Nat/eql(slow(100000000), 0))) -> Nat => 0;",
+        "def S: Type = Ty(Nat/eql(slow(100000000), 0));",
+        "def S: Type = Ty(Nat/eql(slow(100000000), 0)); def hand(p: S) -> Nat => 0;",
         "def hand(p: Of(Nat/eql(slow(100000000), 0), Nat)) -> Nat => 0;",
         "def hand(p: Row(Nat/eql(slow(100000000), 0))) -> Nat => 0;",
         "def hand(p: Pair(Nat/eql(slow(100000000), 0))) -> Nat => 0;",

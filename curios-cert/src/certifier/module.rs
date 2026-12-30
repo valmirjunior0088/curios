@@ -119,14 +119,17 @@ fn stating(
     universes: &UniverseContext,
 ) -> Result<Stated, Error> {
     let mut proof = matches!(kind, DefinitionKind::Authored);
-    let sorted = matches!(&**type_, Subterm::Sort(_));
     let mut reached = Vec::new();
     at_every_sort(certifier, universes, |certifier, sorts| {
         let (type_, body) = (at_sorts(type_, sorts), at_sorts(body, sorts));
         proof &= infer_type(certifier, &type_)?.is_prop();
         check(certifier, &body, &type_)?;
-        if sorted {
-            reached.push(sort_of(certifier, &body).probed()?.map(GroundSort::sort));
+        if let Subterm::Sort(stated) = &*type_ {
+            reached.push(match stated.is_least() {
+                // The body was just checked at it, and no sort it could have instead is below.
+                true => Some(stated.clone()),
+                false => sort_of(certifier, &body).probed()?.map(GroundSort::sort),
+            });
         }
 
         Ok(())
