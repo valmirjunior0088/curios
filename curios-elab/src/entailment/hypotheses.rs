@@ -54,8 +54,8 @@ use {
     super::{
         Again, Carried, Conclusion, Entailed, Equation, OneArm, Origin, Part, Refusal, Rewrites,
         Stated, Statement, ToldConditions, Trivial, bound, calls, case_of, converted, elaborates,
-        eliminate, entail_part, equation_of, held_as, holds, in_scope, judged, leans, negated_by,
-        one_arm, qed, reflexivity_of, rewritten, said_of_indices, settled_first, size, stands,
+        eliminate, entail_part, equation_of, held_as, in_scope, judged, leans, negated_by, one_arm,
+        qed, reflexivity_of, rewritten, said_of_indices, settled_first, size, stands, stands_in,
         stated, statements, submit, trivially_inhabited, truth_value_of, unfolding, unfoldings,
         written_arm,
     },
@@ -556,23 +556,6 @@ fn bearing_on(facts: &[Fact], bound: &Term) -> Vec<Fact> {
         .filter(|(_, taken)| *taken)
         .map(|(fact, _)| fact.clone())
         .collect()
-}
-
-/// Whether `part` stands in `term`, universe levels apart: two uses of one definition are at levels of their own.
-fn stands_in(term: &Term, part: &Term) -> bool {
-    let wanted = part.hash_up_to_universes();
-    let mut read = HashSet::new();
-    let mut pending = vec![term.clone()];
-    while let Some(at) = pending.pop() {
-        if at.hash_up_to_universes() == wanted {
-            return true;
-        }
-        if read.insert(at.identity()) {
-            pending.extend(children(&at));
-        }
-    }
-
-    false
 }
 
 /// A value an arm holds to a case at another type than the one it was declared at.
@@ -1571,7 +1554,7 @@ impl<'f> Hypotheses<'f> {
         facts.extend(others.into_iter().filter(|fact| {
             equations
                 .iter()
-                .any(|equation| holds(&fact.statement, &equation.side))
+                .any(|equation| stands_in(&fact.statement, &equation.side))
         }));
 
         Ok(any)

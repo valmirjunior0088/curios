@@ -421,7 +421,7 @@ fn leads_back(equations: &[Equation], side: u64) -> bool {
     }
     while let Some(case) = pending.pop() {
         for (place, equation) in equations.iter().enumerate() {
-            if !holds(case, &equation.side) && !holds(case, &equation.computed) {
+            if !stands_in(case, &equation.side) && !stands_in(case, &equation.computed) {
                 continue;
             }
             if replaces(equation) {
@@ -700,7 +700,7 @@ fn turned(context: &Context, left: &Term, right: &Term) -> Option<bool> {
         (true, true) => None,
         (true, false) => Some(true),
         (false, true) => Some(false),
-        (false, false) => match (holds(left, right), holds(right, left)) {
+        (false, false) => match (stands_in(left, right), stands_in(right, left)) {
             (true, true) => None,
             (true, false) => Some(false),
             (false, true) => Some(true),
@@ -831,8 +831,8 @@ pub fn places(term: &Term, part: &Term) -> usize {
     counted(term, part.hash_up_to_universes(), &mut HashMap::new())
 }
 
-/// Whether `part` stands in `term` as it is written, universe levels apart.
-pub fn holds(term: &Term, part: &Term) -> bool {
+/// Whether `part` stands in `term` as it is written, universe levels apart: two uses of one definition are at levels of their own.
+pub fn stands_in(term: &Term, part: &Term) -> bool {
     let wanted = part.hash_up_to_universes();
     let mut read = HashSet::new();
     let mut pending = vec![term.clone()];
