@@ -1436,8 +1436,8 @@ fn an_arm_that_solves_a_variable_restates_an_equation_that_names_nothing_of_it()
         "f(m),",
     );
     let positions = |certifier: &Certifier| {
-        let keys = certifier.scope.keys_in_force();
-        keys.into_iter().map(|(at, _)| at).collect::<Vec<_>>()
+        let assumed = certifier.scope.assumed();
+        assumed.into_iter().map(|(at, _)| at).collect::<Vec<_>>()
     };
 
     certifier.scoped(|certifier| {
@@ -1451,35 +1451,29 @@ fn an_arm_that_solves_a_variable_restates_an_equation_that_names_nothing_of_it()
                     .is_empty(),
                 "the solution changed none"
             );
-            assert_eq!(positions(certifier), vec![1]);
+            assert_eq!(positions(certifier), vec![None, Some(0)]);
             assert_eq!(certifier.refinement_of(&apart), Some(term("3")));
         });
-        assert_eq!(positions(certifier), vec![0]);
+        assert_eq!(positions(certifier), vec![Some(0)]);
     });
 }
 
-/// A local bound again under an equation that may read it sets the equation aside while the binding stands. The control opens a new local, which moves nothing.
+/// A local is bound again by the arm that solves it, which has restated every equation in view by then. Bound again under one no arm restated, which may have settled to what reads it, it is this checker's mistake.
 #[test]
-fn an_equation_answers_nothing_while_a_local_older_than_it_is_bound_again() {
+#[should_panic(expected = "a local opened again under an equation no arm restated")]
+fn a_local_is_not_bound_again_under_an_equation_no_arm_restated() {
     let mut certifier = certifier();
     let (locals, [apart]) = hypotheses(
         &mut certifier,
         "m: #NatType, f: (x: #NatType) -> #NatType",
         "f(m),",
     );
-    let fresh = certifier.fresh(Some("z"));
 
     certifier.scoped(|certifier| {
         certifier
-            .refine(apart.clone(), term("3"))
+            .refine(apart, term("3"))
             .expect("the equation records");
-        for (name, answer) in [(fresh, Some(term("3"))), (locals[0], None)] {
-            certifier.scoped(|certifier| {
-                certifier.assume(&name, &term("#BoolType"));
-                assert_eq!(certifier.refinement_of(&apart), answer);
-            });
-        }
-        assert_eq!(certifier.refinement_of(&apart), Some(term("3")));
+        certifier.assume(&locals[0], &term("#BoolType"));
     });
 }
 /// A guard answers what it is spelled as under an arm inside it, a binder that arm brings in among it: under `f(n) <= 9`, an arm that takes `f(n)` for `k + 1` spells the guard `k + 1 <= 9`, which names `k` where the guard as written names `n`. It is answered whichever form was asked first: a form over `n` alone settles the guard there ahead of it. The control is a bound the guard does not state.
