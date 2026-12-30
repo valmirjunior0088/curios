@@ -6138,6 +6138,47 @@ fn an_equation_held_as_a_proof_is_read_as_an_arms_is() {
     );
 }
 
+/// A proof that a truth value is not so gives it `false` wherever it stands, as a proof that it is so gives it `true`.
+#[test]
+fn a_hypothesis_that_denies_a_truth_value_gives_it_false() {
+    let program = |facts: &str, claim: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, print, prove}
+            use /std/Bool/{Holds}
+            def step(b: Bool) -> Nat => match b | true => 0 | false => 1 end;
+            def f(p: (Nat) -> Bool, g: (Bool) -> Bool, x: Nat, y: Nat, ${facts}) -> Holds(${claim}) => prove();
+            print("ok")
+            "#,
+            facts,
+            claim
+        )
+    };
+
+    for (facts, claim) in [
+        ("h: Holds(Bool/not(p(x))), q: Holds(g(p(x)))", "g(false)"),
+        ("h: Holds(Bool/not(x < 3)), q: Holds(g(x < 3))", "g(false)"),
+        ("h: Holds(p(x)), q: Holds(g(p(x)))", "g(true)"),
+    ] {
+        assert_eq!(
+            typecheck(&program(facts, claim)),
+            Ok(()),
+            "`{claim}` from `{facts}`"
+        );
+    }
+    for (facts, claim) in [
+        ("h: Holds(Bool/not(p(x))), q: Holds(g(p(x)))", "g(true)"),
+        ("h: Holds(Bool/not(p(y))), q: Holds(g(p(x)))", "g(false)"),
+        ("h: Holds(p(x)), q: Holds(step(p(x)) <= y)", "1 <= y"),
+    ] {
+        let refused = error(&program(facts, claim));
+        assert!(
+            refused.contains("undischarged bound") && !refused.contains(DEFECT_LINE),
+            "`{claim}` from `{facts}`: {refused}"
+        );
+    }
+}
+
 /// Each condition of a fact is told before any equation held as a proof is read, of which there may be any number that say nothing of the bound; and a bound that needs such an equation is proved beside a fact that has no condition, and beside one it needs a condition of.
 #[test]
 fn a_condition_is_told_before_the_equations_held_as_proofs() {

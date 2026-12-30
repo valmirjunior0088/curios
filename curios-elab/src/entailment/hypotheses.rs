@@ -61,11 +61,12 @@
 use {
     super::{
         Again, Carried, Conclusion, Entailed, Equation, Layout, OneArm, Origin, Part, REWRITES,
-        Refusal, Stated, Statement, ToldConditions, Trivial, calls, case_of, converted, elaborates,
-        eliminate, entail_part, equation_of, field_read, held_as, holds, in_scope, judged, layout,
-        leans, literal_of, one_arm, qed, reduces_to_false, reflexivity_of, rewritten,
-        said_of_indices, settled_first, size, stands, stated, statements, submit,
-        trivially_inhabited, truth_value_of, unfolding, unfoldings, written_arm,
+        Refusal, Stated, Statement, ToldConditions, Trivial, bound, calls, case_of, converted,
+        elaborates, eliminate, entail_part, equation_of, field_read, held_as, holds, in_scope,
+        judged, layout, leans, literal_of, negated_by, one_arm, qed, reduces_to_false,
+        reflexivity_of, rewritten, said_of_indices, settled_first, size, stands, stated,
+        statements, submit, trivially_inhabited, truth_value_of, unfolding, unfoldings,
+        written_arm,
     },
     crate::{
         Binders, Context, Error, HeldFrames, Mode, Opened, PartAtType, children,
@@ -797,6 +798,53 @@ fn came_out(context: &mut Context, statement: &Term) -> Result<Option<(Term, boo
     let came = reduce_with(context, case)?.as_bool();
 
     Ok(came.map(|holds| (decision.clone(), holds)))
+}
+
+/// What `fact` says by holding the negation of a decision: that the decision is `false`, as an arm whose test failed is held as well ([`Hypotheses::equations`]). It is of the fact it is read off, so neither rewrites the other. `None` where the fact holds no negation.
+fn given_false(context: &mut Context, fact: &Stated) -> Result<Option<Stated>, Error> {
+    let Some((decision, true)) = came_out(context, &fact.statement)? else {
+        return Ok(None);
+    };
+    let Some(negated) = negated_by(context, &decision)? else {
+        return Ok(None);
+    };
+    let fails = Term::intrinsic(Intrinsic::Bool(false));
+    let written = equation(context, &negated, &fails);
+    let Some(statement) = stated(context, &written)? else {
+        return Ok(None);
+    };
+    let statement = zonk_solved_term_metas(context, &statement);
+
+    // By the split that proves it of every decision, over a variable for the reason `split` gives.
+    let [any, denied] = [(); 2].map(|()| context.fresh(None));
+    let refl = super::global(context.syntax().equality.refl);
+    let motive = Lowered::hole(context.mint_metavar());
+    let absurd = eliminate(context, Lowered::free_var(&denied));
+    let cases = Lowered::bool_match(
+        Lowered::free_var(&any),
+        motive,
+        Lowered::apply(refl, Vec::<Lowered>::new()),
+        absurd,
+    );
+    let answer = equation(context, &Term::free_var(&any), &fails);
+    let body = bound(context, answer, cases);
+    let denies = case_of(context, Lowered::free_var(&any), false);
+    let proof = Lowered::apply(
+        Lowered::func(
+            [
+                (any, Lowered::intrinsic(Intrinsic::BoolType)),
+                (denied, denies),
+            ],
+            body,
+        ),
+        [embed(&negated), embed(&fact.proof)],
+    );
+
+    Ok(submit(context, &proof, &statement)?.map(|proof| Stated {
+        statement,
+        proof,
+        ..fact.clone()
+    }))
 }
 
 /// What an asking that answers no proof leaves ([`Hypotheses::asked`]).
@@ -1553,6 +1601,10 @@ impl<'f> Hypotheses<'f> {
             *next += 1;
             if fact.equates_values(context)? {
                 tells(context, equations, &fact)?;
+                if let Some(denied) = given_false(context, &fact)? {
+                    tells(context, equations, &denied)?;
+                    facts.push(denied);
+                }
                 facts.push(fact);
                 any = true;
             } else if is_prop(context, &fact.statement)? {

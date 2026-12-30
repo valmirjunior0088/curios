@@ -3409,22 +3409,26 @@ pub fn open_decisions(context: &mut Context, claim: &Term) -> Result<Vec<Term>, 
     Ok(found.into_iter().map(|(_, value)| value).collect())
 }
 
+/// What `decision` negates, where it is a negation or its head opens to one in a step.
+pub fn negated_by(context: &mut Context, decision: &Term) -> Result<Option<Term>, Error> {
+    if let Some(negated) = negation_of(decision) {
+        return Ok(Some(negated.clone()));
+    }
+
+    Ok(open_step(context, decision)?
+        .as_ref()
+        .and_then(negation_of)
+        .cloned())
+}
+
 /// `decision` with each negation taken off that it is or its head opens to in a step: what a match that settles it is on.
 fn undenied(context: &mut Context, decision: &Term) -> Result<Term, Error> {
     let mut decision = decision.clone();
-    loop {
-        let negated = match negation_of(&decision) {
-            Some(negated) => Some(negated.clone()),
-            None => open_step(context, &decision)?
-                .as_ref()
-                .and_then(negation_of)
-                .cloned(),
-        };
-        match negated {
-            Some(negated) => decision = negated,
-            None => return Ok(decision),
-        }
+    while let Some(negated) = negated_by(context, &decision)? {
+        decision = negated;
     }
+
+    Ok(decision)
 }
 
 /// What the sides of `target` are over: the unknowns they were read as, and the calls and field reads they are written with, a local looked through to what it stands for.
