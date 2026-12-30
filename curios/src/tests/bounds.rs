@@ -8534,6 +8534,60 @@ fn a_value_that_leads_back_to_what_it_replaces_is_put_for_it_to_an_end() {
     }
 }
 
+/// A list and a `Bytes` met inside themselves are refuted by their lengths, whichever side is the longer, by one fact or by way of two, whatever is claimed. One whose rest is another word is not, and says nothing of the claim.
+#[test]
+fn a_word_met_inside_itself_is_refuted_by_its_length() {
+    let program = |parameters: &str, claim: &str| {
+        fill!(
+            r#"
+            ${header}
+            def f(l: List(Nat), m: List(Nat), b: Bytes, c: Bytes, x: Byte, n: Nat, ${parameters}) -> ${claim} => prove();
+            Io/pure(())
+            "#,
+            header = HEADER,
+            parameters,
+            claim
+        )
+    };
+
+    for (inside, beside) in [
+        ("h: Eq()(l, [1, ..l])", "h: Eq()(l, [1, ..m])"),
+        ("h: Eq()([1, 2, ..l], l)", "h: Eq()([1, 2, ..m], l)"),
+        (
+            "h: Eq()(l, [1, ..m]), k: Eq()(m, l)",
+            "h: Eq()(l, [1, ..m]), k: Eq()(m, m)",
+        ),
+        ("h: Eq()(b, 0x[x, ..b])", "h: Eq()(b, 0x[x, ..c])"),
+    ] {
+        for claim in ["False", "Holds(n < 5)"] {
+            assert_eq!(typecheck(&program(inside, claim)), Ok(()), "`{inside}`");
+
+            let refusal = error(&program(beside, claim));
+            assert!(
+                refusal.contains("undischarged bound"),
+                "`{beside}`: {refusal}"
+            );
+        }
+    }
+}
+
+/// Two lengths that say nothing by themselves are told to no report: `l` equated with a list that holds it past an unknown one is asked for its arm in the words of any other equation.
+#[test]
+fn a_length_that_refutes_nothing_is_told_to_no_report() {
+    let refusal = error(&fill!(
+        r#"
+        ${header}
+        def f(l: List(Nat), r: List(Nat), e: Eq()(l, [..r, 1, ..l])) -> False => match e end;
+        Io/pure(())
+        "#,
+        header = HEADER
+    ));
+    assert!(
+        refusal.contains("not provably impossible") && !refusal.contains("List/length"),
+        "{refusal}"
+    );
+}
+
 /// A condition told is rewritten by the facts beside it as a fact is: `good(o(n), List/get(xs, i))` states nothing of the element until the arm around says that `o(n)` is `some(m)`.
 #[test]
 fn a_condition_told_is_rewritten_by_the_facts_beside_it() {

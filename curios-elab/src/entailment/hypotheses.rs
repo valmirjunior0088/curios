@@ -40,14 +40,6 @@
 //!
 //! **What the scope holds as a proof is read last** ([`Hypotheses::take_held`]). An equation held is one to rewrite by as an arm's is, and one of two values of two cases refutes what stands beside it. There may be any number of them that say nothing of the bound, and each is read and rewritten by the rest, so they are read once all the arms' own facts say and every condition told has refused it, and take nothing from a bound proved without them. All of them are: which bear on the bound is told only by what they lead to, and a contradiction among them bears on any. What the scope's values say of their indices ([`said_of_indices`]) comes after even that, each on an allowance of its own, since a value may be long to compute.
 //!
-//! **An arm left out is asked for last over the fields of its structures** ([`Hypotheses::by_fields`]). Where an arm's facts say that `s.t` is `node(s)`, no value reaches it, and no two of its facts say so by two cases. With `s` read as the literal of its fields the fact is that `t` is `node(S { q = q, t = t })`, a variable in its own value, which the match on it refutes. So inside the function, where no arm is in force, stands one of the fields:
-//!
-//! ```text
-//! ((s: S(T), h: Eq()(s.t, T/node(s))) -> False => ((q: Nat, t: T, h: Eq()(t, T/node(S { q = q, t = t }))) -> False => match h end)(s.q, s.t, h))(s, Eq/refl())
-//! ```
-//!
-//! The fact is handed over as its arm spells it, as every other is, and from there a structure is one with the literal of its fields. It is asked of an empty proposition alone: what an arm left out asks for, a claim that computes to `false`, and the contradiction asked for in place of a claim the search reads nothing in, once and of the claim whole. Facts no value meets prove a comparison too, which is not asked so, since every refused one would pay for the asking.
-//!
 //! **A claim no asking proved is asked over a name for what a call cannot be opened at** ([`Hypotheses::by_names`]). `val(n, v, s)` matches on `v: Vect(n)`, and an arm of that match says what `n` is, which it can of a variable and not of `y + z`: so `val(y + z, v, s)` is a term, and what it computes to is none. What the search writes through it does not check, and a hypothesis that is such a call is not read. Over a name it is read as any call is:
 //!
 //! ```text
@@ -60,24 +52,22 @@
 
 use {
     super::{
-        Again, Carried, Conclusion, Entailed, Equation, Layout, OneArm, Origin, Part, Refusal,
-        Rewrites, Stated, Statement, ToldConditions, Trivial, bound, calls, case_of, converted,
-        elaborates, eliminate, entail_part, equation_of, field_read, held_as, holds, in_scope,
-        judged, layout, leans, literal_of, negated_by, one_arm, qed, reduces_to_false,
-        reflexivity_of, rewritten, said_of_indices, settled_first, size, stands, stated,
-        statements, submit, trivially_inhabited, truth_value_of, unfolding, unfoldings,
+        Again, Carried, Conclusion, Entailed, Equation, OneArm, Origin, Part, Refusal, Rewrites,
+        Stated, Statement, ToldConditions, Trivial, bound, calls, case_of, converted, elaborates,
+        eliminate, entail_part, equation_of, held_as, holds, in_scope, judged, leans, negated_by,
+        one_arm, qed, reflexivity_of, rewritten, said_of_indices, settled_first, size, stands,
+        stated, statements, submit, trivially_inhabited, truth_value_of, unfolding, unfoldings,
         written_arm,
     },
     crate::{
-        Binders, Context, Equated, Error, Expectation, HeldFrames, Mode, Opened, PartAtType,
-        beneath_equation, children, each_behind_what_it_names, elaborate, is_prop,
-        keeps_the_type_of, reduce_with, refine_case, synth_neutral, with_parts_at_types,
-        zonk_solved_term_metas,
+        Context, Equated, Error, Expectation, HeldFrames, Mode, PartAtType, beneath_equation,
+        children, each_behind_what_it_names, elaborate, is_prop, keeps_the_type_of, reduce_with,
+        refine_case, with_parts_at_types, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Atom, Bound, Build, Entry, Exhaustion, Free, Global, Intrinsic, Probe, Proj, Sequence,
-        Subterm, Term, Traverse, Visit, value_former,
+        Atom, Build, Exhaustion, Free, Global, Intrinsic, Probe, Sequence, Subterm, Term, Traverse,
+        Visit, value_former,
     },
     curios_surface::{Lowered, LoweredElements, LoweredPattern, LoweredSlot, Matrix, embed},
     curios_tracing::profile,
@@ -152,8 +142,6 @@ enum Reading {
     Parts,
     /// All of that, and once it has refused the bound, what the scope holds as a proof ([`Hypotheses::take_held`]).
     Held,
-    /// That over the fields of each value they read a field off, and nothing else: what the others prove is proved by then.
-    Fields,
 }
 
 /// A proof of `bound` from the facts in force as hypotheses, and from those of the scope the search that ended in `refusal` left unread; or `None`, `refusal` told what asking for one came to. It is told nothing where the bound is not asked: no fact is in force and nothing was left unread, or the bound or its scope waits on a metavariable.
@@ -319,19 +307,6 @@ pub fn from_hypotheses(
                 },
                 Err(Left::Unapplied) => unapplied = true,
                 Err(Left::Unasked) => {}
-            }
-        }
-
-        // What a case left to no arm asks for is empty, as is a claim that computes to `false` and the contradiction asked for in place of one the search reads nothing in, and it is asked once more over the fields.
-        let empty = match trivially_inhabited(context, &bound)? {
-            Trivial::Proof(_) => false,
-            Trivial::Reduct(reduct) => reduces_to_false(context, &reduct),
-        };
-        if empty {
-            match ask(context, &facts, Reading::Fields, None)? {
-                Ok(proof) => return Ok(Some(proof)),
-                Err(Left::Unapplied) => unapplied = true,
-                Err(Left::Refused(_) | Left::Unasked) => {}
             }
         }
 
@@ -598,27 +573,6 @@ fn stands_in(term: &Term, part: &Term) -> bool {
     }
 
     false
-}
-
-/// The terms a field is read off in `terms`, each once and in the order the terms are read in.
-fn read_off(mut terms: Vec<Term>) -> Vec<Term> {
-    let (mut read, mut met) = (HashSet::new(), HashSet::new());
-    let mut found = Vec::new();
-    while let Some(at) = terms.pop() {
-        // Held by the term and not by its address, which a term let go of hands on to another.
-        if !read.insert(at.clone()) {
-            continue;
-        }
-        if let Subterm::Proj(Proj { head, .. }) = &*at
-            && head.reach() == 0
-            && met.insert(head.clone())
-        {
-            found.push(head.clone());
-        }
-        terms.extend(children(&at));
-    }
-
-    found
 }
 
 /// A value an arm holds to a case at another type than the one it was declared at.
@@ -1140,12 +1094,6 @@ impl<'f> Hypotheses<'f> {
             self.take(context, fact)?;
         }
         let bound = self.spelled(context, bound)?;
-        if reading == Reading::Fields {
-            return Ok(match self.by_fields(context, &bound)? {
-                Some(proof) => self.applied(context, bound, proof)?.ok_or(Left::Unapplied),
-                None => Err(Left::Unasked),
-            });
-        }
         let mut whole = HashSet::new();
         let told = match unread {
             Some(unread) => self.tell_conditions(context, unread, &mut whole)?,
@@ -1522,9 +1470,7 @@ impl<'f> Hypotheses<'f> {
         }
         // What the facts say as their arms do. One rewritten may have lost a side by it: two that name one value come to say that their names are one, and no more what the value is.
         let mut stated = facts.clone();
-        if let Some(proof) = self.rewrite(context, &mut equations, &mut facts, bound)? {
-            return Ok(Some(proof));
-        }
+        self.rewrite(context, &mut equations, &mut facts)?;
         if let Some(proof) = self.proved_once_rewritten(context, &equations, &facts, bound)? {
             return Ok(Some(proof));
         }
@@ -1539,11 +1485,7 @@ impl<'f> Hypotheses<'f> {
             taken = self.take_apart(context, &mut equations, &mut facts, &mut next)?;
         }
         if !taken.is_empty() {
-            if let Some(proof) =
-                self.read_parts(context, &mut equations, &mut facts, &mut next, taken, bound)?
-            {
-                return Ok(Some(proof));
-            }
+            self.read_parts(context, &mut equations, &mut facts, &mut next, taken)?;
             if let Some(proof) = self.proved_once_rewritten(context, &equations, &facts, bound)? {
                 return Ok(Some(proof));
             }
@@ -1557,15 +1499,9 @@ impl<'f> Hypotheses<'f> {
         {
             return self.proved_once_told(context, &equations, &facts, bound);
         }
-        if let Some(proof) = self.rewrite(context, &mut equations, &mut facts, bound)? {
-            return Ok(Some(proof));
-        }
+        self.rewrite(context, &mut equations, &mut facts)?;
         let taken = self.take_apart(context, &mut equations, &mut facts, &mut next)?;
-        if let Some(proof) =
-            self.read_parts(context, &mut equations, &mut facts, &mut next, taken, bound)?
-        {
-            return Ok(Some(proof));
-        }
+        self.read_parts(context, &mut equations, &mut facts, &mut next, taken)?;
         if let Some(proof) = self.proved_once_rewritten(context, &equations, &facts, bound)? {
             return Ok(Some(proof));
         }
@@ -1577,7 +1513,7 @@ impl<'f> Hypotheses<'f> {
         self.proved_once_told(context, &equations, &facts, bound)
     }
 
-    /// Add `taken`, parts of values `facts` equate, to them, each rewritten by the rest and the rest by it, and so on with the parts of what that comes to. A proof of `bound` where [`Hypotheses::rewrite`] ends at one.
+    /// Add `taken`, parts of values `facts` equate, to them, each rewritten by the rest and the rest by it, and so on with the parts of what that comes to.
     fn read_parts(
         &mut self,
         context: &mut Context,
@@ -1585,17 +1521,14 @@ impl<'f> Hypotheses<'f> {
         facts: &mut Vec<Stated>,
         next: &mut usize,
         mut taken: Vec<Stated>,
-        bound: &Term,
-    ) -> Result<Option<Term>, Error> {
+    ) -> Result<(), Error> {
         while !taken.is_empty() {
             facts.append(&mut taken);
-            if let Some(proof) = self.rewrite(context, equations, facts, bound)? {
-                return Ok(Some(proof));
-            }
+            self.rewrite(context, equations, facts)?;
             taken = self.take_apart(context, equations, facts, next)?;
         }
 
-        Ok(None)
+        Ok(())
     }
 
     /// Add what the scope holds as a proof to `facts`, and say whether an equation is among it: each equation, told to `equations`, and each other proposition that one of those replaces a term of. An equation is brought to its form and so is whatever names what it replaces: under `g(x) = g(y)` a claim `F(g(x))` may stand as it is, and it is the fact `F(g(y))` that has to move.
@@ -1645,19 +1578,14 @@ impl<'f> Hypotheses<'f> {
     }
 
     /// Each of `facts` rewritten by the others' `equations`, behind those its own leads to ([`settled_first`]). What a fact is rewritten to is an equation as well, so they are read again until none says anything new: whichever of two a third is rewritten by first, the other is met in what it came to. One taken apart is left as it is: it is no equation, its side being a value, and what it says its parts do.
-    ///
-    /// It ends at a proof of `bound` where a fact comes to put a variable in its own value, which refutes the facts.
     fn rewrite(
         &mut self,
         context: &mut Context,
         equations: &mut Vec<Equation>,
         facts: &mut [Stated],
-        bound: &Term,
-    ) -> Result<Option<Term>, Error> {
+    ) -> Result<(), Error> {
         for fact in facts.iter().filter(|fact| !fact.apart) {
-            if let Some(proof) = fact.coming_round(context, bound)? {
-                return Ok(Some(proof));
-            }
+            self.tell_lengths(context, fact)?;
         }
         let settled = settled_first(context, equations)?;
         facts.sort_by_cached_key(|fact| {
@@ -1692,14 +1620,35 @@ impl<'f> Hypotheses<'f> {
                     statement,
                     shown: Shown::Rewritten(proof),
                 });
-                if let Some(proof) = fact.coming_round(context, bound)? {
-                    return Ok(Some(proof));
-                }
+                self.tell_lengths(context, fact)?;
                 told |= tells(context, equations, fact)?;
             }
         }
 
-        Ok(None)
+        Ok(())
+    }
+
+    /// Assume that the lengths of the two words `fact` equates are one, where that refutes it ([`Equated::of_lengths_apart`]), for the search to read beside the rest.
+    fn tell_lengths(&mut self, context: &mut Context, fact: &Stated) -> Result<(), Error> {
+        let reduced = reduce_with(context, &fact.statement)?;
+        let Some(equated) = Equated::proved_by(context, &fact.proof, &reduced) else {
+            return Ok(());
+        };
+        let Some(lengths) = equated.of_lengths_apart(context)? else {
+            return Ok(());
+        };
+        let (statement, proof) = lengths.into_stated(context);
+        if !self.told.iter().any(|told| told.statement == statement) {
+            let binder = context.fresh(None);
+            context.assume(&binder, &statement);
+            self.told.push(Told {
+                binder,
+                statement,
+                shown: Shown::Rewritten(proof),
+            });
+        }
+
+        Ok(())
     }
 
     /// Whether a fact rewritten says anything. One that comes to hold of itself tells the search nothing it was not told: `i < n` does, rewritten by the same guard under the other of its two spellings, and so does a condition an arm states already.
@@ -1751,59 +1700,6 @@ impl<'f> Hypotheses<'f> {
         }
 
         Ok(None)
-    }
-
-    /// A proof of `bound` where the context stands, by a function of the fields of each value the parameters read a field off, handed the fields and the parameters. `None` where they read none, or where what they say over the fields does not refute itself.
-    fn by_fields(&self, context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
-        // A field may be read in what a call computes to alone, as `first(s)` reads one that is `s.t`.
-        let mut said = Vec::new();
-        for parameter in &self.parameters {
-            let computed = unfoldings(context, &parameter.type_)?;
-            said.extend(computed.into_iter().map(|(_, computed)| computed));
-            said.push(parameter.type_.clone());
-        }
-        let opened = read_off(said);
-        if opened.is_empty() {
-            return Ok(None);
-        }
-        let calls = opened
-            .iter()
-            .filter(|value| !matches!(&***value, Subterm::Var(_) | Subterm::Proj(_)))
-            .cloned()
-            .collect::<Vec<_>>();
-        let opened = opened.into_iter().collect::<HashSet<_>>();
-
-        context.with_frame(|context| {
-            let mut inside = Self::none(self.around, self.recorded);
-            // What each term of the parameters is inside, whole values ahead of what stands in them.
-            let mut inner = HashMap::new();
-            for parameter in &self.parameters {
-                for call in &calls {
-                    if inner.contains_key(call) || !stands_in(&parameter.type_, call) {
-                        continue;
-                    }
-                    let typed =
-                        synth_neutral(context, &Binders::default(), &Opened::default(), call)
-                            .probed()
-                            .map_err(|refusal| Error::reduce_exhausted(call.clone(), refusal))?;
-                    // One no type is read off stays as it is written, and nothing is said of its fields.
-                    if let Some(Some(type_)) = typed {
-                        let type_ = put_for(&inner, &type_);
-                        inside.read_as_fields(context, call.clone(), type_, &opened, &mut inner)?;
-                    }
-                }
-                let value = Term::free_var(&parameter.binder);
-                let type_ = put_for(&inner, &parameter.type_);
-                inside.read_as_fields(context, value, type_, &opened, &mut inner)?;
-            }
-            let bound = put_for(&inner, bound);
-            let proof = inside.by_rewriting(context, &bound, Reading::Held)?;
-
-            Ok(match proof {
-                Some(proof) => inside.applied(context, bound, proof)?,
-                None => None,
-            })
-        })
     }
 
     /// What a function of these parameters proves of `bound` over a name for each expression a call standing in them cannot be opened at, `facts` taken first as [`Hypotheses::asked`] takes them. `unread` is what a condition at a time is told of, as it is there.
@@ -2015,53 +1911,9 @@ impl<'f> Hypotheses<'f> {
         Ok(())
     }
 
-    /// `value`, of type `type_`, as this function takes it: the literal of its fields where it is among `opened` and of a structure or a tuple, each read off it and taken so in turn, and otherwise a variable handed it. A proposition's proof is one, and stays whole, as does a value whose fields are closed to the declaration under way.
-    ///
-    /// One no field is read off stays whole too: a fact that puts it in its own value names it as it is, and a structure holds any number of fields that nothing reads.
-    ///
-    /// **Each read is told apart in `inner`, the value's own and every field's beneath it.** So a fact of one field names that field's variable alone. Over the literal it would name every field, each equation of another would rewrite it, and facts of n fields would cost the cube of n.
-    fn read_as_fields(
-        &mut self,
-        context: &mut Context,
-        value: Term,
-        type_: Term,
-        opened: &HashSet<Term>,
-        inner: &mut HashMap<Term, Term>,
-    ) -> Result<Term, Error> {
-        let layout = match !opened.contains(&value) || is_prop(context, &type_)? {
-            true => Layout::Whole,
-            false => {
-                let reduced = reduce_with(context, &type_)?;
-
-                layout(context, &reduced)?
-            }
-        };
-        let Layout::Fields(telescope, structure) = layout else {
-            let binder = context.fresh(None);
-            self.assume(context, binder, type_, value.clone());
-            self.held.push(binder);
-            let name = Term::free_var(&binder);
-            inner.insert(value, name.clone());
-
-            return Ok(name);
-        };
-        let mut fields = Vec::with_capacity(telescope.len());
-        let mut cursor = telescope.cursor();
-        while let Some(Entry { domain, .. }) = cursor.entry() {
-            let field = field_read(value.clone(), structure.as_ref(), fields.len());
-            let field = recurse(|| self.read_as_fields(context, field, domain, opened, inner))?;
-            cursor.advance(field.clone());
-            fields.push(field);
-        }
-        let literal = literal_of(structure, fields);
-        inner.insert(value, literal.clone());
-
-        Ok(literal)
-    }
-
     /// Take apart each of `facts` whose two sides are built alike ([`Stated::parts`]), once each: its parts, facts of their own, told to `equations` and numbered from `next`. A part whose type names another part is no equation where the two are of two types, two proofs are one value and make none worth stating, and one nothing proves is no fact.
     ///
-    /// **Each keeps the rewrites its fact has left, and spends none by being taken.** A part is smaller than the values it is of, and no value goes on without end once it is computed, so only a rewrite can lead back to a value taken apart before: one built of itself through another fact is taken apart as often as it is rewritten to it. So a run is read to the end of what both sides write, however long.
+    /// **Each keeps the rewrites its fact has left, and spends none by being taken** unless one of them led back to a side replaced before ([`Rewrites::of_a_part`]). So a run is read to the end of what both sides write, however long, and a value that facts put inside itself is not taken apart without end.
     fn take_apart(
         &mut self,
         context: &mut Context,
@@ -2071,6 +1923,9 @@ impl<'f> Hypotheses<'f> {
     ) -> Result<Vec<Stated>, Error> {
         let mut taken = Vec::new();
         for fact in facts.iter_mut().filter(|fact| !fact.apart) {
+            let Some(rewrites) = fact.rewrites.of_a_part() else {
+                continue;
+            };
             let parts = fact.parts(context)?;
             fact.apart = !parts.is_empty();
             let mut unstated = false;
@@ -2565,18 +2420,6 @@ fn in_its_cases(
         at_false,
         at_true,
     ))
-}
-
-/// `term` with what `inner` holds for a part put for that part, wherever it stands.
-fn put_for(inner: &HashMap<Term, Term>, term: &Term) -> Term {
-    if let Some(put) = inner.get(term) {
-        return put.clone();
-    }
-    let inner = inner.clone();
-
-    term.traverse(&mut Visit::rewriting_shared(Box::new(
-        move |_, part: &Term| inner.get(part).cloned(),
-    )))
 }
 
 /// `term` with what `put` answers of each proof it holds in the place of that one ([`with_parts_at_types`]). One that is a variable already, or proves a closed proposition, checks as it stands.

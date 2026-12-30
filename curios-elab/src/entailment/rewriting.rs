@@ -12,8 +12,7 @@
 
 use {
     super::{
-        converted, elaborates, equation_of, global, in_scope, judged, proved_as, submit,
-        submit_inferred,
+        converted, elaborates, equation_of, global, in_scope, judged, submit, submit_inferred,
     },
     crate::{
         Context, Error, Mode, abstract_occurrences, children, is_prop, reduce_with, unfolded_with,
@@ -239,18 +238,6 @@ impl Stated {
         ]))
     }
 
-    /// A proof of `goal` where the fact puts a variable in its own value, `t` and `one(t)`: the match on its proof, which leaves no arm to write, the variable being a part of the value. Where it stands there otherwise, `t` and `one(g(t))`, the match has an arm and this answers `None`.
-    pub fn coming_round(&self, context: &mut Context, goal: &Term) -> Result<Option<Term>, Error> {
-        let Some([_, side, case]) = self.sides(context)? else {
-            return Ok(None);
-        };
-        if !names_variable(&side, &case) && !names_variable(&case, &side) {
-            return Ok(None);
-        }
-
-        proved_as(context, goal, self.absurd(context, goal))
-    }
-
     /// A proof of `goal` where the fact equates two values of different cases, `none()` and `some(1)`: the match on its proof, which leaves no arm to write.
     pub fn refuting(&self, context: &mut Context, goal: &Term) -> Result<Option<Term>, Error> {
         let Some([_, side, case]) = self.sides(context)? else {
@@ -343,16 +330,6 @@ fn begun(run: &Term) -> Option<[Term; 2]> {
             tail,
         } => Some([first, tail]),
         Layer::Cons { head: None, .. } | Layer::Empty | Layer::Stuck(_) => None,
-    }
-}
-
-/// Whether `variable` is one, and `value` another term that names it.
-fn names_variable(value: &Term, variable: &Term) -> bool {
-    match &**variable {
-        Subterm::Var(var) => var
-            .as_free()
-            .is_some_and(|name| value != variable && value.mentions_free(name)),
-        _ => false,
     }
 }
 

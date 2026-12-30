@@ -1009,7 +1009,7 @@ fn a_statement_that_reads_an_index_is_used_in_an_arm_on_its_value() {
     }
 }
 
-/// `declared` over data that holds structures, a pair, a call's answer and a family with an index, in a program that prints nothing.
+/// `declared` over data that holds structures, a pair, a call's answer and a family with an index, each with the size of what it holds, in a program that prints nothing.
 fn over_structures(declared: &str) -> String {
     fill!(
         r#"
@@ -1021,6 +1021,18 @@ fn over_structures(declared: &str) -> String {
         induct V: (Nat) -> Type | nil(): (0) | wrap(@n: Nat, v: S(V(n))): (n) end
         struct E: Type { s: S(T), h: Eq()(s.t, T/node(s)) }
         struct G: Type { s: S(T), r: S(T), h: Eq()(s.t, T/node(r)) }
+        def size(t: T) -> Nat =>
+            match t
+            | leaf() => 0
+            | one(u) => size(u) + 1
+            | two(l, r) => size(l) + size(r) + 1
+            | node(s) => size(s.t) + 1
+            | deep(d) => size(d.in.t) + 1
+            | pair(p) => size(p.0) + 1
+            | fun(_) => 0
+            end;
+        def layers(@X: Type, p: P(X)) -> Nat => match p | end_(_) => 0 | more(s) => layers(s.t) + 1 end;
+        def wraps(@n: Nat, v: V(n)) -> Nat => match v | nil() => 0 | wrap(s) => wraps(s.t) + 1 end;
         ${declared}
         /std/print("")
         "#,
@@ -1028,100 +1040,165 @@ fn over_structures(declared: &str) -> String {
     )
 }
 
-/// Facts that put a structure or a tuple inside itself are met by no value, so the arm they rule out is left to no arm: each is a variable in its own value once the structure is read as its fields. Beside each, the same arm with the circle broken, which is asked for.
+/// Facts that put a structure or a tuple inside itself are met by no value, and no rule says so: the arm they rule out is asked for, and left to no arm in a match on the sizes of the two sides, which no number makes one. Each row is the facts, the match that leaves the arm out, the match on the sizes, and what makes the facts ones that a value meets, where the sizes excuse nothing.
 #[test]
-fn an_arm_whose_facts_put_a_structure_inside_itself_is_left_out() {
-    for (reached_by_none, reached) in [
+fn an_arm_whose_facts_put_a_structure_inside_itself_is_left_out_by_its_size() {
+    for (facts, bare, sized, from, to) in [
         // A field, and one met in the arms around the match.
         (
-            "def f(s: S(T), h: Eq()(s.t, T/node(s))) -> Nat => match h end;",
-            "def f(s: S(T), r: S(T), h: Eq()(s.t, T/node(r))) -> Nat => match h end;",
+            "def f(s: S(T), h: Eq()(s.t, T/node(s))) -> Nat =>",
+            "match h end",
+            "match Eq/cong(size, h) end",
+            "(s: S(T), h: Eq()(s.t, T/node(s)))",
+            "(s: S(T), r: S(T), h: Eq()(s.t, T/node(r)))",
         ),
         (
-            "def f(s: S(T), h: (r: S(T)) -> Eq()(s, r)) -> Nat => match s.t | node(r) => match h(r) end | _ => 0 end;",
-            "def f(s: S(T), h: (r: S(T)) -> Eq()(r, r)) -> Nat => match s.t | node(r) => match h(r) end | _ => 0 end;",
+            "def f(s: S(T), h: (r: S(T)) -> Eq()(s, r)) -> Nat =>",
+            "match s.t | node(r) => match h(r) end | _ => 0 end",
+            "match s.t | node(r) => match Eq/cong((r: S(T)) => size(r.t), h(r)) end | _ => 0 end",
+            "Eq()(s, r)",
+            "Eq()(r, r)",
         ),
         // Two facts that lead to one another, whether or not the first is matched.
         (
-            "def f(a: S(T), b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(a))) -> Nat => match h | refl() => match k end end;",
-            "def f(a: S(T), b: S(T), c: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(c))) -> Nat => match h | refl() => match k end end;",
+            "def f(a: S(T), b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(a))) -> Nat =>",
+            "match h | refl() => match k end end",
+            "match h | refl() => match Eq/cong(size, k) end end",
+            "b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(a))",
+            "b: S(T), c: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(c))",
         ),
         (
-            "def f(a: S(T), b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(a))) -> Nat => match k end;",
-            "def f(a: S(T), b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/one(T/leaf()))) -> Nat => match h end;",
+            "def f(a: S(T), b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(a))) -> Nat =>",
+            "match k end",
+            "let m = Eq/cong(size, h); match Eq/cong(size, k) end",
+            "b: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(a))",
+            "b: S(T), c: S(T), h: Eq()(a.t, T/node(b)), k: Eq()(b.t, T/node(c))",
         ),
         // A pair, a structure within a structure, and the inner one.
         (
-            "def f(p: {T, Nat}, h: Eq()(p.0, T/pair(p))) -> Nat => match h end;",
-            "def f(p: {T, Nat}, r: {T, Nat}, h: Eq()(p.0, T/pair(r))) -> Nat => match h end;",
+            "def f(p: {T, Nat}, h: Eq()(p.0, T/pair(p))) -> Nat =>",
+            "match h end",
+            "match Eq/cong(size, h) end",
+            "h: Eq()(p.0, T/pair(p))",
+            "r: {T, Nat}, h: Eq()(p.0, T/pair(r))",
         ),
         (
-            "def f(d: D(T), h: Eq()(d.in.t, T/deep(d))) -> Nat => match h end;",
-            "def f(d: D(T), c: D(T), h: Eq()(d.in.t, T/deep(c))) -> Nat => match h end;",
+            "def f(d: D(T), h: Eq()(d.in.t, T/deep(d))) -> Nat =>",
+            "match h end",
+            "match Eq/cong(size, h) end",
+            "h: Eq()(d.in.t, T/deep(d))",
+            "c: D(T), h: Eq()(d.in.t, T/deep(c))",
         ),
         (
-            "def f(d: D(T), h: Eq()(d.in.t, T/node(d.in))) -> Nat => match h end;",
-            "def f(d: D(T), h: Eq()(d.in.t, T/node(S { q = d.in.q, t = T/leaf() }))) -> Nat => match h end;",
+            "def f(d: D(T), h: Eq()(d.in.t, T/node(d.in))) -> Nat =>",
+            "match h end",
+            "match Eq/cong(size, h) end",
+            "T/node(d.in)",
+            "T/node(S { q = d.in.q, t = T/leaf() })",
         ),
         // What a call answers, in a fact read before the one that reads its field, and through a call of a field.
         (
-            "def f(g: (Nat) -> S(T), n: Nat, x: T, h: Eq()(x, T/node(g(n))), k: Eq()(g(n).t, T/one(x))) -> Nat => match h | refl() => match k end end;",
-            "def f(g: (Nat) -> S(T), n: Nat, x: T, h: Eq()(x, T/node(g(n))), k: Eq()(g(n + 1).t, T/one(x))) -> Nat => match h | refl() => match k end end;",
+            "def f(g: (Nat) -> S(T), n: Nat, x: T, h: Eq()(x, T/node(g(n))), k: Eq()(g(n).t, T/one(x))) -> Nat =>",
+            "match h | refl() => match k end end",
+            "match h | refl() => match Eq/cong(size, k) end end",
+            "Eq()(g(n).t,",
+            "Eq()(g(n + 1).t,",
         ),
         (
-            "def f(g: (T) -> S(T), s: S(T), h: Eq()(g(s.t).t, T/one(g(s.t).t))) -> Nat => match h end;",
-            "def f(g: (T) -> S(T), s: S(T), h: Eq()(g(s.t).t, T/one(s.t))) -> Nat => match h end;",
+            "def f(g: (T) -> S(T), s: S(T), h: Eq()(g(s.t).t, T/one(g(s.t).t))) -> Nat =>",
+            "match h end",
+            "match Eq/cong(size, h) end",
+            "T/one(g(s.t).t)",
+            "T/one(s.t)",
         ),
         // A field read by a function, of a value and of one a structure holds.
         (
-            "def first(s: S(T)) -> T => s.t; def f(s: S(T), h: Eq()(first(s), T/node(s))) -> Nat => match h end;",
-            "def first(s: S(T)) -> T => s.t; def f(s: S(T), r: S(T), h: Eq()(first(s), T/node(r))) -> Nat => match h end;",
+            "def first(s: S(T)) -> T => s.t; def f(s: S(T), h: Eq()(first(s), T/node(s))) -> Nat =>",
+            "match h end",
+            "match Eq/cong(size, h) end",
+            "def f(s: S(T), h: Eq()(first(s), T/node(s)))",
+            "def f(s: S(T), r: S(T), h: Eq()(first(s), T/node(r)))",
         ),
         (
-            "def inner(d: D(T)) -> T => d.in.t; def f(d: D(T), h: Eq()(inner(d), T/deep(d))) -> Nat => match h end;",
-            "def inner(d: D(T)) -> T => d.in.t; def f(d: D(T), c: D(T), h: Eq()(inner(d), T/deep(c))) -> Nat => match h end;",
+            "def inner(d: D(T)) -> T => d.in.t; def f(d: D(T), h: Eq()(inner(d), T/deep(d))) -> Nat =>",
+            "match h end",
+            "match Eq/cong(size, h) end",
+            "def f(d: D(T), h: Eq()(inner(d), T/deep(d)))",
+            "def f(d: D(T), c: D(T), h: Eq()(inner(d), T/deep(c)))",
         ),
         // Over a parameter, and over an index.
         (
-            "def f(@X: Type, s: S(P(X)), h: Eq()(s.t, P/more(s))) -> Nat => match h end;",
-            "def f(@X: Type, s: S(P(X)), r: S(P(X)), h: Eq()(s.t, P/more(r))) -> Nat => match h end;",
+            "def f(@X: Type, s: S(P(X)), h: Eq()(s.t, P/more(s))) -> Nat =>",
+            "match h end",
+            "match Eq/cong((p: P(X)) => layers(p), h) end",
+            "h: Eq()(s.t, P/more(s))",
+            "r: S(P(X)), h: Eq()(s.t, P/more(r))",
         ),
         (
-            "def f(@n: Nat, s: S(V(n)), h: Eq()(s.t, V/wrap(s))) -> Nat => match h end;",
-            "def f(@n: Nat, s: S(V(n)), r: S(V(n)), h: Eq()(s.t, V/wrap(r))) -> Nat => match h end;",
+            "def f(@n: Nat, s: S(V(n)), h: Eq()(s.t, V/wrap(s))) -> Nat =>",
+            "match h end",
+            "match Eq/cong((v: V(n)) => wraps(v), h) end",
+            "h: Eq()(s.t, V/wrap(s))",
+            "r: S(V(n)), h: Eq()(s.t, V/wrap(r))",
         ),
-        // A fact between two values of one structure, matched already, and one that says two things of a field.
+        // A fact between two values of one structure, matched already.
         (
-            "def f(a: S(T), b: S(T), n: Nat, h: Eq()(S { q = n, t = T/node(a) }, a), k: Eq()(b.q, n)) -> Nat => match h | refl() => match k end end;",
-            "def f(a: S(T), b: S(T), n: Nat, h: Eq()(S { q = n, t = T/node(b) }, a), k: Eq()(b.q, n)) -> Nat => match h | refl() => match k end end;",
+            "def f(a: S(T), b: S(T), n: Nat, h: Eq()(S { q = n, t = T/node(a) }, a), k: Eq()(b.q, n)) -> Nat =>",
+            "match h | refl() => match k end end",
+            "match Eq/cong((r: S(T)) => size(r.t), h) end",
+            "T/node(a) }, a)",
+            "T/node(b) }, a)",
         ),
+        // Beside facts that the arms around contradict by what a term computes to.
         (
-            "def f(a: S(T), x: T, h: Eq()(a.t, T/one(x)), k: Eq()(a, S { q = a.q, t = T/two(x, x) })) -> Nat => match h | refl() => match k end end;",
-            "def f(a: S(T), x: T, y: T, h: Eq()(a.t, T/one(x)), k: Eq()(a, S { q = a.q, t = T/one(y) })) -> Nat => match h | refl() => match k end end;",
-        ),
-        // Beside facts that the arms around contradict by what a term computes to: each is handed over as its arm spells it, which the certifier answers.
-        (
-            "def f(a: S(T), b: S(T), p: {T, Nat}, n: Nat, h: Eq()(a.t, T/node(S { q = b.q, t = T/two(b.t, p.0) })), k: Eq()(a, S { q = n, t = T/node(S { q = p.1, t = p.0 }) }), l: Eq()(b, b)) -> Nat => match h | refl() => match k | refl() => match l end end end;",
-            "def f(a: S(T), b: S(T), p: {T, Nat}, n: Nat, h: Eq()(a.t, T/node(S { q = b.q, t = T/two(b.t, b.t) })), k: Eq()(a, S { q = n, t = T/node(S { q = p.1, t = p.0 }) }), l: Eq()(b, b)) -> Nat => match h | refl() => match k | refl() => match l end end end;",
+            "def f(a: S(T), b: S(T), p: {T, Nat}, n: Nat, h: Eq()(a.t, T/node(S { q = b.q, t = T/two(b.t, p.0) })), k: Eq()(a, S { q = n, t = T/node(S { q = p.1, t = p.0 }) }), l: Eq()(b, b)) -> Nat =>",
+            "match h | refl() => match k | refl() => match l end end end",
+            "match h | refl() => match Eq/cong((r: S(T)) => size(r.t), k) end end",
+            "T/two(b.t, p.0)",
+            "T/two(b.t, b.t)",
         ),
         // By a proof the structure holds itself, and past a value whose module keeps its fields.
         (
-            "def f(e: E) -> Nat => match e.h end;",
-            "def f(g: G) -> Nat => match g.h end;",
+            "def f(e: E) -> Nat =>",
+            "match e.h end",
+            "match Eq/cong(size, e.h) end",
+            "def f(e: E)",
+            "def f(e: G)",
         ),
         (
-            "def f(w: Str, s: S(T), h: Eq()(s.t, T/node(s)), k: Eq()(w, w)) -> Nat => match h end;",
-            "def f(w: Str, v: Str, k: Eq()(w, v)) -> Nat => match k end;",
+            "def f(w: Str, s: S(T), h: Eq()(s.t, T/node(s)), k: Eq()(w, w)) -> Nat =>",
+            "match h end",
+            "match Eq/cong(size, h) end",
+            "h: Eq()(s.t, T/node(s))",
+            "r: S(T), h: Eq()(s.t, T/node(r))",
         ),
     ] {
-        assert_eq!(
-            typecheck(&over_structures(reached_by_none)),
-            Ok(()),
-            "{reached_by_none}"
-        );
-        let refusal = error(&over_structures(reached));
-        assert!(refusal.starts_with("missing arm"), "{reached}\n{refusal}");
+        let of = |facts: &str, arm: &str| over_structures(&format!("{facts} {arm};"));
+        assert_eq!(typecheck(&of(facts, sized)), Ok(()), "{facts} {sized}");
+        assert_eq!(facts.matches(from).count(), 1, "{facts}");
+        for (facts, arm) in [(facts, bare), (&facts.replace(from, to), sized)] {
+            let refusal = error(&of(facts, arm));
+            assert!(
+                refusal.starts_with("missing arm"),
+                "{facts} {arm}\n{refusal}"
+            );
+        }
     }
+}
+
+/// Facts that give a field two cases are met by no value, and the arm is left out: the structure is read as its fields, and the two cases as any two are.
+#[test]
+fn an_arm_whose_facts_give_a_field_two_cases_is_left_out() {
+    let of =
+        |facts: &str| over_structures(&format!("{facts} match h | refl() => match k end end;"));
+    let facts = "def f(a: S(T), x: T, h: Eq()(a.t, T/one(x)), k: Eq()(a, S { q = a.q, t = T/two(x, x) })) -> Nat =>";
+
+    assert_eq!(typecheck(&of(facts)), Ok(()));
+    let refusal = error(&of(&facts.replace(
+        "x: T, h: Eq()(a.t, T/one(x)), k: Eq()(a, S { q = a.q, t = T/two(x, x) })",
+        "x: T, y: T, h: Eq()(a.t, T/one(x)), k: Eq()(a, S { q = a.q, t = T/one(y) })",
+    )));
+    assert!(refusal.starts_with("missing arm"), "{refusal}");
 }
 
 /// A circle through what a function answers is not one of fields, and the arm is asked for: no value reaches it, which a proof by recursion would say.
