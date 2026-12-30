@@ -1,6 +1,6 @@
 //! The transactional universe constraint solver.
 //!
-//! Elaboration machinery, not representation: it owns the live inequality store, which the shared least model decides (`curios_analysis::satisfiable`), and the marks that roll a speculative branch back. The levels, contexts, and schemes it solves over live in `curios-core`'s `universe`, which knows nothing about any of this.
+//! Elaboration machinery, not representation: it owns the live inequality store, which the shared least model decides (`curios_rules::satisfiable`), and the marks that roll a speculative branch back. The levels, contexts, and schemes it solves over live in `curios-core`'s `universe`, which knows nothing about any of this.
 //!
 //! **A constraint's origin is live, and a scheme's constraint has none.** Where each constraint was raised — the written sort a level was minted for, the check that put one level below another, the use that instantiated a scheme — is held beside it in the store and read by the report of a conflict; what generalization hands out is the inequalities alone (`UniverseConstraint`), so a scheme says what it means wherever it is held, and an instance raises its scheme's constraints again where the use is written ([`UniverseSolver::instantiate`]).
 
@@ -18,13 +18,13 @@ mod test_support;
 mod tests;
 
 use {
-    curios_analysis::{LevelModel, model, satisfiable},
     curios_common::recurse,
     curios_core::{
         Extent, Global, Level, LevelHead, Quality, QualityMetaId, UniverseConstraint,
         UniverseConstraintOrigin, UniverseContext, UniverseError, UniverseMetaId, UniverseParam,
         UniverseRole, Universes,
     },
+    curios_rules::{LevelModel, model, satisfiable},
     curios_tracing::{profile, sample},
     std::{
         cell::RefCell,
@@ -1657,7 +1657,7 @@ impl UniverseSolver {
 
     /// A least set of the store's constraints with no model, in the order they were raised: each is dropped in turn where the rest without it still has none, so every one kept is one the conflict needs.
     ///
-    /// A satisfiability run a constraint, paid only where a refusal is reported; why not a loop traced through the model is `curios-analysis`'s README's.
+    /// A satisfiability run a constraint, paid only where a refusal is reported; why not a loop traced through the model is `curios-rules`'s README's.
     fn conflict(&self) -> Vec<usize> {
         profile!("universe::conflict");
         let mut kept = (0..self.constraints.len()).collect::<Vec<_>>();

@@ -135,7 +135,7 @@ pub enum Consumed {
     ///
     /// The second door onto the same reduction, and the one no refinement key reaches, in both checkers; what keeps it flat is weak-head reduction's and the closed machine's, not the inverter's, as the scrutinee-refinement measurement states. [`numerics`] is the same door over `Nat`, whose fold laws read both operands.
     Proved,
-    /// Scrutinized by a `match` at that binder whose arm compares forms of the web at two other binders: stuck forms naming binders the case equation's subject does not, which the filter in front of the equation puts to none (`curios_analysis::could_answer`).
+    /// Scrutinized by a `match` at that binder whose arm compares forms of the web at two other binders: stuck forms naming binders the case equation's subject does not, which the filter in front of the equation puts to none (`curios_rules::could_answer`).
     Compared,
 }
 

@@ -5,13 +5,13 @@ use {
         Answered, CallOver, Called, Classified, Context, Declared, Error, Law, Noted, Question,
         Vectors, Witness,
     },
-    curios_analysis::Graded,
     curios_common::{Mount, Qualifier, RootKind, Said},
     curios_core::{
         Applications, Atom, Build, ConceptDecl, Func, Global, HeadKey, InductDecl, ParameterField,
         Sort, StructDecl, Subterm, Term, Totality, UniverseContext, Variance, WitnessKey,
         WitnessOrigin,
     },
+    curios_rules::Graded,
     curios_surface::SyntaxName,
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -227,7 +227,7 @@ impl<'s> Context<'s> {
         filed.is_some_and(Totality::is_total)
     }
 
-    /// Whether `term` names a loop: a definition not shown to end, a recursion of its own or one it is closed over, or one with no verdict yet. No checker unfolds such a recursion, so a term that names one may be stuck though it names no local, and an arm may know what it is ([`curios_analysis::records_case_equation`]). The certifier asks it of its own verdicts.
+    /// Whether `term` names a loop: a definition not shown to end, a recursion of its own or one it is closed over, or one with no verdict yet. No checker unfolds such a recursion, so a term that names one may be stuck though it names no local, and an arm may know what it is ([`curios_rules::records_case_equation`]). The certifier asks it of its own verdicts.
     ///
     /// Read off the names the term is written with: one a solved metavariable stands for is asked of the term with its solution in place.
     pub(crate) fn names_a_loop(&self, term: &Term) -> bool {

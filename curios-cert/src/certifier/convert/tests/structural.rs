@@ -3,8 +3,8 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::By,
     curios_common::fill,
+    curios_rules::By,
 };
 
 #[test]

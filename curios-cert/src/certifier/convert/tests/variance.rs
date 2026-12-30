@@ -3,9 +3,9 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::{By, held_levels},
     curios_common::{Authored, fill},
     curios_core::{Global, LevelHead, Reducer, UniverseParam, Variance},
+    curios_rules::{By, held_levels},
 };
 
 /// `induct Wrap.{u}(A: Type u): Type u | wrap(a: A) end`, filed at `${variance}`: a level only its parameter's type mentions.

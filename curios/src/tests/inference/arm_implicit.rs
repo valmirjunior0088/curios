@@ -105,7 +105,7 @@ const SIZES: &str = r#"
     def tree: Shape = Shape/node(Shape/leaf(), Shape/node(Shape/leaf(), Shape/leaf()));
     "#;
 
-// The arm above learning its shape from inside an index. `w(a, b)` targets `node(node(a, b), leaf())` against the actual `node(s, leaf())`, so the case solves the outer `s := node(a, b)` — a variable that is neither the scrutinee nor an index. Both checkers re-type by the case's whole solution through `curios_analysis::retyped`, so `z : Sizes(s)` is not left for the metavariable to read.
+// The arm above learning its shape from inside an index. `w(a, b)` targets `node(node(a, b), leaf())` against the actual `node(s, leaf())`, so the case solves the outer `s := node(a, b)` — a variable that is neither the scrutinee nor an index. Both checkers re-type by the case's whole solution through `curios_rules::retyped`, so `z : Sizes(s)` is not left for the metavariable to read.
 #[test]
 fn an_implicit_solves_in_an_arm_that_learns_the_hypothesis_from_inside_an_index() {
     let source = format!(
@@ -125,7 +125,7 @@ fn an_implicit_solves_in_an_arm_that_learns_the_hypothesis_from_inside_an_index(
     assert_eq!(run(&source), b"5");
 }
 
-// The arm above over a `let` of the scrutinee. The certifier has substituted the `let`, so its arm meets `s` and re-types `z`; the elaborator keeps `t` as a local definition, and `curios_analysis::scrutinee_solution` reads through it to the `s` the certifier sees, so `z : Sizes(s)` is re-typed too. The second program types its hypothesis over `t` itself, which `curios_analysis::retyped` reaches by reading `t` through to `s`.
+// The arm above over a `let` of the scrutinee. The certifier has substituted the `let`, so its arm meets `s` and re-types `z`; the elaborator keeps `t` as a local definition, and `curios_rules::scrutinee_solution` reads through it to the `s` the certifier sees, so `z : Sizes(s)` is re-typed too. The second program types its hypothesis over `t` itself, which `curios_rules::retyped` reaches by reading `t` through to `s`.
 #[test]
 fn an_implicit_solves_in_an_arm_over_a_let_bound_scrutinee() {
     for (label, arms) in [

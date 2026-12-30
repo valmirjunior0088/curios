@@ -7,13 +7,13 @@ mod tests;
 
 use {
     crate::{Context, EveryPosition, Structural, WriteStamp, reduce_forced},
-    curios_analysis::{held_pairs, member_named},
     curios_common::{Keyed, recurse},
     curios_core::{
         Argument, Families, Field, Free, FuncType, Instance, Level, LevelDifferences, Match, Proj,
         Quality, ReduceError, Shaped, Sort, StructType, Subterm, Term, TupleType,
         UniverseConstraintOrigin, instantiate_universes,
     },
+    curios_rules::{held_pairs, member_named},
     curios_tracing::{profile, sample},
     std::{collections::HashMap, rc::Rc},
 };

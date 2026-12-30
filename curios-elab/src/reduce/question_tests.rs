@@ -252,7 +252,7 @@ fn a_shared_analysis_reads_a_term_by_reduction_that_asks_nothing() {
     let judged =
         |context: &mut Context| reduce(context, asked.respelled()).map(|reduct| reduct.as_bool());
     let read = |context: &mut Context| {
-        curios_analysis::Driver::force(context, &asked.respelled())
+        curios_rules::Driver::force(context, &asked.respelled())
             .ok()
             .map(|reduct| reduct.as_bool())
     };
@@ -401,7 +401,7 @@ fn a_binder_an_arguments_reduction_erases_is_read_past() {
     });
 }
 
-/// A form naming a binder the scrutinee does not beneath a lambda's binder is left to conversion: `u((x) => x + 0 * c) < 10` converts with the guard `u((x) => x) < 10`, comparing the two bodies in step, so the filter in front of an entry passes the body (`curios_analysis::could_answer`) and the guard's entry answers the form. The certifier's `whnf::question_tests` holds this proposition under this name.
+/// A form naming a binder the scrutinee does not beneath a lambda's binder is left to conversion: `u((x) => x + 0 * c) < 10` converts with the guard `u((x) => x) < 10`, comparing the two bodies in step, so the filter in front of an entry passes the body (`curios_rules::could_answer`) and the guard's entry answers the form. The certifier's `whnf::question_tests` holds this proposition under this name.
 #[test]
 fn a_binder_beneath_a_lambda_is_left_to_conversion() {
     let mut context = context();
@@ -488,7 +488,7 @@ fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     let judged =
         |context: &mut Context| reduce(context, probe.clone()).map(|reduct| reduct.as_bool());
     let read = |context: &mut Context| {
-        curios_analysis::Driver::force(context, &probe)
+        curios_rules::Driver::force(context, &probe)
             .ok()
             .map(|reduct| reduct.as_bool())
     };
@@ -545,7 +545,7 @@ fn a_match_on_a_product_of_two_successors_takes_its_successor_arm() {
     let arm = reduce(&mut context, successor.clone()).expect("reduces");
     assert_eq!(arm, nat(20));
     assert_eq!(
-        curios_analysis::Driver::force(&mut context, &successor).ok(),
+        curios_rules::Driver::force(&mut context, &successor).ok(),
         Some(arm),
         "plain reduction takes the arm too"
     );

@@ -18,7 +18,7 @@
 5. **A row a checker puts on the other side than derived is listed where the audit runs** (`parted`), with what each checker says and the finding or specification that holds why, held equal to what the run finds.
 6. **The positions are held by a test.** Where each context's hole landed is read back from the term the elaborator built, against a `match` over Core's formers with no wildcard.
 
-**A pair is compared at one of three positions**, which each rule below reads and the operands the shared chain hands back state (`curios-analysis`'s `By`), no stand-in standing for two of them:
+**A pair is compared at one of three positions**, which each rule below reads and the operands the shared chain hands back state (`curios-rules`'s `By`), no stand-in standing for two of them:
 
 - **At its type**, where its position gives one that says what it is once forced: a sort for two types, of which no lookup is asked.
 - **By a lookup**, where it is two values and its position gives no type, or one still stuck once forced: an arm's body, a body or a component of a pair compared at none, the two terms a question reduction asks is about, and a value at a type only an arm's case reveals.

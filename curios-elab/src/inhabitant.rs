@@ -12,7 +12,6 @@ use {
         UniverseStateToken, WrittenSorts, convert_outcome, elaborate, entail, hold_spines, is_prop,
         reduce_with, subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
     },
-    curios_analysis::stopped_at,
     curios_common::{Plicity, recurse},
     curios_core::{
         Advance, Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, Exhaustion, Field,
@@ -20,6 +19,7 @@ use {
         ReduceError, StructType, Subterm, Telescope, Term, TupleType, method_labels,
     },
     curios_num::{Binary, Floating},
+    curios_rules::stopped_at,
     curios_surface::embed,
     curios_tracing::profile,
     std::{

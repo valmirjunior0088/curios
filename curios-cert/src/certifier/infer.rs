@@ -31,13 +31,13 @@ use {
         Certifier, Counted, Error, as_sort, concluded, convert, infer_sort, sort_of, synth_neutral,
         typed,
     },
-    curios_analysis::{Applied, Segment, call_path},
     curios_common::recurse,
     curios_core::{
         Bound, Build, Carrier, Cases, Cost, Entry, Field, Free, Func, FuncType, GroundSort,
         Hearing, InductType, Intrinsic, LetBinding, Lockstep, Many, Proj, Quality, Reducer, Scope,
         Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
     },
+    curios_rules::{Applied, Segment, call_path},
     curios_tracing::judged,
 };
 
@@ -994,7 +994,7 @@ fn check_lambda(
                 if parameters {
                     certifier.calls.continue_parameters();
                 }
-                // A lambda its callee applies nowhere, every use of it seen, runs nowhere through the call, so its body records no call there, as the shared walk reads it ([`curios_analysis::handed`]).
+                // A lambda its callee applies nowhere, every use of it seen, runs nowhere through the call, so its body records no call there, as the shared walk reads it ([`curios_rules::handed`]).
                 if let Some(handed) = assumed
                     && handed.itself.is_empty()
                 {

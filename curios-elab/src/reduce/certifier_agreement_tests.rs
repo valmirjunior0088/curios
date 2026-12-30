@@ -1,4 +1,4 @@
-//! Both checkers run one weak-head loop (`curios_analysis::weak_head`), each entering it by a door of its own and answering what it asks: the certifier from the term alone, and this crate beside a metavariable store, a refinement layer and the elaboration's tables. These tests are the check that the two agree where they must.
+//! Both checkers run one weak-head loop (`curios_rules::weak_head`), each entering it by a door of its own and answering what it asks: the certifier from the term alone, and this crate beside a metavariable store, a refinement layer and the elaboration's tables. These tests are the check that the two agree where they must.
 //!
 //! What they hold is the doors and the answers, since a divergence there is a real disagreement about what a term computes to. They hold no rule of the loop: one wrong there is wrong on both sides alike, and it is the closed machine, written apart, that `curios-cert`'s `the_closed_machine_agrees_with_the_strategy` holds the loop to.
 //!

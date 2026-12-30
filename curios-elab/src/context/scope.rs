@@ -10,13 +10,13 @@ use {
         at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance, never_asked,
         zonk_solved_term_metas,
     },
-    curios_analysis::{
-        Graded, recorded_as_written, recorded_equation, records_case_equation, retyped,
-    },
     curios_common::{InfixOp, Plicity, Qualifier, recurse},
     curios_core::{
         Advance, Atom, Bound, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition,
         Mention, Recursion, Subterm, Term, Universes,
+    },
+    curios_rules::{
+        Graded, recorded_as_written, recorded_equation, records_case_equation, retyped,
     },
     curios_surface::{WrittenAt, WrittenPlace},
     std::{
@@ -599,7 +599,7 @@ impl<'s> Context<'s> {
         self.withhold_closed_equations();
     }
 
-    /// Re-assume every local a case's solution re-types, at its specialized type: `curios_analysis::retyped` over `solutions` joined by the scrutinee's own (`curios_analysis::scrutinee_solution`), which is the list and the rule the certifier's arm applies. The arm's refinements make such a type *reduce* at the case, which is enough for the body's own conversions, but not for a metavariable born in the arm: it keeps the types of its birth context and checks its solution against them, retried outside the frame — `z : Sizes(s)` used as `(z).0` under `s := node(a, b)` has to be a tuple there, which the re-typed entry states outright.
+    /// Re-assume every local a case's solution re-types, at its specialized type: `curios_rules::retyped` over `solutions` joined by the scrutinee's own (`curios_rules::scrutinee_solution`), which is the list and the rule the certifier's arm applies. The arm's refinements make such a type *reduce* at the case, which is enough for the body's own conversions, but not for a metavariable born in the arm: it keeps the types of its birth context and checks its solution against them, retried outside the frame — `z : Sizes(s)` used as `(z).0` under `s := node(a, b)` has to be a tuple there, which the re-typed entry states outright.
     fn retype_locals(&mut self, moving: &[(Free, Term)]) {
         // An arm that solves nothing re-types nothing, and the scope is not read to learn so.
         if moving.is_empty() {
@@ -761,7 +761,7 @@ impl<'s> Context<'s> {
         zonk_solved_term_metas(self, term).substitute(solutions)
     }
 
-    /// What is recorded of a scrutinee and its case, each as the certifier spells it, `stands` answering what an equation in force gives a term so spelled: `curios_analysis::recorded_equation`, two spellings the same where they are one now ([`at_one_instance`]), which joins no level.
+    /// What is recorded of a scrutinee and its case, each as the certifier spells it, `stands` answering what an equation in force gives a term so spelled: `curios_rules::recorded_equation`, two spellings the same where they are one now ([`at_one_instance`]), which joins no level.
     fn recorded_among(
         &self,
         stands: impl Fn(&Term) -> Option<Term>,
@@ -899,14 +899,14 @@ impl<'s> Context<'s> {
         self.spelled_as_refined(&zonk_solved_term_metas(self, &by_value))
     }
 
-    /// Whether an arm's equation is recorded under `spelling`, one of the certifier's ([`Context::certifier_spelling`]) or one a dispatch of it resolves to: the shared rule (`curios_analysis::records_case_equation`), asked of this checker's verdicts ([`Context::names_a_loop`]).
+    /// Whether an arm's equation is recorded under `spelling`, one of the certifier's ([`Context::certifier_spelling`]) or one a dispatch of it resolves to: the shared rule (`curios_rules::records_case_equation`), asked of this checker's verdicts ([`Context::names_a_loop`]).
     pub(crate) fn records_of(&self, spelling: &Term) -> bool {
         records_case_equation(spelling, |term| self.names_a_loop(term))
     }
 
     /// Withhold, for as long as the current frame stands, every equation in force whose scrutinee names neither a local nor a loop as the certifier spells it now ([`Context::certifier_spelling`]).
     ///
-    /// **The recording rule, read where the certifier reads it.** No checker records an equation under a spelling that names neither (`curios_analysis::records_case_equation`). The certifier restates the equations in force under an arm's solution, so a guard over a variable an arm inside refines to a closed value is, to the certifier, an equation about a term that computes, which it does not record; the elaborator's key still names the variable, and left answering it would accept in that arm a proof the certifier refuses. Such a scrutinee computes, so nothing is lost where the arm is one a value reaches: the fact holds by reduction. Where it computes to another case than its guard assumed the arm is dead, and a proof resting on the guard is refused where it is written.
+    /// **The recording rule, read where the certifier reads it.** No checker records an equation under a spelling that names neither (`curios_rules::records_case_equation`). The certifier restates the equations in force under an arm's solution, so a guard over a variable an arm inside refines to a closed value is, to the certifier, an equation about a term that computes, which it does not record; the elaborator's key still names the variable, and left answering it would accept in that arm a proof the certifier refuses. Such a scrutinee computes, so nothing is lost where the arm is one a value reaches: the fact holds by reduction. Where it computes to another case than its guard assumed the arm is dead, and a proof resting on the guard is refused where it is written.
     fn withhold_closed_equations(&mut self) {
         if !self.typing.frames.has_scrutinee_refinements() {
             return;
@@ -1063,7 +1063,7 @@ impl<'s> Context<'s> {
         None
     }
 
-    /// What the arms in force refine, each as a term naming the refined term's locals beside its value: each variable an arm refines, and each scrutinee equation in force under its key ([`curios_analysis::Driver::refined`]).
+    /// What the arms in force refine, each as a term naming the refined term's locals beside its value: each variable an arm refines, and each scrutinee equation in force under its key ([`curios_rules::Driver::refined`]).
     pub(crate) fn in_force_refinements(&self) -> Vec<(Term, Term)> {
         let frames = &self.typing.frames;
         let variables = frames

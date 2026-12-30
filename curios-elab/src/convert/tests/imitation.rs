@@ -3,11 +3,11 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_analysis::By,
     curios_core::{
         Build, Constructors, GroundSort, InductDecl, Intrinsic, Level, MetavarId, MetavarOrigin,
         ReduceError, StructDecl, Telescope, Term, UniverseContext, Variance,
     },
+    curios_rules::By,
     std::collections::BTreeSet,
 };
 

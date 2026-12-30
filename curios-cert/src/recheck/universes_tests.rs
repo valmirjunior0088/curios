@@ -701,7 +701,7 @@ fn a_stored_body_is_forced_at_its_instances_levels() {
 ///
 /// `carrier@{p} : Type (p + 2) = let w : Nat = 0 in stated@{p}` has the value `Type 6` at `p := 5`, whose sort is `Type 7`. While a group bound its own levels the value reduced to `Type (q + 1)` under the reader's `q ≤ 0` — `Type 1` — and `Type 2` was the sort that reading reached. What the module says of the sort is read by nothing.
 ///
-/// Beside this, `Judge::sort_below` through `curios-analysis`'s `fits_its_variable` is the cause's other consumer of a level, which a hand-written indexed family, match and inversion would reach; a `False` through it is another witness of the same ticket rather than a second one, and no fixture is built for it here.
+/// Beside this, `Judge::sort_below` through `curios-rules`'s `fits_its_variable` is the cause's other consumer of a level, which a hand-written indexed family, match and inversion would reach; a `False` through it is another witness of the same ticket rather than a second one, and no fixture is built for it here.
 #[test]
 fn a_published_value_sort_is_the_sort_its_instance_reaches() {
     for said in [2, 7] {

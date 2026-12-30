@@ -3,12 +3,12 @@
 use {
     crate::convert::{convert_under, test_support::*},
     crate::*,
-    curios_analysis::By,
     curios_common::Plicity,
     curios_core::{
         Atom, Build, Constructors, GroundSort, InductDecl, Intrinsic, Level, MetavarId, Telescope,
         Term, UniverseContext, test_support::BuildMatch,
     },
+    curios_rules::By,
     curios_surface::embed,
     std::rc::Rc,
 };

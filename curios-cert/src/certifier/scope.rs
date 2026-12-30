@@ -5,8 +5,8 @@
 //! `mark` and `retract` are `pub(super)` and the certifier's bracket is their only caller anywhere, opened by `Certifier::scoped` and by a reading's `ByValue::scoped` — that is what makes the bracket the one way to open a binder scope, and the reason this component exposes no other way to shrink a stack.
 
 use {
-    curios_analysis::{recorded_as_written, recorded_equation, records_case_equation},
     curios_core::{Free, Names, Term},
+    curios_rules::{recorded_as_written, recorded_equation, records_case_equation},
     std::{
         collections::{BTreeMap, HashMap, HashSet},
         rc::Rc,
@@ -36,7 +36,7 @@ struct Refinement {
     written: (Term, Term),
     /// The spelling the equation is recorded under, and the one a probe is asked about first: the scrutinee **as written**, or the end of one of the two sides where that is another term ([`recorded_equation`]).
     key: Term,
-    /// A second spelling asked at the same point, or `None`. Where the equation is recorded under the scrutinee, the spelling its dispatch resolves to, `(?w).1(a, hi)` as `NatLe(a, hi)`, where it needs resolving. See [`resolved_spelling`](curios_analysis::resolved_spelling). Where it is recorded under another term, the scrutinee itself, which has none to resolve: a dispatch is no key, so it is never turned.
+    /// A second spelling asked at the same point, or `None`. Where the equation is recorded under the scrutinee, the spelling its dispatch resolves to, `(?w).1(a, hi)` as `NatLe(a, hi)`, where it needs resolving. See [`resolved_spelling`](curios_rules::resolved_spelling). Where it is recorded under another term, the scrutinee itself, which has none to resolve: a dispatch is no key, so it is never turned.
     resolved: Option<Term>,
     /// What `key` stands for.
     value: Term,
@@ -624,20 +624,20 @@ impl Scope {
             .filter(|index| !self.refinements[*index].aside)
     }
 
-    /// The equations in force a stuck form may be put to, innermost first, as their positions and their keys: each no arm has restated. What [`could_answer`](curios_analysis::could_answer) is asked of, once a probe, to admit the positions its scan reads and settles.
+    /// The equations in force a stuck form may be put to, innermost first, as their positions and their keys: each no arm has restated. What [`could_answer`](curios_rules::could_answer) is asked of, once a probe, to admit the positions its scan reads and settles.
     ///
     /// Each position is inside the current limit, which is what lets [`Scope::hide_refinements_from`] take it as the new limit rather than the smaller of the two: a settlement can only ever reach further out than the one it is nested in.
     ///
     /// **Reading the view here is also what makes a nest of settlements finite.** An entry whose own spelling is being settled is outside the limit for the whole of its reduction, and one being settled again is the one withheld alone, so a probe reached from inside cannot select either again at the height it is being settled at; and what a probe inside settles is read one height down ([`Scope::height`]), so the heights a nest of settlements asks at only fall.
     ///
-    /// **What the filter admits of them decides whether a reduction happens at all**, and without that test the deferral buys nothing. A settlement is the whole cost the two-tier key exists to avoid, and a probe reached under freshly opened binders — `sort_of` walking a telescope, for one — presents a stuck form on almost every reduction, so *some* term would trigger a settlement in any arm whatever. What [`could_answer`](curios_analysis::could_answer) tests is the one thing a reduct's spelling cannot lie about: the binders conversion reads of it.
+    /// **What the filter admits of them decides whether a reduction happens at all**, and without that test the deferral buys nothing. A settlement is the whole cost the two-tier key exists to avoid, and a probe reached under freshly opened binders — `sort_of` walking a telescope, for one — presents a stuck form on almost every reduction, so *some* term would trigger a settlement in any arm whatever. What [`could_answer`](curios_rules::could_answer) tests is the one thing a reduct's spelling cannot lie about: the binders conversion reads of it.
     pub fn keys_in_force(&self) -> Vec<(usize, Term)> {
         self.in_force_innermost_first()
             .map(|(index, entry)| (index, entry.key.clone()))
             .collect()
     }
 
-    /// The equation at `index` as settled at the height in view: `None` where no probe has asked for its spelling there, `Some(None)` where reducing it refused. What [`answers`](curios_analysis::answers) is asked of.
+    /// The equation at `index` as settled at the height in view: `None` where no probe has asked for its spelling there, `Some(None)` where reducing it refused. What [`answers`](curios_rules::answers) is asked of.
     pub fn settled_refinement(&self, index: usize, plain: bool) -> Option<Option<Settled>> {
         let reduct = self.reduct(index, plain)?;
 
@@ -858,7 +858,7 @@ impl Scope {
             .collect()
     }
 
-    /// The equations in force that answer, each under its written spelling and the second one where it has one, beside the value it stands for: what a reader of a term naming a key's locals may meet ([`curios_analysis::Driver::refined`]).
+    /// The equations in force that answer, each under its written spelling and the second one where it has one, beside the value it stands for: what a reader of a term naming a key's locals may meet ([`curios_rules::Driver::refined`]).
     pub fn refined(&self) -> Vec<(Term, Term)> {
         self.in_force_innermost_first()
             .flat_map(|(_, entry)| {

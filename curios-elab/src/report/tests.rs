@@ -1,11 +1,11 @@
 use {
     crate::*,
-    curios_analysis::By,
     curios_common::Authored,
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Nat, Subterm, Term, Universes,
         test_support::BuildMatch,
     },
+    curios_rules::By,
     curios_surface::{SYNTAX, embed},
 };
 

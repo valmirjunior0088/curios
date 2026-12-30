@@ -4,8 +4,8 @@
 
 use {
     super::*,
-    curios_analysis::{By, HeldHeads},
     curios_core::{ClosedMemo, Consumption, GroundSort, RecursionAt, Term},
+    curios_rules::{By, HeldHeads},
     std::mem,
 };
 

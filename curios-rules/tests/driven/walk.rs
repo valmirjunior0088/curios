@@ -2,10 +2,6 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{
-        Analyzed, EquationInView, Invert, PositivityRefusal, could_answer, group_totality,
-        invert_indices, positivity_vectors, variance_vectors,
-    },
     curios_cert::{Certifier, Error, test_support::hold},
     curios_common::{Authored, Plicity},
     curios_core::{
@@ -16,6 +12,10 @@ use {
         test_support::{BuildMatch, recursing},
     },
     curios_num::Natural,
+    curios_rules::{
+        Analyzed, EquationInView, Invert, PositivityRefusal, could_answer, group_totality,
+        invert_indices, positivity_vectors, variance_vectors,
+    },
     std::{collections::BTreeMap, slice},
 };
 

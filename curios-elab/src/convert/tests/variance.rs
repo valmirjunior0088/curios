@@ -3,13 +3,13 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_analysis::By,
     curios_common::Plicity,
     curios_core::{
         Atom, Build, Definition, DefinitionKind, Free, GroundSort, InductDecl, Level, Telescope,
         Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam,
         UniverseRole, Variance,
     },
+    curios_rules::By,
     curios_surface::SYNTAX,
     std::collections::BTreeSet,
 };

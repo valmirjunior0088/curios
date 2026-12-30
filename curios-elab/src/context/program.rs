@@ -4,12 +4,12 @@
 
 use {
     crate::{Called, Classified, Error, Established, Law, Vectors, Witness},
-    curios_analysis::Graded,
     curios_common::{Mount, Qualifier, RootKind},
     curios_core::{
         Applications, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort, StructDecl,
         Term, Totality, UniverseContext, Variance, WitnessKey,
     },
+    curios_rules::Graded,
     std::{
         collections::{BTreeMap, BTreeSet},
         rc::Rc,

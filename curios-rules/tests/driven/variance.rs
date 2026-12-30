@@ -4,7 +4,6 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{Analyzed, held_levels, variance_vectors},
     curios_cert::Certifier,
     curios_common::Authored,
     curios_core::{
@@ -12,6 +11,7 @@ use {
         Level, LevelHead, StructDecl, Telescope, Term, UniverseContext, UniverseMetaId,
         UniverseParam, Variance,
     },
+    curios_rules::{Analyzed, held_levels, variance_vectors},
     std::collections::BTreeMap,
 };
 

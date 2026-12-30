@@ -14,13 +14,13 @@ test-support = []
 
 [dependencies]
 curios-abi = { workspace = true }
-curios-analysis = { workspace = true }
 curios-anf = { workspace = true }
 curios-archive = { workspace = true }
 # The certifier that certified a unit, which erasure reads every type it is directed by through (`Reader`).
 curios-cert = { workspace = true }
 curios-core = { workspace = true }
 curios-num = { workspace = true }
+curios-rules = { workspace = true }
 curios-common = { workspace = true }
 curios-tracing = { workspace = true }
 # The printer an erasure refusal spells its terms by.

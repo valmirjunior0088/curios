@@ -2,17 +2,17 @@
 //!
 //! Two intrinsics are equal when they are the same operation applied to convertible operands. That is a congruence rule rather than a computation rule — the computation already happened, since both sides arrived reduced and a foldable operation would have folded. Where an unsolved metavariable holds a side stuck it has not, and the rule is one way for the two to be equal, asked as [`Convert::convert_stuck_intrinsic`] asks it.
 //!
-//! The rule is stated *generically* rather than as one arm per operation, and once for both checkers: `curios-analysis`'s `convert_intrinsics` decides a pair by its constructors and reads the congruence off the traversal that defines an intrinsic's operands. A hand-written pair match over a roster of upwards of a hundred entries is a list whose omissions are silent — `convert` short-circuits on syntactic identity before reaching here, so a missing arm only surfaces on two spellings that are convertible without being identical, as a *hard mismatch* rather than a postponement. What this module keeps is the elaborator's own part: its preparation, its packed-literal view, and its discharge.
+//! The rule is stated *generically* rather than as one arm per operation, and once for both checkers: `curios-rules`'s `convert_intrinsics` decides a pair by its constructors and reads the congruence off the traversal that defines an intrinsic's operands. A hand-written pair match over a roster of upwards of a hundred entries is a list whose omissions are silent — `convert` short-circuits on syntactic identity before reaching here, so a missing arm only surfaces on two spellings that are convertible without being identical, as a *hard mismatch* rather than a postponement. What this module keeps is the elaborator's own part: its preparation, its packed-literal view, and its discharge.
 
 use {
     super::{Beside, Convert, Cut, Outcome as Compared, Settled, convert_under, split},
     crate::{Context, zonk_solved_term_metas},
-    curios_analysis::{By, IntrinsicDriver, Obligation, Outcome, convert_intrinsics},
     curios_core::{
         Build, Cost, Free, Global, Hearing, Intrinsic, Member, ReduceError, Reducer, Sequence,
         Subterm, Term, Universes,
     },
     curios_num::{Binary, Natural},
+    curios_rules::{By, IntrinsicDriver, Obligation, Outcome, convert_intrinsics},
     std::rc::Rc,
 };
 
@@ -27,7 +27,7 @@ enum Asked {
 }
 
 impl Convert {
-    /// Whether `this` and `that` are the same intrinsic operation on convertible operands, as far as the elaborator decides now — `curios-analysis`'s `convert_intrinsics`, the certifier's chain too, discharged the elaborator's way: a residual and what is left of a pair join the queue, and the levels compare by the elaborator's rule, which may constrain them.
+    /// Whether `this` and `that` are the same intrinsic operation on convertible operands, as far as the elaborator decides now — `curios-rules`'s `convert_intrinsics`, the certifier's chain too, discharged the elaborator's way: a residual and what is left of a pair join the queue, and the levels compare by the elaborator's rule, which may constrain them.
     ///
     /// **What an operation's operands would solve is a choice.** `<=` gives its operands back no more than a definition gives its arguments, and a rule may have rewritten one side before the two meet: `x <= 63` against `?a + 1 <= ?b` is `x < 64` against `?a < ?b`, and `?b` is no `63`. So a pair one of whose operands would solve something waits whole ([`Settled::Waits`]), for the term that awaits it to ask what its calls agree on ([`Convert::agree_at_a_step`]) and, where none do, for whatever it solves. What has one answer stands where the pair is first met: a residual, the parts of two sequences that open with a generator, and a type former's operands.
     pub fn convert_intrinsic(

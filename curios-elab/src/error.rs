@@ -11,7 +11,6 @@ use {
         Stopped, ToldConditions, bound_shown, evaluated_for_reader, goal_shown, made_by_own,
         reduce_by_name, refuted_arm, written,
     },
-    curios_analysis::{DeclaredPart, Undescended},
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, Symbol, variants,
     },
@@ -21,6 +20,7 @@ use {
         ReduceError, Shaped, Subterm, Term, UniverseConstraintOrigin, UniverseError, Universes,
         Unresolved, WitnessKey, WitnessRole, through_a_local_definition,
     },
+    curios_rules::{DeclaredPart, Undescended},
     curios_surface::{
         Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
         ReaderPosition, Rename, Spellable, Spelled, Spelling, Spellings, SyntaxName,

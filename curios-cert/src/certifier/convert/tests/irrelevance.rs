@@ -3,9 +3,9 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::By,
     curios_common::fill,
     curios_core::Term,
+    curios_rules::By,
 };
 
 /// Proof irrelevance: at a `Prop`-sorted type any two terms convert, *without* either being examined. This is what licenses erasure to drop proofs wholesale.

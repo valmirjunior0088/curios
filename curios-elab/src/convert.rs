@@ -44,7 +44,6 @@ use {
         Sought, Stated, function_stated, last_arguments, locals_outside_spines, metavar_origins,
         metavar_spines, read_outside_spines, zonk_solved_term_metas,
     },
-    curios_analysis::{By, arm_heads, member_named, restuck, unfold_kept_call, unfold_rec_apply},
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, Build, CalleeId, Carrier, Cases, Cost, Cursor,
@@ -55,6 +54,7 @@ use {
         Two, UniverseConstraintOrigin, UniverseError, Universes, Variance, Variant, keys_paired,
         paired,
     },
+    curios_rules::{By, arm_heads, member_named, restuck, unfold_kept_call, unfold_rec_apply},
     curios_surface::embed,
     curios_tracing::{Judgment, judged, profile, sample},
     std::{
@@ -1896,7 +1896,7 @@ impl Convert {
         );
         let former = this.is_type_former();
         let read = run.read_intrinsics(context, this, that)?;
-        if matches!(read, curios_analysis::Outcome::Unequal) {
+        if matches!(read, curios_rules::Outcome::Unequal) {
             return Ok(Settled::Decided(false));
         }
 

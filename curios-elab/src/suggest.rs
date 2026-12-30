@@ -18,12 +18,12 @@ use {
         Trivial, called_at, check, elaborate, entail, facts_in_scope, is_prop, open_payload,
         plain_labels, reduce_with, subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
     },
-    curios_analysis::{Invert, invert_indices},
     curios_common::Plicity,
     curios_core::{
         Apply, Build, Entrypoint, Free, Global, HeadKey, InductType, Item, MetavarId, StructType,
         Subterm, Term,
     },
+    curios_rules::{Invert, invert_indices},
     curios_surface::{Lowered, StructEntry, embed},
     std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 };

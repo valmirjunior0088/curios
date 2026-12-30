@@ -15,13 +15,13 @@ mod tests;
 
 use {
     crate::{Answered, Called, Law, Question},
-    curios_analysis::Graded,
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted},
     curios_core::{
         Abroad, Applications, Extent, Free, Global, Order, ParameterField, ReadersOf, Sharing,
         Subterm, Task, TaskEntry, TaskRecord, Term, Totality, Trace, Traverse, Var, Variance,
         Visit, WitnessKey, WrittenBinder,
     },
+    curios_rules::Graded,
     curios_surface::Lint,
     curios_tracing::profile,
     std::{

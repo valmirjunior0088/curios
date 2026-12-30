@@ -2,9 +2,9 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{ArmHeads, Driver, arm_heads},
     curios_cert::{Certifier, test_support::*},
     curios_core::Subterm,
+    curios_rules::{ArmHeads, Driver, arm_heads},
 };
 
 /// `/Holds` is `/Top` or `/Bottom` by its argument, `/Pick` is a function type in one arm alone, `/Pair` a tuple type in one, `/Kind` is a number's type or a list's, `/Alias` is one type alone, and `/Id` is whatever it is handed; `/far` walks two hundred thousand steps, past what a certifier here is given.

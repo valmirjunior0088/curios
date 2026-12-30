@@ -3,9 +3,9 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::By,
     curios_common::{Authored, fill},
     curios_core::{Global, Polarity, Term},
+    curios_rules::By,
 };
 
 /// Eta at a function type: `f` and `(x) => f(x)` are the same function, and neither side has to be written in the other's shape for conversion to see it.

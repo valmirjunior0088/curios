@@ -3,9 +3,9 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::Driver,
     curios_common::fill,
     curios_core::{Build, Exhaustion, Free, Reducer, Term},
+    curios_rules::Driver,
 };
 
 /// Assume `guard` holds, for the arm `inside` runs in.
@@ -175,7 +175,7 @@ fn a_question_is_answered_by_reduction_that_asks_nothing() {
 const PROVED: &str =
     "a: #NatType, bound: Prop, w: (n: #NatType, at: bound) -> #NatType, p1: bound, p2: bound";
 
-/// A guard answers a call under another proof of its bound, and so does a match on the call itself. `w(a, p2) < 10` is the scrutinee `w(a, p1) < 10` to the certifier's conversion, which reads no proof, and it names a proof the key does not: so it is no reduct of the key. The filter that keeps settlement rare (`curios_analysis::could_answer`) counts the binders a form reads that the key does not, and passes over one that is itself a proof.
+/// A guard answers a call under another proof of its bound, and so does a match on the call itself. `w(a, p2) < 10` is the scrutinee `w(a, p1) < 10` to the certifier's conversion, which reads no proof, and it names a proof the key does not: so it is no reduct of the key. The filter that keeps settlement rare (`curios_rules::could_answer`) counts the binders a form reads that the key does not, and passes over one that is itself a proof.
 ///
 /// `curios-elab`'s `reduce::question_tests` holds this proposition under this name, and `curios`'s `tests::respelling` puts the programs through both checkers.
 #[test]
@@ -235,7 +235,7 @@ fn a_binder_an_arguments_reduction_erases_is_read_past() {
     });
 }
 
-/// A form naming a binder the key does not beneath a lambda's binder is left to conversion: `u((x) => x + 0 * c) < 10` converts with the guard `u((x) => x) < 10`, comparing the two bodies in step, so the filter in front of an equation passes the body (`curios_analysis::could_answer`) and the guard's equation answers the form.
+/// A form naming a binder the key does not beneath a lambda's binder is left to conversion: `u((x) => x + 0 * c) < 10` converts with the guard `u((x) => x) < 10`, comparing the two bodies in step, so the filter in front of an equation passes the body (`curios_rules::could_answer`) and the guard's equation answers the form.
 ///
 /// `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]

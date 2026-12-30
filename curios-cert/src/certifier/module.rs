@@ -21,12 +21,12 @@ mod walk_tests;
 
 use {
     super::{Certifier, Counted, Error, carries_information, check, infer_type, sort_of},
-    curios_analysis::{Driver, group_totality},
     curios_core::{
         Bound, Build, DefinitionKind, Entry, Foreign, Free, Func, FuncType, Global, GroundSort,
         InductDecl, Intrinsic, Level, Probe, Quality, RecGroup, RecMemberScopes, Recursion,
         StructDecl, Subterm, Telescope, Term, UniverseContext, Universes, instantiate_qualities,
     },
+    curios_rules::{Driver, group_totality},
     curios_tracing::profile,
 };
 
@@ -435,8 +435,8 @@ pub fn check_rec_group(
 /// 6. Every constructor domain is well-sorted and sits at or below the family's declared level, with one rung of slack for the parameters — `check_signature`. This is the clause that keeps an inductive from containing the universe it lives in.
 /// 7. Every constructor states as many index targets as the family declares indices — `check_case_counts`.
 /// 8. Every index target inhabits the index telescope at the family's parameters — `check_constructed`. A target is read by inversion and by the arm rule, so this is the judgment that types it.
-/// 10. The declaration is strictly positive modulo polarity. That one is *deliberately* not here: an occurrence composes along a path across declarations, so it is decided over the whole set at once by [`positivity_vectors`](curios_analysis::positivity_vectors) rather than per entry.
-/// 11. Its variance vector calls no universe level irrelevant that a constructor payload, index target or index type mentions, except through a position itself irrelevant. Not here either, and for clause 10's reason: a level's variance composes through the families a telescope reaches, so a declaration's vectors are computed together by [`variance_vectors`](curios_analysis::variance_vectors) where the item is judged (`standing.rs`), which files them, compares two instances by them from then on, and refuses a carried vector that claims an irrelevance past them.
+/// 10. The declaration is strictly positive modulo polarity. That one is *deliberately* not here: an occurrence composes along a path across declarations, so it is decided over the whole set at once by [`positivity_vectors`](curios_rules::positivity_vectors) rather than per entry.
+/// 11. Its variance vector calls no universe level irrelevant that a constructor payload, index target or index type mentions, except through a position itself irrelevant. Not here either, and for clause 10's reason: a level's variance composes through the families a telescope reaches, so a declaration's vectors are computed together by [`variance_vectors`](curios_rules::variance_vectors) where the item is judged (`standing.rs`), which files them, compares two instances by them from then on, and refuses a carried vector that claims an irrelevance past them.
 ///
 /// # What is unspellable rather than checked
 ///

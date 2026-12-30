@@ -35,7 +35,6 @@ use {
         test_program_tail, zonk_arity, zonk_entry, zonk_published, zonk_solved_term_metas,
         zonk_sort,
     },
-    curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Authored, Candidates, Mount, Plicity, Qualifier, grown, recurse},
     curios_core::{
         Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
@@ -45,6 +44,7 @@ use {
         Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
         stamp_declaration_instance,
     },
+    curios_rules::{definition_applications, group_applications, group_totality},
     curios_surface::{Lowered, Minted, Node, Transient},
     curios_tracing::{profile, sample},
     std::{collections::BTreeSet, rc::Rc},

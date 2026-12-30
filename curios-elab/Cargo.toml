@@ -16,7 +16,7 @@ test-support = []
 curios-archive = { workspace = true }
 curios-common = { workspace = true }
 curios-tracing = { workspace = true }
-curios-analysis = { workspace = true }
+curios-rules = { workspace = true }
 curios-core = { workspace = true }
 curios-num = { workspace = true }
 # The printer a diagnostic spells its terms by, and the naming policy it spells them under.

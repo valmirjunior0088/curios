@@ -10,11 +10,11 @@ use {
         unless_never_taken,
     },
     crate::{Certifier, Counted, Error},
-    curios_analysis::{Invert, catch_all_tests, solve_indices},
     curios_core::{
         Atom, Build, Carrier, Entry, Free, InductType, Intrinsic, Keys, Nat, Term, goal_at,
     },
     curios_num::Binary,
+    curios_rules::{Invert, catch_all_tests, solve_indices},
 };
 
 /// Which arm of an elimination is entered.

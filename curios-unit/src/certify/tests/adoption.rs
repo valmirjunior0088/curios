@@ -421,7 +421,7 @@ fn walked_whole(declarations: &Declarations) -> Rechecked<Declarations> {
 
 /// `Big : (i: Type 5) -> Type 6` with one case aiming at `${target}`, and `f(X: ${assumed}, b: Big(X)) -> X = match b at X | big() => ${body} end`.
 ///
-/// The arm's index inversion would refine `X`, an outer binder assumed at `${assumed}`, to the target, and keeps the refinement only where the judge holds the target's sort below the variable's (`curios_analysis::invert`'s `fits_its_variable`). Kept, the arm's goal is the target, which `Type 3` inhabits where the target is `L` or `Type 4`; dropped, the goal stays the abstract `X` and nothing does.
+/// The arm's index inversion would refine `X`, an outer binder assumed at `${assumed}`, to the target, and keeps the refinement only where the judge holds the target's sort below the variable's (`curios_rules::invert`'s `fits_its_variable`). Kept, the arm's goal is the target, which `Type 3` inhabits where the target is `L` or `Type 4`; dropped, the goal stays the abstract `X` and nothing does.
 const REFINING: &str = r#"
 induct /Big: (i: #{level = 5} Type) -> pub #{level = 6} Type
 | big(): (${target})

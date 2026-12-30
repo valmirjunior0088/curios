@@ -616,7 +616,6 @@ version = "0.17.2"
 dependencies = [
  "clap",
  "curios-abi",
- "curios-analysis",
  "curios-anf",
  "curios-archive",
  "curios-binaryen",
@@ -640,6 +639,7 @@ dependencies = [
  "curios-prelude",
  "curios-prelude-build",
  "curios-profile",
+ "curios-rules",
  "curios-surface",
  "curios-tracing",
  "curios-unit",
@@ -655,19 +655,6 @@ name = "curios-abi"
 version = "0.17.2"
 dependencies = [
  "curios-archive",
-]
-
-[[package]]
-name = "curios-analysis"
-version = "0.17.2"
-dependencies = [
- "curios-analysis",
- "curios-archive",
- "curios-cert",
- "curios-common",
- "curios-core",
- "curios-num",
- "curios-tracing",
 ]
 
 [[package]]
@@ -722,10 +709,10 @@ dependencies = [
 name = "curios-cert"
 version = "0.17.2"
 dependencies = [
- "curios-analysis",
  "curios-common",
  "curios-core",
  "curios-num",
+ "curios-rules",
  "curios-surface",
  "curios-tracing",
 ]
@@ -784,12 +771,12 @@ dependencies = [
 name = "curios-elab"
 version = "0.17.2"
 dependencies = [
- "curios-analysis",
  "curios-archive",
  "curios-cert",
  "curios-common",
  "curios-core",
  "curios-num",
+ "curios-rules",
  "curios-surface",
  "curios-tracing",
 ]
@@ -811,13 +798,13 @@ name = "curios-erase"
 version = "0.17.2"
 dependencies = [
  "curios-abi",
- "curios-analysis",
  "curios-anf",
  "curios-archive",
  "curios-cert",
  "curios-common",
  "curios-core",
  "curios-num",
+ "curios-rules",
  "curios-surface",
  "curios-tracing",
 ]
@@ -1000,6 +987,19 @@ dependencies = [
  "prost-build",
  "prost-types",
  "protox",
+]
+
+[[package]]
+name = "curios-rules"
+version = "0.17.2"
+dependencies = [
+ "curios-archive",
+ "curios-cert",
+ "curios-common",
+ "curios-core",
+ "curios-num",
+ "curios-rules",
+ "curios-tracing",
 ]
 
 [[package]]

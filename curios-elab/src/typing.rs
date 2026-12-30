@@ -19,16 +19,16 @@ use {
         asks_for_its_bound, at_one_instance, called_parts, check_is_sort, declared_quality,
         is_prop_under, key_spelling, method_type, sort_of, sort_of_in, tuple_literal,
     },
-    curios_analysis::{
-        Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
-        scrutinee_solution, solve_indices, unfold_kept_call, unfold_rec_apply, written_as_a_case,
-    },
     curios_common::{Plicity, Symbol},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Enter, Entry, Exhaustion, Extent, Free,
         Func, FuncType, Global, HeadKey, Intrinsic, Keys, Mention, Metavar, MetavarId,
         MetavarOrigin, MetavarSpine, Names, Probe, Quality, ReduceError, Reducer, Sort, Subterm,
         Telescope, Term, Traverse, Universes, Visit, former_marks,
+    },
+    curios_rules::{
+        Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
+        scrutinee_solution, solve_indices, unfold_kept_call, unfold_rec_apply, written_as_a_case,
     },
     curios_surface::{Lowered, Method, Node, Transient, embed},
     curios_tracing::profile,
@@ -2381,7 +2381,7 @@ fn retry_checking(
 /// - a `Var` reduces to the value (`refine`), and a local `let` is refined through its definition alone: the certifier reads a scrutinee by value, so the definition is what it matches on, and a name refined beside it could come to disagree with it;
 /// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)`, or a projection, which a `Bool`/`Nat` match on a tuple field, a character's code or a string's bytes scrutinizes — is recorded in the term-keyed scrutinee store (`refine_scrutinee`) under its key, which reads the local definitions it names by value (`key_spelling`). An occurrence spelled otherwise is met at the entry's reduced spelling. Where it already stands for another term, or its case does, the equation is recorded between the two ends instead (`Context::record_unless_as_written`).
 ///
-/// A scrutinee's *indices* are not refined here: an arm solves their equations with `curios_analysis::solve_indices`, the certifier's own function, and records the variables it solves. Keying a non-variable index — a constructor, a stuck application — as an equation on the index itself would record the reverse of what the inverter pins, or a fact the certifier does not have.
+/// A scrutinee's *indices* are not refined here: an arm solves their equations with `curios_rules::solve_indices`, the certifier's own function, and records the variables it solves. Keying a non-variable index — a constructor, a stuck application — as an equation on the index itself would record the reverse of what the inverter pins, or a fact the certifier does not have.
 ///
 /// Nothing is recorded under a spelling the recording rule refuses ([`Context::records_of`]), one that names neither a local nor a loop — judged on the scrutinee as the certifier spells it, its local definitions substituted and the variables the arms around it refined spelled as their values ([`Context::certifier_spelling`]), and again on each spelling the term-keyed store would hold: an equation one checker records and the other does not reads a dead arm two ways.
 ///

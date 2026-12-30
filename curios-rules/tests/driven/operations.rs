@@ -2,10 +2,10 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{Answered, answers},
     curios_cert::{Certifier, convert},
     curios_common::Authored,
     curios_core::{Build, Free, Global, Intrinsic, Level, Nat, Reducer, Term},
+    curios_rules::{Answered, answers},
 };
 
 /// A type, and one operation over it.

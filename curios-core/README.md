@@ -1,6 +1,6 @@
 # curios-core
 
-Curios/Core: the term representation both checkers build on — what a term *is*, with no rule that judges one — including the intrinsic folds and the closed machine. The judgments live on either side: `curios-analysis` holds the rules both checkers run, `curios-cert` the certifier that only checks, `curios-elab` everything that makes Curios work, and all three depend on this crate with none of those dependencies reversing ([An independent certifier re-checks what the elaborator accepts](../documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md)). The steps each operation of a carrier takes by its defining equations are this crate's, and no law beside them is ([Conversion computes, and the library proves the ring](../documentation/design/arithmetic/conversion-computes-and-the-library-proves-the-ring.md)). Local architecture belongs to the crate rustdoc.
+Curios/Core: the term representation both checkers build on — what a term *is*, with no rule that judges one — including the intrinsic folds and the closed machine. The judgments live on either side: `curios-rules` holds the rules both checkers run, `curios-cert` the certifier that only checks, `curios-elab` everything that makes Curios work, and all three depend on this crate with none of those dependencies reversing ([An independent certifier re-checks what the elaborator accepts](../documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md)). The steps each operation of a carrier takes by its defining equations are this crate's, and no law beside them is ([Conversion computes, and the library proves the ring](../documentation/design/arithmetic/conversion-computes-and-the-library-proves-the-ring.md)). Local architecture belongs to the crate rustdoc.
 
 ## Design
 
@@ -54,7 +54,7 @@ Curios/Core: the term representation both checkers build on — what a term *is*
 
 ### Solving and satisfiability part company here
 
-**Decision.** A `UniverseContext` is data. Inferring the instance a program meant is the elaborator's universe solver's; deciding whether the resulting constraint set is satisfiable is `curios-analysis`'s, by one procedure that both checkers call (`satisfiable`).
+**Decision.** A `UniverseContext` is data. Inferring the instance a program meant is the elaborator's universe solver's; deciding whether the resulting constraint set is satisfiable is `curios-rules`'s, by one procedure that both checkers call (`satisfiable`).
 
 **Rationale.** Inferring an instance is inference over that data, so it sits with the elaborator. Deciding satisfiability admits a program, and is a function of the constraint set with one answer, so it sits with the rules both checkers run, where [`curios-cert`'s README](../curios-cert/README.md#the-universe-decisions-are-the-shared-layers) argues it: the second opinion on levels stands in which constraints each checker collects.
 

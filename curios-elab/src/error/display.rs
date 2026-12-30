@@ -16,9 +16,6 @@ use {
         Again, Answer, Case, Conclusion, Held, MemberWanted, OpenedBy, Origin, Refusal, RuledOut,
         Stands, Stopped, UnshownMember, Valued,
     },
-    curios_analysis::{
-        Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
-    },
     curios_common::{
         Code, DEFECT_LINE, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style,
         series,
@@ -26,6 +23,9 @@ use {
     curios_core::{
         ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, LawAsked, Mention, Size,
         Subterm, Term, WitnessKey, WitnessRole,
+    },
+    curios_rules::{
+        Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
     curios_surface::{Anchors, Lowered, Spellable, Spelling, written_operator},
     std::{fmt, rc::Rc},

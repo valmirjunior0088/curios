@@ -80,12 +80,12 @@ use {
         convert, elaborate, expect, is_prop, one_once_joined, reduce_with, refine_case, resolves,
         unfolded_to, unfolded_with, zonk_solved_term_metas,
     },
-    curios_analysis::WeakHeadHost,
     curios_common::{InfixOp, Plicity, Said, recurse},
     curios_core::{
         Apply, Build, Cost, Exhaustion, Field, Free, Global, Instance, Intrinsic, Probe, Proj,
         Subterm, Term, Universes,
     },
+    curios_rules::WeakHeadHost,
     curios_surface::{Embed, EqlSyntax, Lowered, SyntaxName, embed},
     curios_tracing::{profile, sample},
 };

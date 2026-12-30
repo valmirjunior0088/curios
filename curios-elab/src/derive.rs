@@ -26,7 +26,6 @@ use {
         reduce_with, solve_case_indices,
     },
     crate::{SortReader, differ, is_prop_in, same_uncommitted},
-    curios_analysis::Invert,
     curios_common::{InfixOp, Plicity, Qualifier, Symbol},
     curios_core::{
         Atom, Bound, Build, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
@@ -34,6 +33,7 @@ use {
         Telescope, Term, WantedPremise, WitnessOrigin, WitnessRole,
     },
     curios_num::{Binary, Natural},
+    curios_rules::Invert,
     curios_surface::{
         CmpDerivation, ConceptMethod, Derivation, EntryLabel, EqlSyntax, EqualitySyntax,
         HashDerivation, KeyDerivation, Lowered, Numeral, OrdDerivation, ProofSyntax,

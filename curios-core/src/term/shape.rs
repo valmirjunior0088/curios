@@ -233,7 +233,7 @@ pub struct Match<T: Shaped = Term> {
     pub cases: Cases<T>,
 }
 
-/// What one case substitutes in a goal: each *variable* actual index for its target, and a variable scrutinee for the case's value. A repeated index variable takes its first target, exactly as an abstraction label binds it once; an expression index or scrutinee has nothing to substitute and is absent. It states the goal and nothing else: the locals an arm re-types are the ones its case's whole solution reaches, which both checkers compute with `curios_analysis::retyped` — this set is narrower, and holds even for a case whose index equations clash, where the solution is empty.
+/// What one case substitutes in a goal: each *variable* actual index for its target, and a variable scrutinee for the case's value. A repeated index variable takes its first target, exactly as an abstraction label binds it once; an expression index or scrutinee has nothing to substitute and is absent. It states the goal and nothing else: the locals an arm re-types are the ones its case's whole solution reaches, which both checkers compute with `curios_rules::retyped` — this set is narrower, and holds even for a case whose index equations clash, where the solution is empty.
 pub fn case_substitution<'a>(
     head: &'a Term,
     actual_indices: &'a [Term],

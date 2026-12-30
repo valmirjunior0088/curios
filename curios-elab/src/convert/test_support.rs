@@ -4,13 +4,13 @@
 
 use {
     crate::{convert::convert_under, *},
-    curios_analysis::By,
     curios_common::Authored,
     curios_core::{
         Atom, Build, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Intrinsic,
         Level, Nat, ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
         UniverseMetaId, UniverseParam, Universes, Variance,
     },
+    curios_rules::By,
     curios_surface::SYNTAX,
     std::collections::BTreeSet,
 };

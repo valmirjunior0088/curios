@@ -2,10 +2,10 @@
 
 use {
     crate::*,
-    curios_analysis::TOTALITY_PARTS,
     curios_common::fill,
     curios_pipeline::{Judging, test_support::*},
     curios_profile::{Recorded, test_support::*, trace},
+    curios_rules::TOTALITY_PARTS,
     curios_surface::{Entrypoint, RootSource},
     std::fmt::Write,
 };

@@ -2,18 +2,18 @@
 //!
 //! Two intrinsics are equal when they are the same operation applied to convertible operands. That is a congruence rule rather than a computation rule — the computation already happened, since both sides arrived in weak-head normal form and a foldable operation would have folded.
 //!
-//! The rule is stated *generically* rather than as one arm per operation, and it is stated once for both checkers: `curios-analysis`'s `convert_intrinsics` decides a pair by its constructors and reads the congruence off the traversal that defines an intrinsic's operands, so a new operation is covered the moment it is representable. What this module keeps is the certifier's own discharge.
+//! The rule is stated *generically* rather than as one arm per operation, and it is stated once for both checkers: `curios-rules`'s `convert_intrinsics` decides a pair by its constructors and reads the congruence off the traversal that defines an intrinsic's operands, so a new operation is covered the moment it is representable. What this module keeps is the certifier's own discharge.
 
 use {
     super::{Pairs, by_lookup, compare},
     crate::{ByValue, Error},
-    curios_analysis::{IntrinsicDriver, Obligation, Outcome, convert_intrinsics},
     curios_core::Intrinsic,
+    curios_rules::{IntrinsicDriver, Obligation, Outcome, convert_intrinsics},
 };
 
 /// Whether `this` and `that` are the same intrinsic operation on convertible operands.
 ///
-/// The chain that decides the pair or leaves what is left to compare is `curios-analysis`'s `convert_intrinsics`, the elaborator's too. What is the certifier's is the discharge: a residual is compared by a lookup and each operand in order by what the chain says it is compared by, all inside the pairs the goal stands in, stopping at the first that fails.
+/// The chain that decides the pair or leaves what is left to compare is `curios-rules`'s `convert_intrinsics`, the elaborator's too. What is the certifier's is the discharge: a residual is compared by a lookup and each operand in order by what the chain says it is compared by, all inside the pairs the goal stands in, stopping at the first that fails.
 pub fn convert_intrinsic(
     certifier: &mut ByValue,
     pairs: &mut Pairs,

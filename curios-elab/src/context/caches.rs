@@ -20,13 +20,13 @@ mod test_support;
 use {
     super::{SolutionPrefix, Solutions},
     crate::{Binders, EveryPosition, QualityMark, Relation, UniverseSolver, UniverseStateToken},
-    curios_analysis::{By, HeldHeads},
     curios_common::{Entropy, Keyed},
     curios_core::{
         AsideAnswers, Bound, ClosedMemo, Free, Global, Level, LevelHead, Mention, Quality,
         QualityMetaId, RecursionAt, ReduceError, Sharing, Sort, Term, UniverseMetaId, lasting,
         rewrite_universe_qualities, substitute_universe_metas,
     },
+    curios_rules::{By, HeldHeads},
     curios_surface::Lowered,
     curios_tracing::sample,
     std::{
@@ -172,7 +172,7 @@ pub struct Caches {
     reduction_door: [HashMap<u64, Term>; 2],
     /// What the closed machine's runs have answered ([`ClosedMemo`]), one for each of the two reductions as the reducts have: each answer discarded and kept wherever a reduct of its life is.
     closed: [ClosedMemo; 2],
-    /// What a climb of each recursion found, by the recursion at the levels it was generalized to, whose name is the declaration's and holds no metavariable (`curios_analysis::held_pairs`): plain reduction of one reads the definitions alone, so it lives as a lasting reduct does, cleared with them.
+    /// What a climb of each recursion found, by the recursion at the levels it was generalized to, whose name is the declaration's and holds no metavariable (`curios_rules::held_pairs`): plain reduction of one reads the definitions alone, so it lives as a lasting reduct does, cleared with them.
     held: HashMap<RecursionAt, HeldHeads>,
     /// The sort of each type classified since the context was last written to — `sort_of_in`'s own answer, remembered so that a type whose graph shares a field is classified once per node where the walk alone classifies it once per path.
     ///

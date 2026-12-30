@@ -3,9 +3,9 @@
 use {
     super::{Atom, Integral},
     crate::{ClassAsked, ClassFound, Context, Error, asked_of_atoms},
-    curios_analysis::{Pairing, may_be_one},
     curios_common::recurse,
     curios_core::{Probe, Reducer, Term},
+    curios_rules::{Pairing, may_be_one},
     curios_tracing::profile,
     std::collections::{BTreeSet, HashMap},
 };

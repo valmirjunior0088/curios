@@ -26,7 +26,6 @@ use {
         reduce_with, refine_case, refuted_guard, resolved_for_display, solve_case_indices,
         stuck_on_metavar, subsume_outcome, undetermined_type, zonk_solved_term_metas,
     },
-    curios_analysis::{Invert, constructed, contracted, wholly_pinned},
     curios_common::{InfixOp, Plicity},
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, FreeMonoid, Global,
@@ -35,6 +34,7 @@ use {
         Two, Universes, Visit, goal_at, value_former,
     },
     curios_num::{Binary, Natural},
+    curios_rules::{Invert, constructed, contracted, wholly_pinned},
     curios_surface::{Lowered, Node, WrittenPlace, embed},
     curios_tracing::profile,
     std::{
@@ -1662,7 +1662,7 @@ impl SwitchSplit {
         )
     }
 
-    /// What any other value takes, past every one of `keys`. It refines nothing, so it is typed at the result at the scrutinee itself, in a frame where each key's test failed, as the certifier types it (`curios_analysis::catch_all_tests`), and is named by its key in `passed`.
+    /// What any other value takes, past every one of `keys`. It refines nothing, so it is typed at the result at the scrutinee itself, in a frame where each key's test failed, as the certifier types it (`curios_rules::catch_all_tests`), and is named by its key in `passed`.
     pub fn default(
         &self,
         context: &mut Context,

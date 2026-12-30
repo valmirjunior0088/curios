@@ -2,11 +2,10 @@
 //!
 //! The certifier *assumes* an item's [`UniverseContext`] while checking it — that is what lets a correct polymorphic definition through, since its recorded constraints are exactly the hypotheses its level questions need. An unsatisfiable set is therefore not a harmless oddity but a hypothesis set from which everything follows: `entails` starts proving whatever it is asked, `check_instance` stops discharging anything, and the universe discipline that keeps the paradox out stops applying.
 //!
-//! Both halves are decided once, on the data or in the shared layer. Whether a context is *closed* — every parameter index below the declared count and no level holding a metavariable — is [`UniverseContext::is_closed`], decided on the data it is about. Whether it is satisfiable is `curios-analysis`'s `satisfiable`, the decision both checkers read (`README.md`'s *The universe decisions are the shared layer's*).
+//! Both halves are decided once, on the data or in the shared layer. Whether a context is *closed* — every parameter index below the declared count and no level holding a metavariable — is [`UniverseContext::is_closed`], decided on the data it is about. Whether it is satisfiable is `curios-rules`'s `satisfiable`, the decision both checkers read (`README.md`'s *The universe decisions are the shared layer's*).
 
 use {
-    crate::Error, curios_analysis::satisfiable, curios_core::UniverseContext,
-    curios_tracing::profile,
+    crate::Error, curios_core::UniverseContext, curios_rules::satisfiable, curios_tracing::profile,
 };
 
 /// What is wrong with a universe context a walk is about to assume, if anything.

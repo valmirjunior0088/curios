@@ -5,9 +5,9 @@
 use {
     super::{HeldFrames, Solutions},
     crate::UniverseSolver,
-    curios_analysis::Graded,
     curios_common::Entropy,
     curios_core::{Extent, Free, Global, MetavarId, Term},
+    curios_rules::Graded,
     std::{
         collections::{BTreeMap, BTreeSet},
         rc::Rc,

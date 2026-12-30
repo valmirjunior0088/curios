@@ -154,7 +154,7 @@ pub fn universe_parameter_census() {
     });
 }
 
-/// Which universe parameters of the prelude's families are irrelevant: each family's vector as the archive carries the one `curios-analysis`'s `variance_vectors` computed, a level either irrelevant or invariant. A change to how the walk reads a type moves a vector without refusing anything, so each family is read by its name and two records compare it.
+/// Which universe parameters of the prelude's families are irrelevant: each family's vector as the archive carries the one `curios-rules`'s `variance_vectors` computed, a level either irrelevant or invariant. A change to how the walk reads a type moves a vector without refusing anything, so each family is read by its name and two records compare it.
 ///
 /// # How to take it
 ///
@@ -222,7 +222,7 @@ pub fn family_variance_inventory() {
     });
 }
 
-/// How each of the prelude's families uses its parameters: each family's vector as the archive carries the one `curios-analysis`'s `positivity_vectors` computed, and a tally of the polarities over every parameter. A change to how the walk reads a type moves a vector without refusing anything, so each family is read by its name and two records compare it.
+/// How each of the prelude's families uses its parameters: each family's vector as the archive carries the one `curios-rules`'s `positivity_vectors` computed, and a tally of the polarities over every parameter. A change to how the walk reads a type moves a vector without refusing anything, so each family is read by its name and two records compare it.
 ///
 /// # How to take it
 ///

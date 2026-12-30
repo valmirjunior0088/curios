@@ -1,4 +1,4 @@
-//! The size-change obligation through a callback: a call in a lambda handed to a definition is graded where the definition applies the parameter the lambda stands for, as the summary `curios_analysis::group_applications` files states, and a parameter the definition uses any other way publishes nothing.
+//! The size-change obligation through a callback: a call in a lambda handed to a definition is graded where the definition applies the parameter the lambda stands for, as the summary `curios_rules::group_applications` files states, and a parameter the definition uses any other way publishes nothing.
 
 use {
     super::test_support::*,

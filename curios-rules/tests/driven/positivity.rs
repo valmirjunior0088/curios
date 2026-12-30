@@ -2,13 +2,13 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{Analyzed, Driver, PositivityRefusal, positivity_vectors},
     curios_cert::{Certifier, test_support::*},
     curios_common::{Authored, fill},
     curios_core::{
         Atom, Build, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Intrinsic,
         Level, Polarity, Telescope, Term, UniverseContext, Universes,
     },
+    curios_rules::{Analyzed, Driver, PositivityRefusal, positivity_vectors},
     std::collections::BTreeMap,
 };
 

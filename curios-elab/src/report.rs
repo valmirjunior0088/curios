@@ -21,7 +21,6 @@ use {
         takes_alone, unfolded_with, watched, writes_operation, written, written_monad,
         zonk_solved_term_metas,
     },
-    curios_analysis::{By, Undescended},
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Advance, Apply, Bound, Build, Cases, Enter, Entry, Exhaustion, Field, Free, Func, FuncType,
@@ -29,6 +28,7 @@ use {
         Quality, ReduceError, Sort, Struct, Subterm, Term, Traverse, Universes, Var, Variant,
         Visit, instantiate_universes,
     },
+    curios_rules::{By, Undescended},
     curios_surface::{
         InModule, Lowered, Method, Node, Spelling, Transient, carrier_former, embed,
         operation_declared, syn_call, written_operator,

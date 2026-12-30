@@ -19,12 +19,12 @@ use {
         Context, Error, Mode, abstract_occurrences, children, is_prop, reduce_with, unfolded_with,
         zonk_solved_term_metas,
     },
-    curios_analysis::another_case,
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Atom, Bound, Build, Cost, Free, Global, Intrinsic, Layer, Nat, Sequence, Subterm,
         Term, Traverse, Visit, value_former,
     },
+    curios_rules::another_case,
     curios_surface::{Lowered, Spellable, Spelling, SyntaxRegistry, embed},
     std::{
         cmp::Ordering,

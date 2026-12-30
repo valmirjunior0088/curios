@@ -15,15 +15,15 @@ use {
     super::{
         Again, Certifier, Converted, Error, Settled, kept_spelling, names_a_loop, proof_parts,
     },
-    curios_analysis::{
-        By, Driver, Erased, HeldHeads, ReadsProofs, Reducts, another_case, built_by_a_call,
-        held_pairs, reduce_folded, resolved_spelling, unfold_kept_call,
-    },
     curios_common::recurse,
     curios_core::{
         Advance, Applications, Build, ClosedMemo, Cost, Free, Global, GroundSort, Hearing,
         InductDecl, Intrinsic, Level, Member, Polarity, Probe, RecursionAt, ReduceError, Reducer,
         StructDecl, Subterm, Term, Universes, Variance,
+    },
+    curios_rules::{
+        By, Driver, Erased, HeldHeads, ReadsProofs, Reducts, another_case, built_by_a_call,
+        held_pairs, reduce_folded, resolved_spelling, unfold_kept_call,
     },
     curios_tracing::profile,
     std::{mem, ops::Deref, rc::Rc},
@@ -67,7 +67,7 @@ impl<'s> Certifier<'s> {
         self.read_unfolded(terms, read)
     }
 
-    /// Read `term` as a graded call reads it ([`Certifier::read_graded`]), by plain reduction and with every equation in force withheld (`ByValue::withholding`), so a guard's operand and a call's argument are read as they are written. What an arm establishes of a size reaches the size order through [`SizeContext`](curios_analysis::SizeContext) alone, as it does in the elaborator, which grades a finished body by a walk that assumes no arm's equation.
+    /// Read `term` as a graded call reads it ([`Certifier::read_graded`]), by plain reduction and with every equation in force withheld (`ByValue::withholding`), so a guard's operand and a call's argument are read as they are written. What an arm establishes of a size reaches the size order through [`SizeContext`](curios_rules::SizeContext) alone, as it does in the elaborator, which grades a finished body by a walk that assumes no arm's equation.
     fn graded_plainly<T>(
         &mut self,
         term: &Term,
@@ -526,7 +526,7 @@ impl ByValue<'_, '_> {
         ))
     }
 
-    /// The binders `term` names that are themselves proofs: opened at a proposition, so conversion reads them nowhere, and a stuck form naming one the key of an equation does not may still be that key's term (`curios_analysis::could_answer`).
+    /// The binders `term` names that are themselves proofs: opened at a proposition, so conversion reads them nowhere, and a stuck form naming one the key of an equation does not may still be that key's term (`curios_rules::could_answer`).
     ///
     /// **Each binder is asked by the sort of its type**, where a stuck form naming it reaches the equations in force. The sort is remembered as every sort is, for as long as what it was read under stands ([`ByValue::sort_hit`]), and the answer with no binder: a type may be a proposition in one arm and data in the next. It is asked by plain reduction, which no question interrupts, and counted not a proof while it is being asked, so a type whose classification comes back to its own binder ends there, toward refusal: that stands for the asking alone and is taken back however the question ends. One no sort is read of is not known to be a proof here.
     pub(crate) fn proofs_named(&mut self, term: &Term) -> Result<Vec<Free>, ReduceError> {

@@ -1,4 +1,4 @@
-//! The analyses both Curios checkers run, and the seam they run behind.
+//! The rules both Curios checkers run, and the seam they run behind.
 //!
 //! Each is a total function of what it is handed — terms, declarations, a universe constraint set — and what differs between the two checkers' inputs arrives through [`Driver`]: reduction, the local context and unfolding through a local's definition, fresh binders, and the registry fallback for declarations outside the analyzed set. `curios-elab` implements it over its elaboration `Context`; `curios-cert` implements it over its `Certifier`. Why the rules are shared rather than duplicated, and what that costs, is `README.md`'s decision, and `documentation/design/soundness/` argues them on that understanding.
 //!
@@ -96,6 +96,6 @@ pub use entail::entails;
 mod satisfy;
 pub use satisfy::{model, satisfiable};
 
-// A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_analysis::test_support::Chain` says at its use site that the caller reached for scaffolding rather than product API. The path is the warning label.
+// A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_rules::test_support::Chain` says at its use site that the caller reached for scaffolding rather than product API. The path is the warning label.
 #[cfg(feature = "test-support")]
 pub mod test_support;

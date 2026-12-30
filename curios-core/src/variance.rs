@@ -1,6 +1,6 @@
 //! How two instances of one name compare in one universe level: a nominal type's, and a definition's.
 //!
-//! Representation, not analysis, for the reason `polarity` gives: the vector this describes is stored on `InductDecl`/`StructDecl` and on `Definition` and rides the prelude archive, so the type belongs with the entries that carry it, while what *computes* it stays in `curios-analysis`'s `variance`.
+//! Representation, not analysis, for the reason `polarity` gives: the vector this describes is stored on `InductDecl`/`StructDecl` and on `Definition` and rides the prelude archive, so the type belongs with the entries that carry it, while what *computes* it stays in `curios-rules`'s `variance`.
 
 use super::{Global, InductDecl, ParameterField, StructDecl};
 

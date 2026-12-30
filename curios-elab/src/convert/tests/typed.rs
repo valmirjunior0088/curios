@@ -3,13 +3,13 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_analysis::By,
     curios_common::{Authored, Plicity},
     curios_core::{
         Atom, Build, Cases, Constructors, Free, Global, GroundSort, InductDecl, Intrinsic, Level,
         Match, MetavarId, StructDecl, Subterm, Telescope, Term, UniverseContext, Universes,
         test_support::BuildMatch,
     },
+    curios_rules::By,
 };
 
 /// A stuck elimination is typed by its goal as written. So where a child is compared with no type, an elimination at a proposition converges with a variable at it and with an elimination of another scrutinee, and one at a record of units with a variable at it. The certifier's twin of this proposition shares the name.

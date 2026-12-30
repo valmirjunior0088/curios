@@ -1,6 +1,6 @@
 //! The size lattice, and the call matrices the size-change principle is stated over.
 //!
-//! Representation, not analysis. A matrix grades what one call or one application hands against what its caller was handed, and composition is the (join, compose) semiring over [`Size`]: the best relation reachable through any intermediate position. Nothing here reads a term: what an argument *is* is `curios-analysis`'s `Shape`'s question, grading it against a parameter `Shape::against`'s, and closing a group's calls to a verdict `decide`'s. A matrix belongs here because a certifier's record stores the ones a definition's applications are graded by, as a registry entry's [`Polarity`](crate::Polarity) vector is stored beside it.
+//! Representation, not analysis. A matrix grades what one call or one application hands against what its caller was handed, and composition is the (join, compose) semiring over [`Size`]: the best relation reachable through any intermediate position. Nothing here reads a term: what an argument *is* is `curios-rules`'s `Shape`'s question, grading it against a parameter `Shape::against`'s, and closing a group's calls to a verdict `decide`'s. A matrix belongs here because a certifier's record stores the ones a definition's applications are graded by, as a registry entry's [`Polarity`](crate::Polarity) vector is stored beside it.
 
 #[cfg(test)]
 mod tests;

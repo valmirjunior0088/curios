@@ -3,13 +3,13 @@
 use {
     crate::convert::test_support::*,
     crate::{test_support::recursion, *},
-    curios_analysis::By,
     curios_common::Authored,
     curios_core::{
         Build, Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, GroundSort,
         InductDecl, Intrinsic, Level, Match, MetavarId, RecMember, StructDecl, StructType, Subterm,
         Telescope, Term, UniverseContext, Universes, test_support::BuildMatch,
     },
+    curios_rules::By,
 };
 
 #[test]

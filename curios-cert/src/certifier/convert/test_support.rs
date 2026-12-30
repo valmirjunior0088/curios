@@ -5,9 +5,9 @@
 use {
     super::{Pairs, compare},
     crate::{test_support::*, *},
-    curios_analysis::By,
     curios_common::fill,
     curios_core::Term,
+    curios_rules::By,
 };
 
 pub fn certifier() -> Certifier<'static> {

@@ -938,7 +938,7 @@ fn an_arms_own_equation_is_settled_with_the_equations_outside_it_in_view() {
     });
 }
 
-/// A reduct that *drops* a local is still reached, which is the direction `curios_analysis::could_answer` must not be strict in.
+/// A reduct that *drops* a local is still reached, which is the direction `curios_rules::could_answer` must not be strict in.
 ///
 /// The filter deciding whether a settlement is worth performing tests that every binder the candidate reads is one the key names, and that one-way test is the whole of what it can afford to claim: reduction may drop a local — the second projection of two, an argument a body ignores — while it can never introduce one, since it substitutes only closed definition bodies and subterms of the term it is reducing. Reading the test both ways, as "the candidate reads every local the key does", loses exactly this equation, and loses it silently: the arm simply stops refining.
 ///
@@ -1065,7 +1065,7 @@ fn declare_g(certifier: &mut Certifier) {
 
 /// A restated equation is recorded by the rule every equation is: one the solution leaves naming neither a local nor a loop is not.
 ///
-/// `g` is shown to end, so `g(n) < 5` at `n := 0` names neither, and an equation about such a term would leave the evaluation memos an entry resting on an equation the arm's exit retracts (`curios_analysis::records_case_equation`). The instance therefore stays the stuck term it is.
+/// `g` is shown to end, so `g(n) < 5` at `n := 0` names neither, and an equation about such a term would leave the evaluation memos an entry resting on an equation the arm's exit retracts (`curios_rules::records_case_equation`). The instance therefore stays the stuck term it is.
 #[test]
 fn a_restated_equation_naming_no_local_is_not_recorded() {
     let mut certifier = certifier();

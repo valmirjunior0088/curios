@@ -9,7 +9,7 @@ A stuck term is spelled one way:
 - **A comparison** is spelled from the moment it enters Core with the heads its carrier's `/sys` rows build: `a >= b` as `b <= a`, and at `Flt` `a > b` as `b < a`, so no representation below the rows has a `Gt` or `Ge` head; and at `Nat` and `Int`, `a < b` as the `a + 1 <= b` `/std`'s `lt` defines and `a != b` as the `Bool/not(a == b)` it elaborates to, so Curios/Core has no head for a strict order or a disequality of either, and a report writes each back as the operator that elaborates to it.
 - **A power** stands over an exponent no successor is read off, whatever its base, and a left shift by a symbolic count is that power times its value, `shl(x, m)` being `pow(2, m) * x`.
 - **A sum and a product** stand as they were written once their steps are taken, and nothing puts their operands in an order.
-- **A refinement probe that misses the written key** is put to conversion, which says whether it is the guard's scrutinee (`curios-analysis`'s `answers`).
+- **A refinement probe that misses the written key** is put to conversion, which says whether it is the guard's scrutinee (`curios-rules`'s `answers`).
 
 A step a definition takes is a row of `curios`'s `tests::laws::written`, put to both checkers as an `Eq/refl()` proof at every carrier it reaches, beside the laws neither takes and the controls that are no law; a value grid in `curios-core` holds each step to ground truth at closed values, and `tests::laws::audit` holds the seeds of conversion reversed, chained and at compound terms. A count or a cap is the operation's, never the host's.
 

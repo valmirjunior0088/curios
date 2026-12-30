@@ -840,7 +840,7 @@ impl<'s> Frames<'s> {
         *frame.filter_windows.borrow_mut() = Default::default();
     }
 
-    /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). The entry's `key` is the cheap key (by value, nothing of it reduced), which a settlement reduces; `original` is the scrutinee as written; `value` is what the key stands for. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because an equation is recorded between the ends of its two sides (`curios_analysis::recorded_equation`). The façade clears the caches first.
+    /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). The entry's `key` is the cheap key (by value, nothing of it reduced), which a settlement reduces; `original` is the scrutinee as written; `value` is what the key stands for. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because an equation is recorded between the ends of its two sides (`curios_rules::recorded_equation`). The façade clears the caches first.
     pub fn refine_scrutinee(&mut self, entry: ScrutineeEntry) {
         let frame = self.innermost();
         let place = register(frame, entry);

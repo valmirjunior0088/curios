@@ -9,11 +9,11 @@ use {
         AskedAt, Context, Conversion, Converted, Error, Opened, ScrutineeEntry, Settled,
         UniverseStateToken, zonk_solved_term_metas,
     },
-    curios_analysis::HeldHeads,
     curios_common::Keyed,
     curios_core::{
         Bound, ClosedMemo, Exhaustion, Free, Level, RecursionAt, ReduceError, Sort, Subterm, Term,
     },
+    curios_rules::HeldHeads,
     curios_surface::{Lowered, Node, Transient},
 };
 
@@ -510,7 +510,7 @@ impl<'s> Context<'s> {
         self.typing.asking.plain()
     }
 
-    /// What a climb of `recursion` found earlier in this declaration, where the caches keep it: it was the declaration's and held no metavariable (`curios_analysis::held_pairs`).
+    /// What a climb of `recursion` found earlier in this declaration, where the caches keep it: it was the declaration's and held no metavariable (`curios_rules::held_pairs`).
     pub(crate) fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         self.typing.caches.held_kept(recursion)
     }

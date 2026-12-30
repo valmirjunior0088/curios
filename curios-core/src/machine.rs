@@ -8,7 +8,7 @@
 //!
 //! # What the machine refuses to see
 //!
-//! The entry gate is [`accelerable`] — no local frees and no metavariables, two bits cached per node — and, of its hosts, whether an equation in view may answer the term. The machine reads no equation. Both checkers record one only under a spelling that names a local or a loop, a recursion not shown to end (`curios_analysis::records_case_equation`), and each host runs the machine on a closed term wherever it stands but for one that names a loop while an equation in view speaks of one, which is the recursive strategy's there. Which of the two takes a term follows from the term and the view alone, and that is also what gives a closed term one reduct in a view: evaluated by the machine inside an arm and by the recursive strategy outside it, it would reach the same value spelled two ways, and a remembered reduct, or a solution spelled from one, would follow which of the two was asked first. A term that fails the gate takes the ordinary recursive strategy, unchanged.
+//! The entry gate is [`accelerable`] — no local frees and no metavariables, two bits cached per node — and, of its hosts, whether an equation in view may answer the term. The machine reads no equation. Both checkers record one only under a spelling that names a local or a loop, a recursion not shown to end (`curios_rules::records_case_equation`), and each host runs the machine on a closed term wherever it stands but for one that names a loop while an equation in view speaks of one, which is the recursive strategy's there. Which of the two takes a term follows from the term and the view alone, and that is also what gives a closed term one reduct in a view: evaluated by the machine inside an arm and by the recursive strategy outside it, it would reach the same value spelled two ways, and a remembered reduct, or a solution spelled from one, would follow which of the two was asked first. A term that fails the gate takes the ordinary recursive strategy, unchanged.
 //!
 //! # How the machine differs from the recursive strategy, and why each difference is safe
 //!
@@ -226,7 +226,7 @@ pub fn weak_head_value(term: &Term) -> bool {
             || matches!(&**term, Subterm::Intrinsic(Intrinsic::List { .. })) && settled(term))
 }
 
-/// Whether `term` is a former reduction leaves as it is, whatever it mentions: a sort, a function, tuple, structure or inductive type, a tuple, a structure literal or a constructor applied. Its case is read off it, so no arm's equation is recorded under it (`curios-analysis`'s `records_case_equation`).
+/// Whether `term` is a former reduction leaves as it is, whatever it mentions: a sort, a function, tuple, structure or inductive type, a tuple, a structure literal or a constructor applied. Its case is read off it, so no arm's equation is recorded under it (`curios-rules`'s `records_case_equation`).
 pub fn value_former(term: &Term) -> bool {
     matches!(
         &**term,

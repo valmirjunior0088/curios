@@ -103,12 +103,12 @@ use {
         Classified, Established, Helping, Published, Witness, ZonkPass, zonk,
         zonk_solved_term_metas,
     },
-    curios_analysis::Graded,
     curios_common::Qualifier,
     curios_core::{
         Bound, Build, DEFAULT_BUDGET, DefinitionKind, Extent, Free, Global, Item, MetavarSpine,
         Nominal, Places, Subterm, Term, UniverseContext, Universes, WrittenBinder,
     },
+    curios_rules::Graded,
     curios_surface::{Imports, InModule, Mints, ProofAsked, SyntaxRegistry},
     std::{
         collections::{BTreeMap, BTreeSet},

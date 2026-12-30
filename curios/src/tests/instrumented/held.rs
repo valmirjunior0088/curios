@@ -2,9 +2,9 @@
 
 use {
     crate::*,
-    curios_analysis::GROUP_HELD,
     curios_pipeline::{Judging, test_support::*},
     curios_profile::{Recorded, test_support::*, trace},
+    curios_rules::GROUP_HELD,
     curios_surface::{Entrypoint, RootSource},
 };
 

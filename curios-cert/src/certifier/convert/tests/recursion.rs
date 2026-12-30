@@ -3,12 +3,12 @@
 use {
     crate::certifier::convert::{Pairs, convert_intrinsic, test_support::*},
     crate::{test_support::*, *},
-    curios_analysis::By,
     curios_common::{Authored, fill},
     curios_core::{
         Free, Global, Intrinsic, Level, Subterm, Term, UniverseConstraint, UniverseContext,
         UniverseParam, Variance,
     },
+    curios_rules::By,
 };
 
 /// `lower ≤ upper` between two of the item's own universe parameters, as `assume_universes` takes it.

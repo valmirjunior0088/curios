@@ -3,9 +3,9 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::Erased,
     curios_common::fill,
     curios_core::{Category, Cost, GroundSort, Level, ReduceError, UniverseContext},
+    curios_rules::Erased,
 };
 
 /// `P : Prop` and `D : Type`, each a family with no case: a base type at a known sort, which only the registry can say a nominal type is.

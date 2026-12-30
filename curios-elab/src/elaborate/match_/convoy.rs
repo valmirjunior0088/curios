@@ -26,9 +26,9 @@ use {
         refine_head, solve_case_indices, unfolded_where, unfolding, value_or_closed,
         with_parts_at_types,
     },
-    curios_analysis::Invert,
     curios_common::recurse,
     curios_core::{Bound, Build, Entry, Free, Global, InductType, Probe, Subterm, Term},
+    curios_rules::Invert,
     curios_surface::embed,
     std::{collections::HashSet, iter},
 };

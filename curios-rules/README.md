@@ -1,4 +1,4 @@
-# curios-analysis
+# curios-rules
 
 The rules both Curios checkers run, and the seam they run behind: the loop that takes a term to its weak-head form and the chain that forces a folded call, which spellings of a scrutinee carry an arm's case equation, index inversion and the singleton determination walk, what a case's solution re-types in its arm, the one reading of a term through local definitions, strict positivity and whether a struct's declaration reaches itself, which universe levels two instances of a nominal type may differ in and which a term's reduct holds, size-change totality's grading and closure, the erasure-shape queries the obligations are stated over, the chain conversion runs when two intrinsics meet, which two terms may be one, and the two decisions over a universe constraint set, entailment and satisfiability. It is where the elaborator, which invents, and the certifier, which only checks, must judge alike: with `curios-core` and `curios-num` it is the one layer through which a rule is one rule for both ([An independent certifier re-checks what the elaborator accepts](../documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md)). Both reach these rules through `Driver`/`Judge` rather than through each other; what each rule assumes belongs to [the soundness board](../documentation/design/soundness), and local architecture to the crate rustdoc.
 
@@ -24,11 +24,11 @@ Discovery is the one walk whose blindness the elaborator would admit by: a posit
 
 ### This is a crate so the elaborator reaches the rules and not the certifier
 
-**Decision.** The analyses are a crate of their own rather than part of `curios-cert`. The trusted base is unchanged by that: these rules admit terms, so they are inside it, and `cargo tree -p curios-cert --edges normal` enumerates them.
+**Decision.** The rules are a crate of their own rather than part of `curios-cert`. The trusted base is unchanged by that: these rules admit terms, so they are inside it, and `cargo tree -p curios-cert --edges normal` enumerates them.
 
-**Rationale.** Elaboration needs these analyses and not the certifier. In `curios-cert` they would make `curios-elab` depend on the certifier, and nothing but review would keep the elaborator from deciding by the certifier's own judgment, where the certifier's verdict is worth having as a second one ([An independent certifier re-checks what the elaborator accepts](../documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md)). Split, the crate graph holds it: this layer is what both checkers reach, and `curios-elab` takes `curios-cert` as a dev-dependency only, for the tests that put a fixture to both.
+**Rationale.** Elaboration needs these rules and not the certifier. In `curios-cert` they would make `curios-elab` depend on the certifier, and nothing but review would keep the elaborator from deciding by the certifier's own judgment, where the certifier's verdict is worth having as a second one ([An independent certifier re-checks what the elaborator accepts](../documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md)). Split, the crate graph holds it: this layer is what both checkers reach, and `curios-elab` takes `curios-cert` as a dev-dependency only, for the tests that put a fixture to both.
 
-**Rejected.** The analyses inside `curios-cert` behind an interface offered to the elaborator alone: the elaborator would still depend on the certifier's crate, and what keeps it from the certifier's judgment would be a convention the graph does not hold.
+**Rejected.** The rules inside `curios-cert` behind an interface offered to the elaborator alone: the elaborator would still depend on the certifier's crate, and what keeps it from the certifier's judgment would be a convention the graph does not hold.
 
 ### Level entailment is forward reasoning to a least model
 

@@ -10,7 +10,7 @@
 //!
 //! **The chain decides; each checker discharges.** What it cannot settle comes back — a residual pair or the congruence's operands — rather than being compared here, because the two checkers compare differently and must: the elaborator enqueues and may solve, while the certifier compares in order, inside the pairs its goal stands in. Nothing here calls a judgment.
 //!
-//! **Shared on the terms `curios-analysis` already states for itself.** The chain is a reading of the representation, and a second copy of it would be a second transcription of one function rather than a second opinion. What stays each checker's own is what does differ between them: the terms they are handed, how a residual is compared, and how levels are.
+//! **Shared on the terms `curios-rules` already states for itself.** The chain is a reading of the representation, and a second copy of it would be a second transcription of one function rather than a second opinion. What stays each checker's own is what does differ between them: the terms they are handed, how a residual is compared, and how levels are.
 
 use {
     crate::By,

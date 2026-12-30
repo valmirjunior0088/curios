@@ -2,9 +2,9 @@
 
 use {
     crate::{test_support::*, *},
-    curios_analysis::Erased,
     curios_common::{Authored, fill},
     curios_core::{Cost, Free, Global, InductType, ReduceError, Subterm, Term},
+    curios_rules::Erased,
     std::cell::RefCell,
 };
 

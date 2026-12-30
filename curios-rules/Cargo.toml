@@ -1,9 +1,9 @@
 [package]
-name = "curios-analysis"
+name = "curios-rules"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The analyses both Curios checkers run, behind the Driver/Judge seam or beside it: the weak-head loop and the forcing of a folded call, index inversion and the locals a case re-types, case-equation recording, strict positivity, a nominal type's universe variance, size-change totality, which half of the erased program a position belongs to, the chain conversion runs when two intrinsics meet, the classing of the atoms that chain reads, and the two decisions over a universe constraint set, entailment and satisfiability"
+description = "The rules both Curios checkers run, behind the Driver/Judge seam or beside it: the weak-head loop and the forcing of a folded call, index inversion and the locals a case re-types, case-equation recording, strict positivity, a nominal type's universe variance, size-change totality, which half of the erased program a position belongs to, the chain conversion runs when two intrinsics meet, the classing of the atoms that chain reads, and the two decisions over a universe constraint set, entailment and satisfiability"
 
 [lints]
 workspace = true
@@ -27,4 +27,4 @@ curios-cert = { workspace = true, features = ["test-support"] }
 # `fill!`, by which a fixture splices a value into text whose own braces stay single. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-common = { workspace = true, features = ["test-support"] }
 # This crate on itself, only to turn `test-support` on for its own tests: `tests/driven/` links the library as an external crate, so `#[cfg(test)]` inside the lib would not reach it and the feature is the only switch that does.
-curios-analysis = { path = ".", features = ["test-support"] }
+curios-rules = { path = ".", features = ["test-support"] }

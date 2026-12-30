@@ -30,16 +30,16 @@ mod tests;
 
 use {
     super::{ByValue, Certifier, Converted, Error, InductAt, concluded},
-    curios_analysis::{
-        Answered, By, answers, case_target_indices, member_named, pinned_instance,
-        reads_as_settled, restuck, unfold_spelling,
-    },
     curios_common::recurse,
     curios_core::{
         Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, FuncType, Global, Hearing,
         InductType, Instance, Inward, Lockstep, Match, Operand, Paired, Probe, Produced, Proj,
         ReduceError, Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         Universes, Variant, instantiate_universes, keys_paired, paired,
+    },
+    curios_rules::{
+        Answered, By, answers, case_target_indices, member_named, pinned_instance,
+        reads_as_settled, restuck, unfold_spelling,
     },
     curios_tracing::{judged, profile},
 };
@@ -1558,7 +1558,7 @@ fn compare_fields_at<B: Bound>(
     Ok(true)
 }
 
-/// The parts of `term` this checker's conversion compares at a proposition, by their identities (`curios_analysis::ReadsProofs`): an application's arguments at its head's telescope ([`spine_telescope`]), a constructor's parameters at its family's and its payload at its signature, a type former's parameters and indices at its arity and a struct literal's fields at the declaration's field telescope, each opened at the parts before it, and an operation's operands at its signature — the types [`compare_fields_at`] and the shared congruence compare each at, where irrelevance discharges a part unread. Empty where no lookup types the parts.
+/// The parts of `term` this checker's conversion compares at a proposition, by their identities (`curios_rules::ReadsProofs`): an application's arguments at its head's telescope ([`spine_telescope`]), a constructor's parameters at its family's and its payload at its signature, a type former's parameters and indices at its arity and a struct literal's fields at the declaration's field telescope, each opened at the parts before it, and an operation's operands at its signature — the types [`compare_fields_at`] and the shared congruence compare each at, where irrelevance discharges a part unread. Empty where no lookup types the parts.
 pub fn proof_parts(certifier: &mut ByValue, term: &Term) -> Result<Vec<usize>, Error> {
     match &**term {
         Subterm::Apply(apply) => {

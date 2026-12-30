@@ -1,6 +1,6 @@
 //! The elaborator's driver for the shared variance analysis: when it runs, and where its vectors live.
 //!
-//! The analysis itself lives in `curios-analysis/src/variance.rs` (see that module for the rule and its rationale) and is run by both checkers. It runs here once for each declaration, as a family's group finalizes, because a later item of the same declaration may compare two of its instances: that vector is kept on the context's registry entry, and it is the one the unit carries. The certifier computes its own over the finished declaration, and refuses an entry that carries an irrelevance past it.
+//! The analysis itself lives in `curios-rules/src/variance.rs` (see that module for the rule and its rationale) and is run by both checkers. It runs here once for each declaration, as a family's group finalizes, because a later item of the same declaration may compare two of its instances: that vector is kept on the context's registry entry, and it is the one the unit carries. The certifier computes its own over the finished declaration, and refuses an entry that carries an irrelevance past it.
 //!
 //! The same walk reads a definition, once, where its levels have closed ([`definition_vectors`]): which of them its value holds. A definition whose value is a struct or tuple literal is read a field at a time as well ([`field_variances`]), since a projection of it is that field's value, and one whose value is a field of one of its binders is marked so ([`parameter_field`]), since applied in full it is that field of its argument. Those vectors are the elaborator's alone, since the certifier decides two instances of a definition by unfolding them, so nothing holds them to a second reading.
 
@@ -9,15 +9,15 @@ use {
         Constructed, Context, Error, Opened, Vectors, is_proof_in, reduce_with,
         zonk_solved_term_metas,
     },
-    curios_analysis::{
-        Analyzed, VarianceVectors, answers_a_type, held_by, held_levels, variance_vectors,
-    },
     curios_common::Plicity,
     curios_core::{
         Bound, Build, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
         ParameterField, Proj, RecGroup, Struct, StructDecl, Subterm, Term, Totality, Tuple,
         UniverseContext, UniverseMetaId, UniverseParam, Variance, rewrite_universe_levels,
         universe_params,
+    },
+    curios_rules::{
+        Analyzed, VarianceVectors, answers_a_type, held_by, held_levels, variance_vectors,
     },
     curios_tracing::profile,
     std::{
@@ -293,7 +293,7 @@ fn definition_variances(
         .collect())
 }
 
-/// The levels the members of `group` hold, read once for the group where it is shown to end (`totality`): every level a member's body mentions as written beneath its own leading binders, joined over the members. A member's body names the group's members by its own bound locals, which carry no level, so two instances of the group unfold to terms apart only where a body mentions a level, and again only there one round further in — the least fixpoint `curios-analysis`'s `group_held` reads by forcing, read here with nothing reduced, so a body's closed computations, a formatter run on what an arm binds among them, are not run to read it. A mention counts wherever it stands, so it claims no more than the forced reading. `None` for a group not shown to end, whose unfolding neither checker makes, and which is read as written.
+/// The levels the members of `group` hold, read once for the group where it is shown to end (`totality`): every level a member's body mentions as written beneath its own leading binders, joined over the members. A member's body names the group's members by its own bound locals, which carry no level, so two instances of the group unfold to terms apart only where a body mentions a level, and again only there one round further in — the least fixpoint `curios-rules`'s `group_held` reads by forcing, read here with nothing reduced, so a body's closed computations, a formatter run on what an arm binds among them, are not run to read it. A mention counts wherever it stands, so it claims no more than the forced reading. `None` for a group not shown to end, whose unfolding neither checker makes, and which is read as written.
 pub fn group_levels(group: &RecGroup, totality: Totality) -> Option<BTreeSet<UniverseParam>> {
     totality.is_total().then(|| {
         group

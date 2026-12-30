@@ -10,13 +10,13 @@ use {
         argument_converts, asked_once, refused_before,
     },
     crate::{Context, Conversion, Met, applied_head, conjoins, disjoins, reduce_forced, stepped},
-    curios_analysis::{
-        By, Obligation, WeakHeadHost, member_named, step_let, two_literals, written_congruence,
-    },
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Build, Cost, Instance, Intrinsic, Inward, Match, MetavarOrigin, Proj, ReduceError,
         Reducer, Subterm, Term, instantiate_universes,
+    },
+    curios_rules::{
+        By, Obligation, WeakHeadHost, member_named, step_let, two_literals, written_congruence,
     },
     std::mem,
 };

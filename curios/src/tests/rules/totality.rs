@@ -196,7 +196,7 @@ fn a_field_applied_off_a_structure_is_descent() {
     .loops("/f", &[("=> f(y)", "=> f(S { next = () => Box/box(y) })")]);
 }
 
-/// `N`, a proposition whose one case holds a function answering an `N`, and `down`, a proof that goes down what that function answers, which is no larger than the function (`curios-analysis`'s `totality`).
+/// `N`, a proposition whose one case holds a function answering an `N`, and `down`, a proof that goes down what that function answers, which is no larger than the function (`curios-rules`'s `totality`).
 const DOWN: &str = r#"
         use /std/Bool/{False}
 
@@ -277,7 +277,7 @@ fn a_retained_walk_goes_down_what_a_datums_function_answers() {
 
 // The size order reads an arm's case for a `Prop`-sorted scrutinee as for any other (`refined_by_arm`), so a recursion descends on an inductive proposition's constructors, and a proof irrelevance holds equal to the scrutinee is then graded below it. What stands between that reading and a closed inhabitant of `False` is coverage, and this is the shape that asks for it: `Q`'s index is a proof, so irrelevance makes `Q(v)` and `Q(Wit/s(v))` one type and the recursive call on the payload is well typed, and `Q/nil()` inhabits `Q(Wit/s(Wit/triv()))` for the same reason — a proof of `Q` at the scrutinee's own type whose payload the descent reads as smaller.
 //
-// `drain` has no base case, so the forgery needs `nil`'s arm absent, and a proposition's two constructors never clash (`curios-analysis`'s `invert`, whose tag test fires only at a relevant family). So the arm is mandatory and has to inhabit `False`. The refusal is coverage's, not the size order's: a change that let a `Prop`-valued index excuse an omitted arm would hand this program the descent it already has. The control writes `nil`'s arm, at `True`.
+// `drain` has no base case, so the forgery needs `nil`'s arm absent, and a proposition's two constructors never clash (`curios-rules`'s `invert`, whose tag test fires only at a relevant family). So the arm is mandatory and has to inhabit `False`. The refusal is coverage's, not the size order's: a change that let a `Prop`-valued index excuse an omitted arm would hand this program the descent it already has. The control writes `nil`'s arm, at `True`.
 #[test]
 fn a_recursion_on_a_propositions_case_still_needs_the_arm_it_omits() {
     control(

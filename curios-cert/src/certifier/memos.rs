@@ -20,9 +20,9 @@
 
 use {
     super::Prefix,
-    curios_analysis::{By, HeldHeads},
     curios_common::Keyed,
     curios_core::{Bound, ClosedMemo, GroundSort, RecursionAt, Sharing, Term},
+    curios_rules::{By, HeldHeads},
     std::{collections::HashMap, hash::Hash, mem, rc::Rc},
 };
 
@@ -228,7 +228,7 @@ pub struct Memos {
     converted: [Lives<Compared, Converted>; 2],
     /// What the closed machine's runs have answered ([`ClosedMemo`]): a closed term's value is a function of the definition store, as the reduct of a term of the declaration's is, and lives the declaration with them. A memo that remembers nothing keeps one for a run ([`Memo::begin_closed_run`]), which the machine cannot do without: a fold over a neutral accumulator is linear by it.
     closed: ClosedMemo,
-    /// What a climb of each recursion found, by the recursion at the levels it was generalized to, whose name is the declaration's and holds no metavariable (`curios_analysis::held_pairs`): plain reduction of one reads the definition store alone, as the reduct of any such term does, and lives the declaration with them. Free on a hit, so two instances of a recursion compared again read the levels the first comparison climbed.
+    /// What a climb of each recursion found, by the recursion at the levels it was generalized to, whose name is the declaration's and holds no metavariable (`curios_rules::held_pairs`): plain reduction of one reads the definition store alone, as the reduct of any such term does, and lives the declaration with them. Free on a hit, so two instances of a recursion compared again read the levels the first comparison climbed.
     held: HashMap<RecursionAt, HeldHeads>,
     /// The canonical node of each local-free key the declaration's tables file and ask by ([`Memos::key`]).
     keys: Sharing,

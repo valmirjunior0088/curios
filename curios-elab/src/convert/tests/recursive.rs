@@ -3,12 +3,12 @@
 use {
     crate::convert::{Owed, posed, test_support::*},
     crate::{test_support::recursion, *},
-    curios_analysis::By,
     curios_core::{
         Build, DefinitionKind, Exhaustion, Free, Intrinsic, Level, RecGroup, RecMember, Recursion,
         Subterm, Telescope, Term, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,
         Universes, test_support::BuildMatch,
     },
+    curios_rules::By,
     curios_surface::SYNTAX,
     std::rc::Rc,
 };

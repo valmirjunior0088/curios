@@ -4,12 +4,12 @@
 
 use {
     crate::{Context, Loop, RouteStep, reduce_forced},
-    curios_analysis::{Undescended, stopped_at, unfold_kept_call, unfold_spelling},
     curios_common::recurse,
     curios_core::{
         Deduction, Free, Global, Intrinsic, Nat, Operand, Peeled, ReduceError, Subterm, Term,
         Totality, peel_intrinsic, peel_sequence,
     },
+    curios_rules::{Undescended, stopped_at, unfold_kept_call, unfold_spelling},
     std::collections::{HashSet, VecDeque},
 };
 

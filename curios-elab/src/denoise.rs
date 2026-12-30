@@ -7,12 +7,12 @@ mod tests;
 
 use {
     super::Context,
-    curios_analysis::contracted,
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Build, Cost, Enter, Free, Func, Global, Hearing, Intrinsic, Match, Member, NodeMemo,
         Proj, ReduceError, Reducer, Subterm, Term, Traverse, Universes, Visit, reduce_intrinsic,
     },
+    curios_rules::contracted,
     std::{
         cell::RefCell,
         collections::{HashMap, HashSet},

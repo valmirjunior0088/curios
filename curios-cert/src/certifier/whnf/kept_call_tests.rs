@@ -3,9 +3,9 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::test_support::*,
     curios_common::fill,
     curios_core::{Cost, RecursionAt, Reducer, Term, looks},
+    curios_rules::test_support::*,
     std::fmt::Write,
 };
 

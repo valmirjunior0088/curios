@@ -15,16 +15,16 @@ mod tests;
 
 use {
     super::{Arm, Certifier, Error, convert, one_instance},
-    curios_analysis::{
+    curios_core::{
+        Build, Carrier, Free, Global, Intrinsic, Names, Nat, RecGroup, Reducer, Subterm, Term,
+    },
+    curios_num::Natural,
+    curios_rules::{
         Answer, Applied, Call, FieldPlace, GroupParts, Measures, PartShape, Segment, SizeContext,
         Stored, base_part, binder_bounds, call_path, decide, grade, group_parts, handed,
         handed_member, handed_within, part_calls, refined_by_arm, relevance, ruled_out,
         stored_calls,
     },
-    curios_core::{
-        Build, Carrier, Free, Global, Intrinsic, Names, Nat, RecGroup, Reducer, Subterm, Term,
-    },
-    curios_num::Natural,
     std::{collections::BTreeSet, iter, mem},
 };
 

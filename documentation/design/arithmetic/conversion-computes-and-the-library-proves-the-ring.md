@@ -15,7 +15,7 @@ What reads arithmetic, and where it lives:
 
 - `curios-num`: the concrete carriers and their scalar semantics.
 - `curios-core`: the steps, each charged before it is taken, and what a comparison of two stuck operations concludes by computation alone (`peel_intrinsic`): two literals, the successors two naturals share, nought against a successor, and two sequences by their elements.
-- `curios-analysis`: `convert_intrinsics`, the chain both checkers run when two operations meet, which calls no judgment and hands back the operand pairs that are left; and inversion, which reads the same steps and no more, so an index equation teaches an arm what a constructor decides and nothing a law says.
+- `curios-rules`: `convert_intrinsics`, the chain both checkers run when two operations meet, which calls no judgment and hands back the operand pairs that are left; and inversion, which reads the same steps and no more, so an index equation teaches an arm what a constructor decides and nothing a law says.
 - `curios-elab`: the polynomial. The prover reads a sum, a product and a difference as one over atoms, straight off the terms, two atoms one where the elaborator's conversion says so, and writes its certificate over the sides as the scope states them ([A bound that follows from the facts in scope is proved by the elaborator](a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md)). No normal form is a term, and nothing below the elaborator holds one.
 
 **Rationale.**

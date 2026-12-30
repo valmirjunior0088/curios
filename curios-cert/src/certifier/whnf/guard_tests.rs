@@ -3,9 +3,9 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::RESOLVED_SPELLING_LAYERS,
     curios_common::fill,
     curios_core::{Cost, Exhaustion, Reducer, Term},
+    curios_rules::RESOLVED_SPELLING_LAYERS,
 };
 
 /// `witness`, a structure of one method comparing two numbers by `${compared}`: the stand-in for a dispatch, projected and applied as elaboration spells a concept call.
@@ -168,7 +168,7 @@ fn a_dispatch_deeper_than_the_layers_opened_resolves_to_nothing() {
         let [guard, comparison] = dispatched_through(&mut certifier, layers);
 
         (
-            certifier.reading(|certifier| curios_analysis::resolved_spelling(certifier, &guard)),
+            certifier.reading(|certifier| curios_rules::resolved_spelling(certifier, &guard)),
             comparison,
         )
     };
@@ -253,7 +253,7 @@ fn an_operand_with_no_value_is_compared_as_written() {
     );
 
     assert_eq!(
-        certifier.reading(|certifier| { curios_analysis::canonical_operands(certifier, &probe) }),
+        certifier.reading(|certifier| { curios_rules::canonical_operands(certifier, &probe) }),
         Ok(probe)
     );
 }

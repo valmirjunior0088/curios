@@ -2,8 +2,8 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{Circuit, CircuitCall, CircuitParam, CircuitPart, Undescended, graded},
     curios_core::{Build, CallMatrix, Free, Intrinsic, RecGroup, RecMember, Size, Term},
+    curios_rules::{Circuit, CircuitCall, CircuitParam, CircuitPart, Undescended, graded},
 };
 
 /// A member of a group a test binds, its parameters all at `Nat` and so its result.

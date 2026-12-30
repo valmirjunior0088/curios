@@ -7,10 +7,10 @@
 use {
     super::{Demanded, Eraser, Outcome, demanded_type},
     crate::{Error, Sorts, emitted, reduced, registered_family},
-    curios_analysis::{case_target_indices, pinned_by_targets},
     curios_cert::{Arm, Reader},
     curios_core::Build,
     curios_num::Natural,
+    curios_rules::{case_target_indices, pinned_by_targets},
     std::collections::HashMap,
 };
 

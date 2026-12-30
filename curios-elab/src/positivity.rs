@@ -1,12 +1,12 @@
 //! The elaborator's driver for the shared strict-positivity analysis.
 //!
-//! The analysis itself lives in `curios-analysis/src/positivity.rs` (see that module for the rule and its rationale) and is run by both checkers; what belongs here is the driving: which declarations are analyzed (the ones a declaration declares, as it is published), where the vectors are persisted (the registry entries, which a stored unit carries), and how a refusal is rendered (an [`Error`] naming the offending part).
+//! The analysis itself lives in `curios-rules/src/positivity.rs` (see that module for the rule and its rationale) and is run by both checkers; what belongs here is the driving: which declarations are analyzed (the ones a declaration declares, as it is published), where the vectors are persisted (the registry entries, which a stored unit carries), and how a refusal is rendered (an [`Error`] naming the offending part).
 
 use {
     super::{Context, Error, Published, children},
-    curios_analysis::{Analyzed, PositivityRefusal, positivity_vectors},
     curios_common::recurse,
     curios_core::{FuncType, Global, Polarity, StructDecl, Subterm, Term},
+    curios_rules::{Analyzed, PositivityRefusal, positivity_vectors},
     curios_tracing::profile,
     std::collections::{BTreeMap, HashSet},
 };

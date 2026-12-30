@@ -3,9 +3,9 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::Segment,
     curios_common::fill,
     curios_core::{Build, Term},
+    curios_rules::Segment,
 };
 
 /// A proposition with one proof, which the fixtures below that state a proof declare.

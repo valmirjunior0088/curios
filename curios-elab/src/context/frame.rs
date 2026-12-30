@@ -163,7 +163,7 @@ pub struct ScrutineeEntry {
     /// The scrutinee as written, a local definition under its name and a variable an arm solved as its solution: what a report prints and what the reader of facts reads.
     pub original: Term,
     pub value: Term,
-    /// The scrutinee and its case as the arm wrote them, at every solution since: what a restatement starts from and a report on the arm names. `original` and `value` where the equation is recorded under the scrutinee, and apart from them where it is recorded under another term (`curios_analysis::recorded_equation`).
+    /// The scrutinee and its case as the arm wrote them, at every solution since: what a restatement starts from and a report on the arm names. `original` and `value` where the equation is recorded under the scrutinee, and apart from them where it is recorded under another term (`curios_rules::recorded_equation`).
     pub written: (Term, Term),
     /// Whether this spelling is an alias of an equation recorded under another: the scrutinee of an equation recorded under another term. The exact lookup reads it, and settlement skips it.
     pub alias: bool,
@@ -766,7 +766,7 @@ pub struct Frame {
     refined_variables: Persistent<Free, Refined>,
     /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Held under the scrutinee by value, nothing of it reduced (`reduce`'s `key_spelling`), and found by its hash up to its levels ([`Equations`]); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
     refinement_scrutinees: Equations,
-    /// Each scrutinee with its case, as its arm wrote them, that the local frames through this one assumed and recorded nothing of, the two being one term already or the case always read through the scrutinee (`curios_analysis::recorded_equation`). Shared with the frame beneath as the scope is. No reader of an equation asks them: a report on an arm does ([`HeldFrames::unrecorded`]).
+    /// Each scrutinee with its case, as its arm wrote them, that the local frames through this one assumed and recorded nothing of, the two being one term already or the case always read through the scrutinee (`curios_rules::recorded_equation`). Shared with the frame beneath as the scope is. No reader of an equation asks them: a report on an arm does ([`HeldFrames::unrecorded`]).
     unrecorded: Ordered<(Term, Term)>,
     /// What each catch-all among the local frames through this one is past constructors of, beside which those are, and recorded nothing of.
     passed_over: Ordered<(Term, Rc<[Atom]>)>,

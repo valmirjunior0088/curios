@@ -39,15 +39,15 @@ use {
         children, compared, is_whole, may_answer, negation_of, open_layer, reduce, reduce_with,
         solved, synth_neutral, unfolded_with, withheld_at, written_size, zonk_solved_term_metas,
     },
-    curios_analysis::{
-        RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, step_let, unfold_spelling,
-    },
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Build, Cases, Cost, Enter, Entry, Exhaustion, Field, Free, Global, HeadKey,
         Instance, Intrinsic, Match, Probe, Proj, ReduceError, Reducer, StructType, Subterm,
         Telescope, Term, Traverse, TupleType, Universes, Visit, WitnessKey, instantiate_universes,
         project_literal,
+    },
+    curios_rules::{
+        RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, step_let, unfold_spelling,
     },
     curios_surface::{BoundLaws, Embed, Lowered, SyntaxName, embed, is_literal_one},
     curios_tracing::{profile, sample},
@@ -4088,7 +4088,7 @@ fn read_as(context: &mut Context, decision: &Term, holds: bool) -> Result<Term, 
 
 /// The match on a truth value that `call`, a recursion's call as reduction hands it back, comes to past an arm: `match p(x) | true => every(rest, p) | false => false end` of `every([x, ..rest], p)`. `None` of any other term, and of a call that comes to one past no arm: `down(n)`, which is `match 0 < n | true => down(n - 1) | false => false end`, would be opened at `n - 1` as at `n`, where nothing is known of `n`.
 ///
-/// **It is what conversion opens the call to** where it meets it against that match ([`unfold_spelling`]), so what is read there is what a proof of the call proves. Reduction hands back the call, a match written in place being run in its case alone ([`force`](curios_analysis::force)).
+/// **It is what conversion opens the call to** where it meets it against that match ([`unfold_spelling`]), so what is read there is what a proof of the call proves. Reduction hands back the call, a match written in place being run in its case alone ([`force`](curios_rules::force)).
 fn past_an_arm(context: &mut Context, call: &Term) -> Result<Option<Term>, Error> {
     if Reducer::called_member(context, call).is_none() {
         return Ok(None);
@@ -4124,7 +4124,7 @@ struct Computed {
 
 /// What `decision` computes to, past every call reduction kept, and of a recursion's call the match on a truth value it comes to past an arm ([`past_an_arm`]), where it comes to one.
 ///
-/// **The call is read before anything demands its value.** Demanded, a recursion's call whose step is a `match` in place is handed back, as `&&` and `||` are one, and a call whose step is another function's is gone past, `every([y, ..rest], p)` coming to `both(p(y), every(rest, p))` where that is how it steps ([`force`](curios_analysis::force)). A reader that took the call off what is handed back would never see the second, and would read a recursion that gets no smaller a call at a time, for as long as its budget lasts ([`is_seen_to_end`]).
+/// **The call is read before anything demands its value.** Demanded, a recursion's call whose step is a `match` in place is handed back, as `&&` and `||` are one, and a call whose step is another function's is gone past, `every([y, ..rest], p)` coming to `both(p(y), every(rest, p))` where that is how it steps ([`force`](curios_rules::force)). A reader that took the call off what is handed back would never see the second, and would read a recursion that gets no smaller a call at a time, for as long as its budget lasts ([`is_seen_to_end`]).
 fn computed(context: &mut Context, decision: &Term) -> Result<Computed, Error> {
     // A decision written as a recursion's call is that call: a call reached through a field, `all(n, p).0`, is gone past by plain reduction as well.
     let folded = match Reducer::called_member(context, decision) {

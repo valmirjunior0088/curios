@@ -7,10 +7,10 @@ use {
         AtSorts, Eraser, Error, Sorts, advance_assumed, erased, reduced, registered_family,
         registered_record,
     },
-    curios_analysis::Erased,
     curios_cert::Reader,
     curios_common::recurse,
     curios_core::Bound,
+    curios_rules::Erased,
     std::collections::BTreeSet,
 };
 

@@ -593,7 +593,7 @@ fn an_index_refinement_of_a_function_into_types_is_kept_only_where_its_answer_fi
 
 /// A refinement's fit is decided at the levels the variable's own instance states, not at the reader's.
 ///
-/// `a_published_value_sort_is_the_sort_its_instance_reaches` names `Judge::sort_below` through `curios-analysis`'s `fits_its_variable` as the other consumer of the level the ticket's cause carried, and builds no fixture for it. This is that fixture, reached the way a hand-written indexed family, match and inversion reach it.
+/// `a_published_value_sort_is_the_sort_its_instance_reaches` names `Judge::sort_below` through `curios-rules`'s `fits_its_variable` as the other consumer of the level the ticket's cause carried, and builds no fixture for it. This is that fixture, reached the way a hand-written indexed family, match and inversion reach it.
 ///
 /// The third module is what makes the first a demonstration rather than an assertion: it is the same reader with the binder's type spelled as the capture would have left it, `Type (q + 1)`, and it is accepted. So the level being read at the instance is the whole of what refuses the first, and nothing else in the module stands in its way.
 #[test]

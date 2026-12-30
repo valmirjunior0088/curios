@@ -15,10 +15,10 @@ mod test_support;
 use {
     super::{Arm, Certifier, Entering, enter},
     crate::{Error, erased_half, infer},
-    curios_analysis::{ArmHeads, Erased, arm_heads},
     curios_core::{
         Cost, Free, Global, InductDecl, ReduceError, Reducer, StructDecl, Term, UniverseContext,
     },
+    curios_rules::{ArmHeads, Erased, arm_heads},
 };
 
 /// The certifier, read through: what a reader of its certified terms may ask of it.

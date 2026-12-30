@@ -25,15 +25,15 @@ mod test_support;
 
 use {
     super::{Again, ByValue, Certifier, Probes, stated_payload, unread_payload},
-    curios_analysis::{
-        Answered, EquationInView, ReductionDriver, RefinedWritten, WeakHeadHost, answers,
-        canonical_operands, could_answer, first_not_an_arms_own, force, sticks_further_on,
-        unfold_kept_call, weak_head, widens_the_filter,
-    },
     curios_common::recurse,
     curios_core::{
         Atom, ClosedHost, ClosedMemo, Cost, Demand, Free, Global, Hearing, Member, ReduceError,
         Reducer, Subterm, Term, Universes, accelerable, reduce_closed, weak_head_value,
+    },
+    curios_rules::{
+        Answered, EquationInView, ReductionDriver, RefinedWritten, WeakHeadHost, answers,
+        canonical_operands, could_answer, first_not_an_arms_own, force, sticks_further_on,
+        unfold_kept_call, weak_head, widens_the_filter,
     },
     curios_tracing::{profile, sample},
     std::rc::Rc,
@@ -246,7 +246,7 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
     //
     // Probing only at the two `Reducer` methods would leave every internal call below — a scrutinee, an application's head, each turn of `force`'s loop, `unfold_spelling` — re-deriving what the table already holds. Reaching every level is safe because which table a term belongs to is one question, asked on the lookup as well as the store (`Certifier::of_the_scope`): a term of the declaration's is answered by the tables that live for the declaration, one of the scope's by the tables that live only as long as the equations in force.
     //
-    // **The memo is asked before the case equations below, and that order rests on the recording rule.** A term the declaration-lived tables answer names no local, and no loop while an equation in force speaks of one, and no equation is recorded under a spelling that names neither (`curios_analysis::records_case_equation`), so no entry there can stand in for an answer an equation in force would give; the entry of a term of the scope's is cleared wherever the equations in force change. `a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does` holds the first half, and fails once an equation about a term that names neither is recorded with this order kept; `a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under` holds the second.
+    // **The memo is asked before the case equations below, and that order rests on the recording rule.** A term the declaration-lived tables answer names no local, and no loop while an equation in force speaks of one, and no equation is recorded under a spelling that names neither (`curios_rules::records_case_equation`), so no entry there can stand in for an answer an equation in force would give; the entry of a term of the scope's is cleared wherever the equations in force change. `a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does` holds the first half, and fails once an equation about a term that names neither is recorded with this order kept; `a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under` holds the second.
     if let Some(remembered) = certifier.whnf_hit(&term, false) {
         return Ok(remembered);
     }
@@ -313,7 +313,7 @@ pub const WHNF_REFINED_REDUCT: &str = "whnf::refined_reduct";
 ///
 /// **The gate on what is the scope's is the guard, not an optimization.** `Scope::refine` records only written spellings that name a local or a loop, but a *reduced* spelling is whatever reduction returned and may well name neither. Refusing to probe on a term that is not the scope's is what keeps every refined term the scope's, which is the half of the evaluation memos' first invariant this component owns: the entry of a term of the declaration's outlives the arm, so one whose reduct came from a case equation is precisely the entry that could outlive the arm that justified it — where the entry of a term of the scope's is cleared with the arm's equations and may. It is also what makes the deferral pay — an arm body of literals reduces to forms that name neither and settles nothing at all.
 ///
-/// **A settled spelling answers what this checker's conversion holds equal to it, and of its type.** Each is put to `curios_analysis::answers` with the probe where its turn comes, the one that is the probe's own answering there: the rule the elaborator's reducer asks at the same point, so a guard respelled as conversion reads through — a definition unfolded in an operand, a sum stepped — is answered by both or by neither, and no spelling but the probe's own is compared with a reduct here. A recursion's call beside a spelling that is none is asked about where it is stuck, and not here (`curios_analysis::sticks_further_on`).
+/// **A settled spelling answers what this checker's conversion holds equal to it, and of its type.** Each is put to `curios_rules::answers` with the probe where its turn comes, the one that is the probe's own answering there: the rule the elaborator's reducer asks at the same point, so a guard respelled as conversion reads through — a definition unfolded in an operand, a sum stepped — is answered by both or by neither, and no spelling but the probe's own is compared with a reduct here. A recursion's call beside a spelling that is none is asked about where it is stuck, and not here (`curios_rules::sticks_further_on`).
 ///
 /// **None is asked in a view without the loops' equations** (`Scope::withhold_loops`): the spellings a scan reads were settled with those in view.
 ///
@@ -398,7 +398,7 @@ fn asked_in_turn(
     Ok(answered(certifier, index, canonical, &settled.reduct)?.then_some(settled.value))
 }
 
-/// The positions of the equations in force `candidate` could be the term of (`curios_analysis::could_answer`), each asked once a probe: what the probe puts it to, and settles. `proofs` is the binders `candidate` names that are proofs.
+/// The positions of the equations in force `candidate` could be the term of (`curios_rules::could_answer`), each asked once a probe: what the probe puts it to, and settles. `proofs` is the binders `candidate` names that are proofs.
 ///
 /// **Read with every equation withheld and asking nothing** ([`ByValue::withholding`], [`ByValue::plainly`]). A part the filter reduces is then a reduction no probe interrupts: with the equations in force, reducing a stuck part would probe them in turn, its own filter reducing the part's parts, and probes would nest as deep as the form goes. A part only an equation takes apart is read as it stands, toward refusal, and what the bracket read goes with it.
 fn admitted(
@@ -566,7 +566,7 @@ fn stands_one_height_down(certifier: &ByValue, other: usize, height: usize) -> b
             .is_some_and(|again| again.unchanged)
 }
 
-/// Whether the stuck form `term` is the scrutinee of the equation at `index`, whose reduced spelling is `key`: the shared rule's answer, and where the rule asks conversion, the certifier's own, of the two and of their types — unless reduction is plain, which asks nothing, or the form is a call asked about where it is stuck (`curios_analysis::sticks_further_on`).
+/// Whether the stuck form `term` is the scrutinee of the equation at `index`, whose reduced spelling is `key`: the shared rule's answer, and where the rule asks conversion, the certifier's own, of the two and of their types — unless reduction is plain, which asks nothing, or the form is a call asked about where it is stuck (`curios_rules::sticks_further_on`).
 ///
 /// **Reduction asks conversion here and at a one-arm match of a proposition ([`unread_payload`]), and nowhere else.** The elaborator's reducer takes the same steps in the same order, each checker asking its own conversion.
 fn answered(

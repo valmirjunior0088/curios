@@ -10,8 +10,8 @@
 
 use {
     super::{ByValue, Certifier, Error},
-    curios_analysis::{Erased, arm_heads},
     curios_core::{Global, Item, Reducer, Subterm, Term, Totality},
+    curios_rules::{Erased, arm_heads},
     std::collections::BTreeSet,
 };
 

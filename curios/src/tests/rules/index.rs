@@ -45,7 +45,7 @@ fn a_non_injective_index_target_does_not_force_its_binder() {
 
 // Proof irrelevance and index inversion disagree about a `Prop`-valued index, and the disagreement is a closed inhabitant of `False`. Conversion identifies `Two/a()` with `Two/b()` — any two inhabitants of a proposition are equal — so `Ind(Two/a())` and `Ind(Two/b())` are the same type and `coerce` is well typed. Inversion decides a case is impossible by *syntactic* constructor clash (`invert_indices` decomposes constructor forms and clashes on distinct tags, with no sort condition), so it reads `only`'s target `Two/a()` against the actual index `Two/b()` as disjoint and accepts the arm-less elimination as vacuous — at a type conversion just proved inhabited.
 //
-// Without the rule that refuses it, this source compiles, the compile path certifies `def /bad : False = boom(coerce(only()))`, and running it traps at the `unreachable` the vacuous elimination emits, which is the runtime witness that the impossibility claim is false. The rule: a clash may only be concluded at a position whose type distinguishes its inhabitants, and the shared walk both checkers reach decides that from the declaration's own `result_sort` (`curios-analysis/src/invert.rs`), deriving nothing at all — no clash, no equations — at a `Prop`-valued position.
+// Without the rule that refuses it, this source compiles, the compile path certifies `def /bad : False = boom(coerce(only()))`, and running it traps at the `unreachable` the vacuous elimination emits, which is the runtime witness that the impossibility claim is false. The rule: a clash may only be concluded at a position whose type distinguishes its inhabitants, and the shared walk both checkers reach decides that from the declaration's own `result_sort` (`curios-rules/src/invert.rs`), deriving nothing at all — no clash, no equations — at a `Prop`-valued position.
 //
 // The refusal is the coverage rule's: with the clash retracted, `only` is an ordinary reachable constructor, and an elimination with no arm for it is missing one it cannot prove absent. The control's `Two` is relevant, so its constructors clash and the elimination is vacuous.
 #[test]
@@ -253,7 +253,7 @@ fn a_clash_between_two_forcings_of_one_binder_excuses_the_arm() {
 
 // The control the rule above is most dangerous without, and the exploit it would be: `Two/a()` and `Two/b()` are distinct constructors, and they are proofs, so `Eq/refl()` inhabits `Eq()(Two/a(), Two/b())` by irrelevance. Reading the two forcings as a clash would make `absurd` total on an inhabited type, and `forged` a closed inhabitant of `False`. Two things stand in the way and either suffices: the forcings *convert* at `Two`, so the deletion rule keeps one before a clash is ever asked for; and the walk that would answer the clash reads the family's sort before its tags.
 //
-// The two are independent rather than one guard stated twice, as mutation at the unifier itself shows, in `curios-analysis`'s `tests/driven/forcing.rs`: with the sort test removed the proposition's verdict does not move, conversion answering first; with the clash asked before conversion it does not move either, the sort test answering; with both gone the case is reported unreachable and `a_binder_forced_twice_survives_only_when_its_forcings_convert` fails on it. The control's `Two` is relevant, so the two forcings clash and the arm is excused.
+// The two are independent rather than one guard stated twice, as mutation at the unifier itself shows, in `curios-rules`'s `tests/driven/forcing.rs`: with the sort test removed the proposition's verdict does not move, conversion answering first; with the clash asked before conversion it does not move either, the sort test answering; with both gone the case is reported unreachable and `a_binder_forced_twice_survives_only_when_its_forcings_convert` fails on it. The control's `Two` is relevant, so the two forcings clash and the arm is excused.
 #[test]
 fn two_proofs_forced_on_one_binder_do_not_clash() {
     control(
@@ -666,7 +666,7 @@ fn a_singleton_carrying_a_type_does_not_eliminate_into_a_type() {
     });
 }
 
-// An arm learns an outer variable from inside an index, as the certifier's arm rule does. `one()` targets `1` and the scrutinee's actual index is `n + 1`, so inside the arm `n` is `0`, and `Eq/refl()` inhabits `Eq()(n, 0)`. Both checkers solve an arm's index equations with the shared `curios_analysis::solve_indices`, which reaches the `n` inside `n + 1` where binding an index only when it is itself a variable would not. The refusal is the same arm claiming `Eq()(n, 1)`, which learning `n := 0` must refuse, its goal stated as it was written, and the pair it parts on as the arm sees it, `0` against `1`.
+// An arm learns an outer variable from inside an index, as the certifier's arm rule does. `one()` targets `1` and the scrutinee's actual index is `n + 1`, so inside the arm `n` is `0`, and `Eq/refl()` inhabits `Eq()(n, 0)`. Both checkers solve an arm's index equations with the shared `curios_rules::solve_indices`, which reaches the `n` inside `n + 1` where binding an index only when it is itself a variable would not. The refusal is the same arm claiming `Eq()(n, 1)`, which learning `n := 0` must refuse, its goal stated as it was written, and the pair it parts on as the arm sees it, `0` against `1`.
 #[test]
 fn an_arm_learns_an_outer_variable_inside_an_index() {
     control(
@@ -695,7 +695,7 @@ fn an_arm_learns_an_outer_variable_inside_an_index() {
     );
 }
 
-// An arm whose index equations clash re-types no local, in either checker. `mk()` targets `(0, 1)` and the scrutinee's indices are `(n, n)`, so the case is unreachable and its written arm is checked as written: its goal is the ambient `Eq()(n, 7)` taken at the case, `Eq()(0, 7)`, and `h` keeps its type `Eq()(n, 7)`. Both re-type by the shared `curios_analysis::retyped` over the solution the case actually has, which a clash leaves empty, so the refusal is the elaborator's; re-typing by the goal's own substitution would re-type `h` to `Eq()(0, 7)`, accept the arm, and hand the certifier a program it refuses.
+// An arm whose index equations clash re-types no local, in either checker. `mk()` targets `(0, 1)` and the scrutinee's indices are `(n, n)`, so the case is unreachable and its written arm is checked as written: its goal is the ambient `Eq()(n, 7)` taken at the case, `Eq()(0, 7)`, and `h` keeps its type `Eq()(n, 7)`. Both re-type by the shared `curios_rules::retyped` over the solution the case actually has, which a clash leaves empty, so the refusal is the elaborator's; re-typing by the goal's own substitution would re-type `h` to `Eq()(0, 7)`, accept the arm, and hand the certifier a program it refuses.
 #[test]
 fn a_dead_arm_retypes_no_local() {
     control(

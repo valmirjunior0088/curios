@@ -26,15 +26,15 @@ use {
         check_rec_group, check_struct_decl, define_as_stated, define_member, recursion_of,
         stated_entrypoint, stated_marks, universe_verdict, unstated_entry,
     },
-    curios_analysis::{
-        Analyzed, PositivityRefusal, definition_applications, group_applications,
-        positivity_vectors, variance_vectors,
-    },
     curios_core::{
         Bound, Build, Cases, Declarations, Definition, Enter, Entrypoint, Field, Foreign, Global,
         InductDecl, InductType, Instance, Item, Items, Level, Made, Match, Notation, Probe, Proj,
         StructDecl, StructType, Subterm, Term, Unfinished, Variance, open_quality,
         rewrite_universe_levels, unfinished_of, universe_metas,
+    },
+    curios_rules::{
+        Analyzed, PositivityRefusal, definition_applications, group_applications,
+        positivity_vectors, variance_vectors,
     },
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet, HashSet},

@@ -15,13 +15,13 @@ use {
         read_through_unnamed, reader_writes, reduce_by_name, reduce_with, synth_neutral,
         zonk_solved_term_metas,
     },
-    curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
     curios_core::{
         Atom, Build, Carrier, Cases, Entry, Field, Free, FuncType, Global, Intrinsic, Match, Names,
         Nat, Probe, Proj, ReduceError, Sequence, Subterm, Term,
     },
     curios_num::{Integer, Natural},
+    curios_rules::{Obligation, written_congruence},
     curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
     std::{collections::HashSet, iter, mem, rc::Rc, slice},
 };

@@ -64,7 +64,6 @@ pub use whnf::*;
 mod test_support;
 
 use {
-    curios_analysis::{DeclaredPart, Driver, Judge, MemberLabel, entails, retyped},
     curios_common::{Plicity, variants},
     curios_core::{
         Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
@@ -73,6 +72,7 @@ use {
         Totality, UniverseConstraint, UniverseContext, UniverseError, Universes, Variance,
         instantiate_qualities,
     },
+    curios_rules::{DeclaredPart, Driver, Judge, MemberLabel, entails, retyped},
     curios_tracing::Outcome,
     std::{
         collections::{BTreeMap, HashMap},
@@ -1044,7 +1044,7 @@ impl<'e> Certifier<'e> {
         names_a_loop(&self.top_level, term)
     }
 
-    /// Whether `term` is the scope's, and no answer about it the declaration's: it names a local, or it names a loop while an equation in force speaks of one ([`WeakHeadHost::of_the_scope`](curios_analysis::WeakHeadHost::of_the_scope)).
+    /// Whether `term` is the scope's, and no answer about it the declaration's: it names a local, or it names a loop while an equation in force speaks of one ([`WeakHeadHost::of_the_scope`](curios_rules::WeakHeadHost::of_the_scope)).
     ///
     /// **An equation about a loop is what makes the difference, and not the loop.** With none in force no equation answers a term that names no local, so its reduct is a function of the definitions, whatever they are; with one, it may answer. Which a term is follows from the term and the equations in force alone, so it is looked up where it was filed, and an answer filed before the arm is not served inside it.
     pub(crate) fn of_the_scope(&self, term: &Term) -> bool {

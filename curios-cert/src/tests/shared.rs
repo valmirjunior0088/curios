@@ -1,6 +1,6 @@
 //! Every function of the shared layer a judgment of this crate calls, listed: the roster.
 //!
-//! What a verdict reaches of the layer both checkers share is [`ROSTER`]: a function of `curios-analysis`, `curios-core` or `curios-num` enters a judgment's reach by a line added there beside the import that calls it, and the test here fails where a module of the crate imports one the roster does not list, or the roster lists one no module imports. What a listed function calls in turn is its own: `weak_head` and `force` reach the steps of reduction, each step's rule stated in `curios-analysis`'s `reduction` and `curios-core`. What holds each stands where the function is — the audit of conversion's laws, a differential against the path it shortens, a test that its cap refuses — and the grade it is held to is `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md`'s.
+//! What a verdict reaches of the layer both checkers share is [`ROSTER`]: a function of `curios-rules`, `curios-core` or `curios-num` enters a judgment's reach by a line added there beside the import that calls it, and the test here fails where a module of the crate imports one the roster does not list, or the roster lists one no module imports. What a listed function calls in turn is its own: `weak_head` and `force` reach the steps of reduction, each step's rule stated in `curios-rules`'s `reduction` and `curios-core`. What holds each stands where the function is — the audit of conversion's laws, a differential against the path it shortens, a test that its cap refuses — and the grade it is held to is `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md`'s.
 //!
 //! **A list, and not a path.** Each module imports a shared function from the crate that defines it: a module re-exporting the layer inside the crate would be a second path to names their crates own, which `documentation/design/visibility-is-decided-at-each-hop.md` rules out. The list names the same reach, and each import says where the function is.
 //!
@@ -19,57 +19,57 @@ use {
 
 /// Every function of the shared layer a judgment of this crate calls, by its crate's path.
 const ROSTER: [&str; 64] = [
-    "curios_analysis::another_case",
-    "curios_analysis::answers",
-    "curios_analysis::arm_heads",
-    "curios_analysis::base_part",
-    "curios_analysis::binder_bounds",
-    "curios_analysis::built_by_a_call",
-    "curios_analysis::call_path",
-    "curios_analysis::canonical_operands",
-    "curios_analysis::case_target_indices",
-    "curios_analysis::catch_all_tests",
-    "curios_analysis::convert_intrinsics",
-    "curios_analysis::could_answer",
-    "curios_analysis::decide",
-    "curios_analysis::definition_applications",
-    "curios_analysis::entails",
-    "curios_analysis::first_not_an_arms_own",
-    "curios_analysis::force",
-    "curios_analysis::grade",
-    "curios_analysis::group_applications",
-    "curios_analysis::group_parts",
-    "curios_analysis::group_totality",
-    "curios_analysis::handed",
-    "curios_analysis::handed_member",
-    "curios_analysis::member_named",
-    "curios_analysis::handed_within",
-    "curios_analysis::held_pairs",
-    "curios_analysis::part_calls",
-    "curios_analysis::pinned_instance",
-    "curios_analysis::positivity_vectors",
-    "curios_analysis::reads_as_settled",
-    "curios_analysis::recorded_as_written",
-    "curios_analysis::recorded_equation",
-    "curios_analysis::records_case_equation",
-    "curios_analysis::reduce_folded",
-    "curios_analysis::refined_by_arm",
-    "curios_analysis::relevance",
-    "curios_analysis::resolved_spelling",
-    "curios_analysis::restuck",
-    "curios_analysis::retyped",
-    "curios_analysis::ruled_out",
-    "curios_analysis::satisfiable",
-    "curios_analysis::scrutinee_solution",
-    "curios_analysis::solve_indices",
-    "curios_analysis::sticks_further_on",
-    "curios_analysis::stored_calls",
-    "curios_analysis::unfold_kept_call",
-    "curios_analysis::unfold_spelling",
-    "curios_analysis::variance_vectors",
-    "curios_analysis::weak_head",
-    "curios_analysis::widens_the_filter",
-    "curios_analysis::wholly_pinned",
+    "curios_rules::another_case",
+    "curios_rules::answers",
+    "curios_rules::arm_heads",
+    "curios_rules::base_part",
+    "curios_rules::binder_bounds",
+    "curios_rules::built_by_a_call",
+    "curios_rules::call_path",
+    "curios_rules::canonical_operands",
+    "curios_rules::case_target_indices",
+    "curios_rules::catch_all_tests",
+    "curios_rules::convert_intrinsics",
+    "curios_rules::could_answer",
+    "curios_rules::decide",
+    "curios_rules::definition_applications",
+    "curios_rules::entails",
+    "curios_rules::first_not_an_arms_own",
+    "curios_rules::force",
+    "curios_rules::grade",
+    "curios_rules::group_applications",
+    "curios_rules::group_parts",
+    "curios_rules::group_totality",
+    "curios_rules::handed",
+    "curios_rules::handed_member",
+    "curios_rules::member_named",
+    "curios_rules::handed_within",
+    "curios_rules::held_pairs",
+    "curios_rules::part_calls",
+    "curios_rules::pinned_instance",
+    "curios_rules::positivity_vectors",
+    "curios_rules::reads_as_settled",
+    "curios_rules::recorded_as_written",
+    "curios_rules::recorded_equation",
+    "curios_rules::records_case_equation",
+    "curios_rules::reduce_folded",
+    "curios_rules::refined_by_arm",
+    "curios_rules::relevance",
+    "curios_rules::resolved_spelling",
+    "curios_rules::restuck",
+    "curios_rules::retyped",
+    "curios_rules::ruled_out",
+    "curios_rules::satisfiable",
+    "curios_rules::scrutinee_solution",
+    "curios_rules::solve_indices",
+    "curios_rules::sticks_further_on",
+    "curios_rules::stored_calls",
+    "curios_rules::unfold_kept_call",
+    "curios_rules::unfold_spelling",
+    "curios_rules::variance_vectors",
+    "curios_rules::weak_head",
+    "curios_rules::widens_the_filter",
+    "curios_rules::wholly_pinned",
     "curios_core::accelerable",
     "curios_core::goal_at",
     "curios_core::instantiate_qualities",
@@ -86,7 +86,7 @@ const ROSTER: [&str; 64] = [
 ];
 
 /// The crates whose functions the roster names.
-const SHARED: [&str; 3] = ["curios_analysis", "curios_core", "curios_num"];
+const SHARED: [&str; 3] = ["curios_rules", "curios_core", "curios_num"];
 
 /// Every source of this crate that a judgment is written in: its tests and their fixtures are left out, since a test names what it exercises.
 fn sources(directory: &Path, found: &mut Vec<PathBuf>) {
@@ -201,13 +201,13 @@ fn imported(source: &str) -> Vec<String> {
 
 #[test]
 fn a_use_names_its_functions_and_not_its_types() {
-    let source = "use {\n    super::Error,\n    curios_analysis::{Driver, answers, inner::{Deep, deeper}},\n    curios_core::{Term, refold as again},\n};\n// curios_core::reduce_closed, cited\nuse curios_num::Natural;\nuse curios_core::looks;\nlet zero = curios_core::Level::zero();\nlet folded = curios_core::reduce_intrinsic(&zero);\n";
+    let source = "use {\n    super::Error,\n    curios_rules::{Driver, answers, inner::{Deep, deeper}},\n    curios_core::{Term, refold as again},\n};\n// curios_core::reduce_closed, cited\nuse curios_num::Natural;\nuse curios_core::looks;\nlet zero = curios_core::Level::zero();\nlet folded = curios_core::reduce_intrinsic(&zero);\n";
 
     assert_eq!(
         imported(source),
         [
-            "curios_analysis::answers",
-            "curios_analysis::deeper",
+            "curios_rules::answers",
+            "curios_rules::deeper",
             "curios_core::refold",
             "curios_core::looks",
             "curios_core::reduce_intrinsic"

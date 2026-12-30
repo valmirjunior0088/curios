@@ -3,9 +3,9 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::Erased,
     curios_common::fill,
     curios_core::{GroundSort, Level, Term, UniverseContext},
+    curios_rules::Erased,
 };
 
 /// A record of two fields at one type, `depth` deep over `base`, written with each level's type named where it is met again: a graph of `depth + 1` nodes whose tree has `2^depth` fields.

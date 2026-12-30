@@ -29,13 +29,6 @@ use {
         looked_up, one_once_joined, quality_of, reduce_with, same_uncommitted, sort_of,
         unfolded_with, written_sort_of,
     },
-    curios_analysis::{
-        Answered, Driver, EquationInView, HeldHeads, Judge, ReadsProofs, ReductionDriver, Reducts,
-        RefinedWritten, WeakHeadHost, answers, built_by_a_call, canonical_operands,
-        case_target_indices, contracted, could_answer, first_not_an_arms_own, force,
-        pinned_instance, reads_as_settled, reduce_folded, step_let, sticks_further_on,
-        unfold_kept_call, unfold_rec_apply, weak_head, widens_the_filter,
-    },
     curios_common::recurse,
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, ClosedHost, ClosedMemo, Cost,
@@ -45,6 +38,13 @@ use {
         Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin, UniverseParam, Universes,
         Variance, Variant, accelerable, project_literal, reduce_closed, universe_params,
         weak_head_value,
+    },
+    curios_rules::{
+        Answered, Driver, EquationInView, HeldHeads, Judge, ReadsProofs, ReductionDriver, Reducts,
+        RefinedWritten, WeakHeadHost, answers, built_by_a_call, canonical_operands,
+        case_target_indices, contracted, could_answer, first_not_an_arms_own, force,
+        pinned_instance, reads_as_settled, reduce_folded, step_let, sticks_further_on,
+        unfold_kept_call, unfold_rec_apply, weak_head, widens_the_filter,
     },
     curios_surface::{
         IntrinsicForm, IntrinsicOperand, Spellable, Spelling, intrinsic_form, intrinsic_global,
@@ -861,7 +861,7 @@ pub const REDUCE_REFINED_REDUCT: &str = "reduce::refined_reduct";
 ///
 /// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). What else conversion holds equal to a reduct is the shared rule's to ask ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The entries are asked in one order, newest first, each settled where its turn comes, until one answers or none is left ([`put_to_spellings`]): a settlement is the one cost here, paid for an entry where a probe first reaches it, and which entries an earlier probe settled moves no answer.
 ///
-/// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local but its key's and those the entries in view bring in among them, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must be the scope's itself, as the certifier's must ([`Context::of_the_scope`]): any other term has nothing an arm's equation could be about that reduction would not already have decided.
+/// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local but its key's and those the entries in view bring in among them, as conversion reads it (`curios_rules::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must be the scope's itself, as the certifier's must ([`Context::of_the_scope`]): any other term has nothing an arm's equation could be about that reduction would not already have decided.
 ///
 /// **A local inside a metavariable's spine is none the probe bears, solved or not.** The spine names every local in scope where the metavariable was born, so the filter would admit a form that names a local only there for every entry over those locals, and each would be settled for a form the certifier never probes: the metavariable is the unifier's to solve and no reduct of any key, and a form holding it, as `Option(?A)` is compared while a catch-all's `Option/none()` waits for its type argument, is one the certifier is handed only with the solution in its place. So the form is read as the certifier is handed it, its solved metavariables spelled as their solutions — a filled recursive slot as its member's name — and is probed only where it names a local outside an unsolved one's occurrence (`locals_outside_spines`); where a solution lands, its spelling is reduced again, and probed. A form whose locals all stand in the spines of solved ones names none so read, whether or not a metavariable is left in it: `Le(?T)`, which an operator's witness is resolved at, is `Le(Nat)` once its operands have solved `?T`, and is reduced again at every operator under every arm around it.
 ///
@@ -1006,7 +1006,7 @@ fn asked_in_turn(
     Ok(answers.then(|| entry.value.clone()))
 }
 
-/// Whether the stuck reduct `probe` is the scrutinee of `entry`, an admitted entry settled as `settled`: the shared rule's answer (`curios_analysis::answers`), and where the rule asks conversion, the elaborator's own, of the two and of their types ([`asked_scrutinee`]) — unless reduction is plain, which asks nothing, or the form is a call asked about where it is stuck (`curios_analysis::sticks_further_on`). The certifier takes the same steps, in the same order, of the same entries.
+/// Whether the stuck reduct `probe` is the scrutinee of `entry`, an admitted entry settled as `settled`: the shared rule's answer (`curios_rules::answers`), and where the rule asks conversion, the elaborator's own, of the two and of their types ([`asked_scrutinee`]) — unless reduction is plain, which asks nothing, or the form is a call asked about where it is stuck (`curios_rules::sticks_further_on`). The certifier takes the same steps, in the same order, of the same entries.
 ///
 /// The levels a question joins are `kept` where the answer is taken, and left where the question is only whether the entry may answer ([`answers_a_probe`]).
 fn answered(
@@ -1028,7 +1028,7 @@ fn answered(
     }
 }
 
-/// Whether an arm on `key` answers `term`: whether `term` is `key` to the rule a stuck form is answered by (`curios_analysis::answers`), the elaborator's conversion asked where the rule asks it, by plain reduction and with nothing committed. Both are read as reduction leaves a stuck form. What the procedure that proves a bound asks before it opens a case split, since a split inside an arm on its own guard has a case no value reaches.
+/// Whether an arm on `key` answers `term`: whether `term` is `key` to the rule a stuck form is answered by (`curios_rules::answers`), the elaborator's conversion asked where the rule asks it, by plain reduction and with nothing committed. Both are read as reduction leaves a stuck form. What the procedure that proves a bound asks before it opens a case split, since a split inside an arm on its own guard has a case no value reaches.
 pub fn answers_guard(context: &mut Context, term: &Term, key: &Term) -> Result<bool, ReduceError> {
     if matches!(answers(term, key), Answered::Asked) {
         context.note_question();
@@ -1037,7 +1037,7 @@ pub fn answers_guard(context: &mut Context, term: &Term, key: &Term) -> Result<b
     context.plainly(|context| held_by_form(context, term, key, false))
 }
 
-/// Whether `term` is `key`, two forms as reduction leaves them of which nobody has said that they are of one type: the shared rule's answer (`curios_analysis::answers`), and where it has conversion asked, a yes of the elaborator's to the two and to their types ([`formed_type`]), each once its open levels are joined, the joins `kept` where they are asked to be ([`one_once_joined`]). The certifier's function of the same name is this one.
+/// Whether `term` is `key`, two forms as reduction leaves them of which nobody has said that they are of one type: the shared rule's answer (`curios_rules::answers`), and where it has conversion asked, a yes of the elaborator's to the two and to their types ([`formed_type`]), each once its open levels are joined, the joins `kept` where they are asked to be ([`one_once_joined`]). The certifier's function of the same name is this one.
 ///
 /// A type a metavariable still stands in is told apart from none: the certifier, handed the finished terms, holds the two to it.
 ///
@@ -1136,7 +1136,7 @@ pub fn may_answer(
     Ok(!admitted_among(context, term, &proofs, &asked, &in_view)?.is_empty())
 }
 
-/// The entries in view `probe` could be the term of (`curios_analysis::could_answer`), by their places in `in_view`, each asked once a probe by plain reduction: an entry's key and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
+/// The entries in view `probe` could be the term of (`curios_rules::could_answer`), by their places in `in_view`, each asked once a probe by plain reduction: an entry's key and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
 fn admitted(
     context: &mut Context,
     probe: &Term,
@@ -1220,7 +1220,7 @@ fn filtered_withheld_alone(context: &Context) -> Vec<Filtered> {
         .collect()
 }
 
-/// The binders `probe` names that are themselves proofs: assumed at a proposition, so conversion reads them nowhere, and a stuck form naming one a scrutinee does not may still be that scrutinee's term. The certifier's `proofs_named`, by the elaborator's own classifier: the filter this answers for passes them over (`curios_analysis::could_answer`).
+/// The binders `probe` names that are themselves proofs: assumed at a proposition, so conversion reads them nowhere, and a stuck form naming one a scrutinee does not may still be that scrutinee's term. The certifier's `proofs_named`, by the elaborator's own classifier: the filter this answers for passes them over (`curios_rules::could_answer`).
 ///
 /// Each binder is asked by plain reduction until a sort is read of its type, and that answer is remembered until an arm opens or closes, which may say otherwise of the type. It is counted not a proof while it is being asked: the entry that says so stands for the asking alone and is taken back however the question ends, so one the budget ends leaves no answer behind. One no sort is read of is not known to be a proof here and is asked again, since an arm's equation that decides the sort may be withheld where this is asked and in force where it is next. So is one whose type holds an unsolved metavariable, or is of a sort whose quality is unsolved, since a solution may make it a proof; and an answer a solution gave goes with a rollback of it (`Caches::invalidate_for_rollback`).
 fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, ReduceError> {

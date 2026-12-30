@@ -2,9 +2,9 @@
 
 use {
     crate::Error,
-    curios_analysis::Erased,
     curios_cert::Reader,
     curios_core::{Advance, Bound, Exhaustion},
+    curios_rules::Erased,
 };
 
 /// `term` reduced to its head, by the reduction that accepted it.
