@@ -21,7 +21,7 @@ curios-num = { workspace = true }
 
 # The certifier, for the tests in `tests/` that drive these analyses through a real checker. It is a cycle — `curios-cert` depends on this crate — and Cargo permits it because dev-dependencies do not participate in the library build. It works for *integration* tests only: a `#[cfg(test)]` module inside the lib compiles this crate a second time, so `Certifier`'s `Judge` implementation would be against the other copy and the bound would not hold.
 [dev-dependencies]
-# `BuildMatch`, by which `tests/driven/walk.rs` and `tests/driven/classification.rs` state an eliminator. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
+# `BuildMatch`, by which `tests/driven/walk.rs` states an eliminator. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-core = { workspace = true, features = ["test-support"] }
 curios-cert = { workspace = true, features = ["test-support"] }
 # `fill!`, by which a fixture splices a value into text whose own braces stay single. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
