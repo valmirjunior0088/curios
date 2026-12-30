@@ -1611,7 +1611,7 @@ pub def twice(@T: Type, t: Tree(T)) -> Eq()(t, mirror(mirror(t))) =>
     end;
 ```
 
-A value, or a side that names no variable, is read as the left only where the type writes it: `Holds(b)` is `Eq()(b, true)`, and an equation whose right side is `true` leaves it as it is. The declaration is checked again whole, so one that needs the type of one match as it is written and that of another as it computes is refused, and is written as two.
+A value, or a side that names no variable, is read as the left only where the type writes it: `Holds(b)` is `Eq()(b, true)`, and an equation whose right side is `true` leaves it as it is. The declaration is checked again whole, so one that needs the type of one match as it is written and that of another as it computes is refused, and is written as two, or with a `let` that states what one of the matches answers.
 
 Only the expected type moves: a hypothesis about `g(n)` is still about `g(n)` in the arm, and `Eq/subst` carries one across. `match Eq/sym(e)` reads the left side as the right. Why: [An arm is checked in a context specialized by index inversion](design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md).
 
