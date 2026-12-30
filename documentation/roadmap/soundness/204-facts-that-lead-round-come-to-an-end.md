@@ -38,7 +38,7 @@ Under `s: S(T)` and `h: (r: S(T)) -> Eq()(s, r)`, in the arm `node(r)` of `match
 - **Two rules end a circle today**, both in [Case equations and their key](../../design/soundness/case-equations-and-their-key.md): an answer by a reduced spelling is final, and a run that comes back to where it was takes no equation's answer more. Each is held by one run of `weak_head` (`curios-rules/src/weak_head.rs`), and `force` and a settlement each begin another.
 - **`recorded_equation`** (`curios-rules/src/case_equation.rs`) leaves out an equation whose value always reads its key, and names two ways round it leaves to the budget: a value read through its key by way of another equation, and by way of a form an arm may answer. Refusing the first would lose what an arm that takes `p.0` for `0` says of `q.0`.
 - **Both checkers run the same circle**, so a rule that ends it is in the trusted base, and nothing the elaborator writes spares the certifier. The elaborator meets it first, holds the facts in force, and is the one that reports.
-- Each checker's budget is what ends the circle now, so nothing here is needed for either to stop.
+- Each checker's budget is what ends the circle now, but for one the solutions of a match on an equation make ([findings](000-findings.md)), so nothing here is needed for either to stop.
 
 ## Goal
 
