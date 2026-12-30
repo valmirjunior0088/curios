@@ -301,6 +301,10 @@ pub fn compared<J: Judge>(judge: &mut J, this: &Term, that: &Term) -> Result<Ali
         if !met.insert(Keyed::new(pair.clone())) {
             continue;
         }
+        // A judge may remember what it forced and charge nothing for it, and two values that go round at two lengths make as many pairs as the lengths multiplied, each of them kept.
+        judge.charge(Cost::collection(2), &pair.0)?;
+        judge.charge(Cost::STEP, &pair.0)?;
+        judge.charge(Cost::STEP, &pair.1)?;
         let this = judge.force_asking(&pair.0)?;
         let that = judge.force_asking(&pair.1)?;
         if this == that {

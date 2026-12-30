@@ -901,7 +901,7 @@ fn a_variable_an_equation_held_back_leaves_is_solved_by_the_next() {
     );
 }
 
-/// A problem reads a pair of indices once however it was built: two lists of sixty-four elements alike at no place, met twice in one tuple, spend what they spend at one node each and what they spend with every part written out again. The control meets them at one position and spends less than two readings would, so the second is what is spared.
+/// A problem reads a pair of indices once however it was built: two lists of sixty-four elements alike at no place, met twice in one tuple, spend what they spend at one node each and what they spend with every part written out again. The control meets them at one position and what stands beside them at two, so each tuple holds the same pairs, and the second reading is what is spared.
 #[test]
 fn a_pair_met_again_is_read_once_however_it_was_built() {
     let element = Term::intrinsic(Intrinsic::NatType);
@@ -918,13 +918,14 @@ fn a_pair_met_again_is_read_once_however_it_was_built() {
         })
     };
     let (x, y) = (Free::local(900, Some("x")), Free::local(901, Some("y")));
-    let (z, w) = (Free::local(902, None), Free::local(903, None));
-    let spent = |actual: [Term; 2], target: [Term; 2]| {
+    let [z, w, v] = [902, 903, 904].map(|name| Free::local(name, None));
+    let spent = |actual: [Term; 3], target: [Term; 3]| {
         let [actuals, targets] = [actual, target].map(|parts| [Term::tuple(parts)]);
         // What the pairs hold is read off them alone.
         let pairs = indexed([Term::tuple_type([
             (z, element.clone()),
             (w, element.clone()),
+            (v, element.clone()),
         ])]);
         let mut certifier = certifier();
         for name in [&x, &y] {
@@ -939,11 +940,17 @@ fn a_pair_met_again_is_read_once_however_it_was_built() {
 
     let (actual, target) = (list(&x), list(&y));
     let shared = spent(
-        [actual.clone(), actual.clone()],
-        [target.clone(), target.clone()],
+        [actual.clone(), actual.clone(), element.clone()],
+        [target.clone(), target.clone(), element.clone()],
     );
-    let apart = spent([list(&x), list(&x)], [list(&y), list(&y)]);
-    let once = spent([actual, element.clone()], [target, element.clone()]);
+    let apart = spent(
+        [list(&x), list(&x), element.clone()],
+        [list(&y), list(&y), element.clone()],
+    );
+    let once = spent(
+        [actual, element.clone(), element.clone()],
+        [target, element.clone(), element.clone()],
+    );
 
     assert_eq!(shared, apart);
     assert_eq!(shared, once);

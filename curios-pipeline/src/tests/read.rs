@@ -304,7 +304,7 @@ fn assert_spends_its_budget(text: &str, ends: &str) {
     );
 }
 
-/// A variable solved to a constructor over itself is a value with no end: `b` is two `node`s over `/lib/un(/lib/l(1))`, which is `b`, since the arm reads `/lib/l(1)` as `node(b)`. An equation of it with another such is not taken apart, so nothing goes round it, and the certifier takes the text on a small budget: no value reaches the arm, which answers a number. One that answers a `/lib/T` is refused for that.
+/// A variable solved to a constructor over itself is a value with no end: `b` is two `node`s over `/lib/un(/lib/l(1))`, which is `b`, since the arm reads `/lib/l(1)` as `node(b)`. An equation of it with another such is read a pair of parts at a time, each pair once, so the reading ends where it comes round, and the certifier takes the text on a small budget: no value reaches the arm, which answers a number. One that answers a `/lib/T` is refused for that.
 #[test]
 fn a_value_that_holds_itself_is_taken_on_a_small_budget() {
     let taken = |right: &str, answer: &str| {
@@ -347,6 +347,50 @@ def /lib/f: (e: (b: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/
             "{refused:?}"
         );
     }
+}
+
+/// Two values without an end that go round at two lengths make as many pairs as the lengths multiplied, and a judge may remember what it reads of each. A pair is charged as it is read, so the certifier says that its budget is spent at three hundred beside three hundred and one, and takes two of three hundred on the small budget.
+#[test]
+fn two_circles_of_two_lengths_are_read_within_the_budget() {
+    let text = |second: &str| {
+        fill!(
+            r#"induct /lib/T: pub Type
+| leaf()
+| node(t: #{node = InductType} /lib/T())
+end
+#{rec = /lib/l, inhabitant = () => (n: #NatType) => #{node = Variant} /lib/T/leaf()}
+def /lib/l: (n: #NatType) -> #{node = InductType} /lib/T() =
+    (n: #NatType) => #{goal = #{node = InductType} /lib/T()} match n | 0 => #{node = Variant} /lib/T/leaf() | k + 1 => /lib/l(#NatAdd(k, 1)) end;
+def /lib/un: (t: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/T() =
+    (t: #{node = InductType} /lib/T()) => #{goal = #{node = InductType} /lib/T(), cases = {family = /lib/T}} match t | leaf() => #{node = Variant} /lib/T/leaf() | node(u) => u end;
+induct /lib/Is: (a: #{node = InductType} /lib/T(), b: #{node = InductType} /lib/T()) -> pub Type
+| is(x: #{node = InductType} /lib/T()): (x, x)
+end
+def /lib/n10: (t: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/T() = (t: #{node = InductType} /lib/T()) => #{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(#{node = Variant} /lib/T/node(t))))))))));
+def /lib/n100: (t: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/T() = (t: #{node = InductType} /lib/T()) => /lib/n10(/lib/n10(/lib/n10(/lib/n10(/lib/n10(/lib/n10(/lib/n10(/lib/n10(/lib/n10(/lib/n10(t))))))))));
+def /lib/f: (e: (b: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(b, /lib/n100(/lib/n100(/lib/n100(/lib/un(/lib/l(1)))))), d: (c: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(c, ${second}), h: (b: #{node = InductType} /lib/T(), c: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(b, c)) -> #NatType =
+    (e: (b: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(b, /lib/n100(/lib/n100(/lib/n100(/lib/un(/lib/l(1)))))), d: (c: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(c, ${second}), h: (b: #{node = InductType} /lib/T(), c: #{node = InductType} /lib/T()) -> #{node = InductType} /lib/Is()(b, c)) =>
+        #{goal = #NatType, cases = {family = /lib/T}} match /lib/l(1)
+        | leaf() => 0
+        | node(b) => #{goal = #NatType, cases = {family = /lib/T}} match /lib/l(2)
+            | leaf() => 0
+            | node(c) => #{goal = #NatType, cases = {family = /lib/Is}} match e(b)
+                | is(x) => #{goal = #NatType, cases = {family = /lib/Is}} match d(c)
+                    | is(y) => #{goal = #NatType, cases = {family = /lib/Is}} match h(b, c) | is(z) => 0 end
+                    end
+                end
+            end
+        end;
+"#,
+            second
+        )
+    };
+    let alike = "/lib/n100(/lib/n100(/lib/n100(/lib/un(/lib/l(2)))))";
+
+    assert_spends_its_budget(
+        &text(&fill!("#{node = Variant} /lib/T/node(${alike})", alike)),
+        &text(alike),
+    );
 }
 
 /// A proposition solved to the functions into itself is a type with no end, and a solution is held to its variable's type one function type after another: `/lib/El(/lib/l(1))` is `A`, which `e(A)` says is `(Nat) -> /lib/El(/lib/l(1))`. Each level is charged as one that stands while the next is read, so the certifier says that its budget is spent before its memory is.
