@@ -979,7 +979,7 @@ It is the question the [soundness board](../xboard/README.md) asks of every witn
 
 Each refusal follows as its checker reports it, a blank line before each.
 
-A program is put whole, its declarations and its closing term one module: to the elaborator, then to the certifier over what it built. Curios/Core is put to the certifier alone. The answer exits 0 whichever way it went, and a subject that does not lower or read was put to no checker and stops as a build does. A term both checkers admit is a proof of `False`, for the board to file.
+A program is put whole, its declarations and its closing term one module: to the elaborator, then to the certifier over what it built. It asks the two checkers and nothing else: a declaration that shows what is closed to its readers is [`check`](#check)'s to refuse. Curios/Core is put to the certifier alone. The answer exits 0 whichever way it went, and a subject that does not lower or read was put to no checker and stops as a build does. A term both checkers admit is a proof of `False`, for the board to file.
 
 ### `--server`
 

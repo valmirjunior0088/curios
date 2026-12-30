@@ -24,6 +24,7 @@
 
 **Rejected.**
 
+- **Two calls asked for their arguments once more after both are reduced**, so that a method read off a dictionary at two proofs is one call as a definition's is: a rule more to trust, for calls too long to run. The author carries the claim by `Eq/subst` along `Eq/refl()` at the proofs' type.
 - **One key in both checkers.** The certifier's, in the elaborator, holds nothing the three rules do not and leaves the same equations to the budget. The elaborator's, in the certifier, needs every binder's type in the key and a condition over every cycle that the recursion descends, which is totality's judgment made by conversion.
 - **A cyclic proof with a trace condition**, as CycleQ checks one. It is sound, and it makes conversion a search whose verdict follows which earlier goal a later one met, held by a certifier that then decides an induction.
 - **Never unfolding a stuck call**, as Rocq's conversion does not. Two calls apart in an argument their body discards are one by the single unfolding, and the standard library rests on it.
