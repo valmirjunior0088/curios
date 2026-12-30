@@ -460,3 +460,23 @@ fn a_refused_claim_is_asked_once_more_for_each_fact_that_gives_one_of_two() {
     assert_eq!(generic(6), few);
     assert_eq!(generic(12), few);
 }
+
+/// A guard that stands in a claim inside the proof an operation holds alone is no term to rewrite: that proof is one value however it is written.
+#[test]
+fn a_guard_in_an_operations_proof_alone_is_rewritten_nowhere() {
+    let (carried, proved) = recorded(
+        "entailment::carry",
+        "def _under(xs: List(Nat), i: Nat, m: Nat) -> Nat =>\n    match Nat/lt(i, List/length(xs)) | true => let _: Holds(List/get(xs, i) <= m) = prove(); 1 | false => 0 end;",
+        "() -> Holds(true)",
+    );
+    assert!(!proved, "nothing says that the element is at most `m`");
+    assert_eq!(carried, 0);
+
+    let (carried, proved) = recorded(
+        "entailment::carry",
+        "",
+        "(g: (Bool) -> Bool, ok: (Nat) -> Bool, n: Nat, h: Holds(ok(n)), q: Holds(g(ok(n)))) -> Holds(g(true))",
+    );
+    assert!(proved, "what holds is put for the call that says so");
+    assert!(carried > 0, "a rewrite is counted");
+}

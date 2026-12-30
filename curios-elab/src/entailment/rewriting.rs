@@ -26,6 +26,7 @@ use {
     },
     curios_rules::another_case,
     curios_surface::{Lowered, Spellable, Spelling, SyntaxRegistry, embed},
+    curios_tracing::profile,
     std::{
         cmp::Ordering,
         collections::{HashMap, HashSet},
@@ -339,9 +340,9 @@ pub fn rewritten(
             .enumerate()
             .filter(|(by, equation)| own != Some(equation.of) && !refused.contains(by))
             .collect::<Vec<_>>();
-        let met = Standing::of(context, &statement)?.first_met(context, &untried)?;
-        let Some((by, met)) = met else {
-            match opened(context, &statement, &untried)? {
+        let standing = Standing::of(context, &statement)?;
+        let Some((by, met)) = standing.first_met(context, &untried)? else {
+            match opened(context, &standing, &untried)? {
                 Some(opened) => statement = opened,
                 None => break,
             }
@@ -385,16 +386,16 @@ pub fn put_in(
     Ok(statement)
 }
 
-/// `statement` with the first call it holds that the side of one of `equations` stands in once unfolded put for what it unfolds to, or `None` where there is none ([`unfolded_where`]): `valid(p)`, whose body matches on `p.age`, says of `p.age` what a program that writes the match out would. One at a time: a recursion's call may come to several more of its own, each holding the side again, and [`REWRITES`] ends what is rewritten and not what is unfolded.
+/// The statement `standing` reads, with the first call it holds that the side of one of `equations` stands in once unfolded put for what it unfolds to, or `None` where there is none ([`unfolded_where`]): `valid(p)`, whose body matches on `p.age`, says of `p.age` what a program that writes the match out would. One at a time: a recursion's call may come to several more of its own, each holding the side again, and [`REWRITES`] ends what is rewritten and not what is unfolded.
 fn opened(
     context: &mut Context,
-    statement: &Term,
+    standing: &Standing,
     equations: &[(usize, &Equation)],
 ) -> Result<Option<Term>, Error> {
     let mut met = false;
 
-    unfolded_where(context, statement, |context, call| {
-        if met {
+    unfolded_where(context, &standing.statement, |context, call| {
+        if met || !standing.calls.contains(call) {
             return Ok(None);
         }
         let Some(unfolded) = unfolding(context, call)? else {
@@ -479,7 +480,7 @@ pub fn unfolding(context: &mut Context, call: &Term) -> Result<Option<Term>, Err
     Ok((unfolded != *call).then_some(unfolded))
 }
 
-/// What stands in a statement under no binder of its own: each term by its form, universe levels apart, and the calls among them.
+/// What stands in a statement under no binder of its own, but for the proof an operation holds of its bound: each term by its form, universe levels apart, and the calls among them.
 struct Standing {
     statement: Term,
     forms: HashMap<u64, Term>,
@@ -505,7 +506,16 @@ impl Standing {
                     Error::reduce_exhausted(statement.clone(), refusal)
                 })
             })?;
-            pending.extend(children(&term));
+            // The proof an operation holds of its bound is one value however it is written: rewritten, it would say nothing more, and the operation would hold a proof of another bound than its own.
+            let proof = match &*term {
+                Subterm::Intrinsic(operation) => operation.bound().map(Term::identity),
+                _ => None,
+            };
+            pending.extend(
+                children(&term)
+                    .into_iter()
+                    .filter(|part| Some(part.identity()) != proof),
+            );
             if term.reach() == 0 {
                 standing
                     .forms
@@ -751,6 +761,7 @@ fn carry(
     motive: &Term,
     carried: Carried,
 ) -> Result<Option<Term>, Error> {
+    profile!("entailment::carry");
     let [equal, held, answer] = [(); 3].map(|()| context.fresh(None));
     let family = Lowered::apply_marked(
         global(context.syntax().equality.family),
