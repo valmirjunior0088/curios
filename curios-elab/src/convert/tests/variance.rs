@@ -1,9 +1,9 @@
 //! A nominal type's levels and a definition's paired by variance: what conversion requires of two instances, and what it records without requiring.
 
 use {
-    crate::convert::test_support::*,
+    crate::convert::{convert_under, test_support::*},
     crate::*,
-    curios_common::Plicity,
+    curios_common::{Keyed, Plicity},
     curios_core::{
         Atom, Build, Definition, DefinitionKind, Free, GroundSort, InductDecl, Level, Telescope,
         Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam,
@@ -489,4 +489,112 @@ fn a_field_of_a_definition_is_joined_where_it_can_be_and_never_required() {
             "{record}"
         );
     }
+}
+
+// A question asked with nothing committed passes a weak equation over, so what it answered is remembered. The same pair asked where it may commit is not answered from there: it records the equation, and the declaration closes the two levels as one.
+#[test]
+fn an_answer_reached_past_a_weak_equation_is_given_to_a_question_alone() {
+    let mut context = context();
+    declare_wrap(&mut context, Variance::Irrelevant);
+    let this = open(&mut context);
+    let that = open(&mut context);
+    let [left, right] = [this, that].map(|level| wrap(Level::meta(level), nat_type()));
+
+    assert_eq!(same_uncommitted(&mut context, &left, &right), Ok(true));
+    let asked = Keyed::new(Conversion {
+        by: By::Lookup,
+        this: left.clone(),
+        that: right.clone(),
+        relation: Relation::Equal,
+    });
+    assert!(
+        context.remembered_same(&asked).is_some(),
+        "the question wrote nothing, so its answer is kept"
+    );
+
+    let committing = convert_under(
+        &mut context,
+        &Binders::default(),
+        &Pairs::default(),
+        &By::Lookup,
+        &left,
+        &right,
+    );
+    assert!(matches!(committing, Ok(Outcome::Converts)));
+    let scheme = context
+        .finalize_universe_metas(
+            &BTreeSet::new(),
+            BTreeSet::from([this, that]),
+            BTreeSet::new(),
+            BTreeSet::new(),
+        )
+        .unwrap();
+    assert_eq!(scheme.parameter_count, 1, "the equation was recorded");
+}
+
+// Two uses apart in a level their value does not hold are one to a question, by that value, past the equation it withholds. The same pair asked where it may commit joins the two levels, whether or not a question met it first, so a declaration's levels do not follow who asked.
+#[test]
+fn an_answer_reached_past_a_withheld_equation_is_given_to_a_question_alone() {
+    for questioned in [false, true] {
+        let mut context = context();
+        define_pick(&mut context, Variance::Invariant);
+        let this = open(&mut context);
+        let that = open(&mut context);
+        let [left, right] =
+            [this, that].map(|level| Term::apply(pick(Level::meta(level)), [nat_type()]));
+        if questioned {
+            assert_eq!(same_uncommitted(&mut context, &left, &right), Ok(true));
+        }
+
+        assert_eq!(conv(&mut context, &left, &right), Ok(true));
+        let scheme = context
+            .finalize_universe_metas(
+                &BTreeSet::new(),
+                BTreeSet::from([this, that]),
+                BTreeSet::new(),
+                BTreeSet::new(),
+            )
+            .unwrap();
+        assert_eq!(scheme.parameter_count, 1, "questioned: {questioned}");
+    }
+}
+
+/// `let keep(w: (Type) -> Type, n: Type) -> Type = w(n)`, and the type of its first parameter.
+fn define_keep(context: &mut Context) -> Term {
+    let [given, w, n] = ["given", "w", "n"].map(|hint| context.fresh(Some(hint)));
+    let over = Term::func_type([(given, Term::type_ground())], Term::type_ground());
+    let telescope = [(w, over.clone()), (n, Term::type_ground())];
+    let body = Term::apply(Term::free_var(&w), [Term::free_var(&n)]);
+    context.define_declaring(
+        &nominal("keep"),
+        &Term::func_type(telescope.clone(), Term::type_ground()),
+        &Term::func(telescope, body),
+        &DefinitionKind::Authored,
+    );
+    context.set_universe_context(&nominal("keep"), UniverseContext::empty());
+
+    over
+}
+
+/// Two calls are compared by their arguments, and then by what they unfold to, which holds the same arguments, so a no that is not kept is worked out twice as often at each call further in. Two nests of forty calls over one family at two open levels are told apart within the budget, since a question keeps the no it reached past the equation it withheld. A run that may commit is not answered by that no: it joins the two levels, and the nests are one.
+#[test]
+fn a_no_reached_past_a_withheld_equation_is_worked_out_once() {
+    let mut context = context();
+    declare_wrap(&mut context, Variance::Invariant);
+    let over = define_keep(&mut context);
+    let w = context.fresh(Some("w"));
+    context.assume(&w, &over);
+    let [left, right] = [(); 2].map(|()| {
+        let foot = wrap(Level::meta(open(&mut context)), nat_type());
+
+        (0..40).fold(foot, |inner, _| {
+            Term::apply(
+                Term::instance(nominal("keep"), Vec::<Level>::new()),
+                [Term::free_var(&w), inner],
+            )
+        })
+    });
+
+    assert_eq!(same_uncommitted(&mut context, &left, &right), Ok(false));
+    assert_eq!(conv(&mut context, &left, &right), Ok(true));
 }

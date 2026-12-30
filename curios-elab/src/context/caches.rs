@@ -185,7 +185,11 @@ pub struct Caches {
     /// What a comparison was answered to be, by a question asked with nothing committed (`same_uncommitted`) or by a run of conversion's own, for the quiet stretch the sorts stand for and filed as they are, by the reduction that asked: a verdict is read through reducts, and reads the types locals are assumed at, the solutions, the levels and the equations in force, as a sort does. It is cleared wherever the sorts are, since nothing clears one and may leave the other.
     ///
     /// **Only a question that wrote nothing is filed** ([`Caches::same_insert`]'s caller holds it to that), so answering one from here leaves the context as asking it again would: no name is minted that the comparison would have minted.
-    same: [HashMap<Keyed<Conversion>, Converted>; 2],
+    ///
+    /// **An answer a solver could move is filed with that it could** ([`FiledVerdict`]). It stands while neither solver is written to, as any other here does, and goes where a settlement joined two levels, which every other outlives ([`Caches::leave_window`]). Whoever is answered from it is told what asking again would have told.
+    ///
+    /// **One reached past an equation of levels answers inside a question asked with nothing committed alone**, a yes as much as a no. Such a question passes the equation over, so it writes nothing and is filed; a run that may commit joins the two levels, or records a weak equation of them, and is run: answered from here, it would leave how many levels the declaration closes with to whether a question had met the pair first.
+    same: [HashMap<Keyed<Conversion>, FiledVerdict>; 2],
     /// Two terms told apart with every open level and sort between them joined (`convert`'s `joined`), by the reduction that asked, each pair beside how many answers had been filed when it was ([`Caches::filings`]).
     ///
     /// **No solution and no level makes the two one**, so the answer outlives what moves a solver, which the verdicts of [`Caches::same`] do not. It rests on what else a reduct may read, the definitions, the equations in force and the types locals stand at, and goes wherever a reduct that may read the scope goes. A rollback drops what was filed since its mark, which may rest on a solution or a level it takes back.
@@ -244,7 +248,7 @@ impl Bracket {
         }
     }
 
-    /// Whether the sorts and the verdicts are handed back with the reducts. A settlement runs reduction alone, which writes nothing a sort or a verdict reads; a stand runs a judgment, which may.
+    /// Whether the sorts and the verdicts are handed back with the reducts. A settlement runs reduction alone, which solves no metavariable and may join two levels, so the verdicts that rest on an open level are not among those handed back where it did ([`Caches::leave_window`]); a stand runs a judgment, which may write whatever a sort or a verdict reads.
     fn keeps_judgments(self) -> bool {
         matches!(self, Bracket::Settlement { .. })
     }
@@ -301,6 +305,30 @@ pub struct Converted {
     pub rested: Rc<Rested>,
 }
 
+/// A verdict as the table of comparisons files it, beside what the comparison met on the way that a solver's next move could change.
+#[derive(Debug, Clone)]
+pub struct FiledVerdict {
+    pub converted: Converted,
+    /// Whether a question inside it was declined for a commit, so that what rests on the verdict is what a solver could move.
+    pub declined: bool,
+    /// Whether it was reached past a level equation withheld inside the question being answered.
+    pub withheld: bool,
+    /// Whether it was reached past a weak equation. No solver's move changes it by that.
+    pub weak: bool,
+}
+
+impl FiledVerdict {
+    /// Whether a solver's next move could change it: whether a question it rests on was declined, or it is no yes and two levels were left apart on the way. A yes reached past two left apart holds at every level.
+    pub fn is_open(&self) -> bool {
+        self.declined || (self.withheld && self.converted.verdict != Some(true))
+    }
+
+    /// Whether it is a verdict of a question asked with nothing committed alone: whether an equation was passed over on the way, which a run that may commit would have written.
+    pub fn passed_over(&self) -> bool {
+        self.withheld || self.weak
+    }
+}
+
 /// One reduction's scoped answers.
 #[derive(Debug, Default)]
 struct Scoped {
@@ -309,7 +337,7 @@ struct Scoped {
     forced: HashMap<Term, Filed>,
     closed: AsideAnswers,
     sorts: HashMap<Term, Sort>,
-    same: HashMap<Keyed<Conversion>, Converted>,
+    same: HashMap<Keyed<Conversion>, FiledVerdict>,
     apart: HashMap<Keyed<(Term, Term)>, u64>,
 }
 
@@ -660,7 +688,11 @@ impl Caches {
     }
 
     /// What `conversion` was answered to be, where nothing was written since, its two sides in either order where it is asked at [`Relation::Equal`]: as plain reduction asked where `plain`, and as a judgment's did otherwise.
-    pub fn same_get(&mut self, conversion: &Keyed<Conversion>, plain: bool) -> Option<Converted> {
+    pub fn same_get(
+        &mut self,
+        conversion: &Keyed<Conversion>,
+        plain: bool,
+    ) -> Option<FiledVerdict> {
         self.settle_sorts();
 
         let same = &self.same[usize::from(plain)];
@@ -693,10 +725,14 @@ impl Caches {
         &mut self,
         conversion: Keyed<Conversion>,
         plain: bool,
-        converted: Converted,
+        verdict: FiledVerdict,
     ) {
+        // An answer a solver could move, or one reached past an equation of levels, is asked again at every occurrence there, so what a library elaborates to is compared with and without it.
+        if self.wholesale && (verdict.is_open() || verdict.passed_over()) {
+            return;
+        }
         self.settle_sorts();
-        self.same[usize::from(plain)].insert(conversion, converted);
+        self.same[usize::from(plain)].insert(conversion, verdict);
     }
 
     /// Empty the sorts and the verdicts where either stamp has moved since they were filed, and file what follows under the stamps as they stand.
@@ -955,7 +991,7 @@ impl Caches {
         }
     }
 
-    /// The bracket [`Caches::enter_window`] began closes, and the window it set aside is handed back. What a settlement or the filter remembered is handed to its caller, to keep for the next reading of its view for as long as what it read stands (`Frames::keep_window`). A stand's goes. A settlement's sorts and verdicts come back with its reducts and answer under the stamps as they stand, since reduction alone ran in between; a stand's go.
+    /// The bracket [`Caches::enter_window`] began closes, and the window it set aside is handed back. What a settlement or the filter remembered is handed to its caller, to keep for the next reading of its view for as long as what it read stands (`Frames::keep_window`). A stand's goes. A settlement's sorts and verdicts come back with its reducts and answer under the stamps as they stand, since reduction alone ran in between, which solves no metavariable; a stand's go. It may join two levels, at a key's hit or over a scrutinee asked after, and a verdict that rests on an open one ([`FiledVerdict`]) may be another once they are: where it wrote to that solver those go, of both reductions, since both answer under the stamps it leaves.
     pub fn leave_window(&mut self) -> Option<Window> {
         if self.wholesale {
             self.clear_reductions();
@@ -963,10 +999,18 @@ impl Caches {
         }
         let live = self.windows.pop().expect("a bracket left was entered");
         let bracket = live.bracket;
+        let joined = self.universe_mutation_stamp != live.judged_at.universes;
         let own = self.take_window(bracket);
         self.install_window(live);
         match bracket.keeps_judgments() {
-            true => self.sorts_at = self.stamps(),
+            true => {
+                if joined {
+                    for same in &mut self.same {
+                        same.retain(|_, verdict| !verdict.is_open());
+                    }
+                }
+                self.sorts_at = self.stamps();
+            }
             false => {
                 for &index in bracket.reductions() {
                     self.sorts[index].clear();

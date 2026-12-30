@@ -37,9 +37,10 @@ mod tests;
 use {
     super::{Context, applied_head, check, kept_unfolding, normalize_past, reduce, reduce_forced},
     crate::{
-        Applied, Conversion, Converted, Error, FunctionAsked, HeldFrames, Met, Occurrence, Scoped,
-        Sought, Stated, arm_spelling, function_stated, last_arguments, locals_outside_spines,
-        metavar_origins, metavar_spines, read_outside_spines, zonk_solved_term_metas,
+        Applied, Conversion, Converted, Error, FiledVerdict, FunctionAsked, HeldFrames, Met,
+        Occurrence, PassedOver, Scoped, Sought, Stated, arm_spelling, function_stated,
+        last_arguments, locals_outside_spines, metavar_origins, metavar_spines,
+        read_outside_spines, zonk_solved_term_metas,
     },
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
@@ -197,7 +198,7 @@ fn compared(
     context.retracting(|context| convert_outcome(context, type_, this, that))
 }
 
-/// Whether `this` and `that` convert, compared by a lookup, with no solution and no universe constraint committed: the comparison runs in the bracket a witness probe uses and is rolled back whatever it found, so a pair that would need a metavariable solved is not one, and asking commits nothing. Nor is a level equation tried: two levels the store does not already read as one are withheld ([`Context::withholds`]), so the step that would have joined them does not hold and the pair is read by its value, as the certifier reads two instances it finds apart, by unfolding. Two occurrences of one definition, each at an open level of its own that the value does not read, are one term here whatever the two levels close at. A weak equation the comparison recorded is no commitment: it requires nothing of its two levels, a nominal family being irrelevant in them, and it goes with the bracket. What a classing asks of two atoms (`intrinsic`'s `classes`), and what reduction asks of two stuck forms (`reduce`'s `asked_classes` and `asked_scrutinee`).
+/// Whether `this` and `that` convert, compared by a lookup, with no solution and no universe constraint committed: the comparison runs in the bracket a witness probe uses and is rolled back whatever it found, so a pair that would need a metavariable solved is not one, and asking commits nothing. Nor is a level equation tried: two levels the store does not already read as one are withheld ([`Context::withholds`]), so the step that would have joined them does not hold and the pair is read by its value, as the certifier reads two instances it finds apart, by unfolding. Two occurrences of one definition, each at an open level of its own that the value does not read, are one term here whatever the two levels close at. A weak equation is no commitment: it requires nothing of its two levels, a nominal family being irrelevant in them, and one met here is passed over ([`Context::meet_weakly`]). What a classing asks of two atoms (`intrinsic`'s `classes`), and what reduction asks of two stuck forms (`reduce`'s `asked_classes` and `asked_scrutinee`).
 pub fn same_uncommitted(
     context: &mut Context,
     this: &Term,
@@ -221,38 +222,48 @@ fn found_uncommitted(
             return Ok(ClassFound::Apart);
         }
     }
-    // A question asked again in the quiet stretch it was answered in, on a path that reads the unfoldings around it as deciding it did, is answered as it was, at the transition every question spends. Nothing withheld is remembered, an answer reached past a withheld equation being declined.
+    // A question asked again in the quiet stretch it was answered in, on a path that reads the unfoldings around it as deciding it did, is answered as it was, at the transition every question spends, and declined again where a solver could move the answer.
     let conversion = Keyed::new(Conversion {
         by: By::Lookup,
         this: this.clone(),
         that: that.clone(),
         relation: Relation::Equal,
     });
-    if let Some(converted) = remembered(context, &conversion, &Binders::default(), pairs) {
-        context.rest_on(&converted.rested);
+    if let Some(filed) = remembered(context, &conversion, &Binders::default(), pairs) {
+        context.rest_on(&filed.converted.rested);
         context.spend(Cost::STEP)?;
-        return Ok(ClassFound::from(converted.verdict == Some(true)));
+        if filed.is_open() {
+            context.note_declined();
+        }
+        return Ok(match filed.converted.verdict {
+            Some(true) => ClassFound::One,
+            Some(false) | None if filed.withheld => ClassFound::Withheld,
+            Some(false) | None => ClassFound::Apart,
+        });
     }
     let asked = context.asked_at();
     context.begin_rested();
 
     let solutions = context.solutions_committed();
-    let (outcome, rested, withheld, solved, constrained) = context.retracting(|context| {
+    let (outcome, rested, passed_over, solved, constrained) = context.retracting(|context| {
         let universes = context.universes().state_token();
-        let outer = context.withhold(Some(false));
+        let outer = context.withhold(Some(PassedOver::default()));
         let outcome = context.inside_question(|context| {
             convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that)
         });
         let rested = context.end_rested();
-        let withheld = context.withhold(outer) == Some(true);
+        let passed_over = context
+            .withhold(outer)
+            .expect("the question entered above is the one left");
         let solved = context.solutions_committed() != solutions;
         let constrained = !context
             .universes()
             .state_token()
             .requires_the_same_as(&universes);
 
-        (outcome, rested, withheld, solved, constrained)
+        (outcome, rested, passed_over, solved, constrained)
     });
+    let withheld = passed_over.withheld > 0;
     let mismatch = matches!(outcome, Ok(Outcome::Mismatch(_)));
     let converts = outcome.map(|outcome| matches!(outcome, Outcome::Converts));
     let committed = solved || constrained;
@@ -277,6 +288,7 @@ fn found_uncommitted(
             binders,
             rested: Rc::new(pairs.resting(&rested)),
         },
+        passed_over,
     );
     Ok(match same {
         true => ClassFound::One,
@@ -523,10 +535,10 @@ fn remembered(
     conversion: &Keyed<Conversion>,
     binders: &Binders,
     pairs: &Pairs,
-) -> Option<Converted> {
+) -> Option<FiledVerdict> {
     context
         .remembered_same(conversion)
-        .filter(|converted| stands(converted, conversion, binders, pairs))
+        .filter(|filed| stands(&filed.converted, conversion, binders, pairs))
 }
 
 /// Whether `converted`, an answer remembered of `conversion`, stands where it is posed under `binders` and inside `pairs`: the binders it can read stand as they stood, and its derivation would read these unfoldings as it read those.
@@ -682,16 +694,28 @@ fn answered(outcome: &Outcome) -> Option<bool> {
     }
 }
 
-/// Whether the two sides of `conversion` are one, where the table of comparisons answers yes or no for it here ([`remembered`]).
+/// Whether the two sides of `conversion` are one, where the table of comparisons answers yes or no for it here ([`remembered`]). One reached past an equation of levels answers inside a question asked with nothing committed alone ([`FiledVerdict::passed_over`]); and what it passed over, or a solver could move, is noted on what asks again.
 fn recalled(
     context: &mut Context,
     conversion: &Keyed<Conversion>,
     binders: &Binders,
     pairs: &Pairs,
 ) -> Option<bool> {
-    let converted = remembered(context, conversion, binders, pairs)?;
-    let verdict = converted.verdict?;
-    context.rest_on(&converted.rested);
+    let filed = remembered(context, conversion, binders, pairs)?;
+    let verdict = filed.converted.verdict?;
+    if filed.passed_over() && !context.withholding() {
+        return None;
+    }
+    context.rest_on(&filed.converted.rested);
+    if filed.withheld {
+        context.note_withheld();
+    }
+    if filed.weak {
+        context.note_weak();
+    }
+    if filed.declined {
+        context.note_declined();
+    }
     Some(verdict)
 }
 
@@ -730,6 +754,7 @@ fn remembered_run(
         Ok(Outcome::Mismatch(None)) => Some(false),
         Ok(Outcome::Mismatch(Some(_)) | Outcome::Blocked(_)) | Err(_) => None,
     };
+    let passed_over = context.passed_over_since(&asked);
     if let Some(verdict) = verdict {
         let file = |context: &mut Context,
                     conversion: Keyed<Conversion>,
@@ -744,6 +769,7 @@ fn remembered_run(
                     binders,
                     rested,
                 },
+                passed_over,
             );
         };
         if !verdict {
@@ -1424,9 +1450,7 @@ impl Convert {
         }
         for (index, (left, right)) in left.levels.iter().zip(&right.levels).enumerate() {
             if context.variance(name, index) == Variance::Irrelevant {
-                context
-                    .universes_mut()
-                    .add_weak_eq(left.clone(), right.clone());
+                context.meet_weakly(left.clone(), right.clone());
                 continue;
             }
             if !Self::join_levels(context, left, right)? {
@@ -3891,7 +3915,7 @@ impl Convert {
 
         // Nothing was found apart, so what the shortcut left to a curried head's type was no difference: one instance is what the declaration should hold where it can. A run that parks a problem records them too, a weak equation refusing nothing whatever the retry finds.
         for (this_level, that_level) in mem::take(&mut self.apart) {
-            context.universes_mut().add_weak_eq(this_level, that_level);
+            context.meet_weakly(this_level, that_level);
         }
 
         // A constraint still blocked at quiescence is undecided, not unequal: surrender it to the caller rather than conflating the two.

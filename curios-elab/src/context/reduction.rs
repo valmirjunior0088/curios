@@ -6,8 +6,8 @@ use {
         SpelledAgain, Spelling, Stuck,
     },
     crate::{
-        AskedAt, Context, Conversion, Converted, Error, Opened, Rested, ScrutineeEntry, Settled,
-        UniverseStateToken, zonk_solved_term_metas,
+        AskedAt, Context, Conversion, Converted, Error, FiledVerdict, Opened, PassedOver, Rested,
+        ScrutineeEntry, Settled, UniverseStateToken, zonk_solved_term_metas,
     },
     curios_common::Keyed,
     curios_core::{
@@ -560,7 +560,7 @@ impl<'s> Context<'s> {
         AskedAt {
             stamps: self.typing.caches.stamps(),
             declined: self.typing.asking.declined(),
-            withholdings: self.typing.asking.withholdings(),
+            passed_over: self.typing.asking.passed_over(),
         }
     }
 
@@ -570,7 +570,10 @@ impl<'s> Context<'s> {
     }
 
     /// What `conversion` was answered to be, where the context stands as it did then ([`Caches::same`](super::Caches::same)). Nothing is answered where the answer is a choice ([`Self::chooses_in`]).
-    pub(crate) fn remembered_same(&mut self, conversion: &Keyed<Conversion>) -> Option<Converted> {
+    pub(crate) fn remembered_same(
+        &mut self,
+        conversion: &Keyed<Conversion>,
+    ) -> Option<FiledVerdict> {
         if self.chooses_in(conversion.key()) {
             return None;
         }
@@ -579,22 +582,47 @@ impl<'s> Context<'s> {
             .same_get(conversion, self.typing.asking.plain())
     }
 
-    /// Remember what the comparison asked at `asked` answered, where it is a verdict of the two terms alone: it wrote nothing, so answering it again from the table leaves the context as asking it again would; no question inside it was declined for a commit, and no answer but yes was reached past a withheld level equation, either of which the solver's next move could answer otherwise; and spines were not held nor a metavariable imitable, where conversion takes answers it takes nowhere else. The certifier files its own by the same rule, and none that left a pair apart.
+    /// Remember what the comparison asked at `asked` answered, where it is a verdict of the two terms alone: it wrote nothing, so answering it again from the table leaves the context as asking it again would; and spines were not held nor a metavariable imitable, where conversion takes answers it takes nowhere else. That is the rule the certifier files its own by.
+    ///
+    /// One a solver could move is filed with that it could ([`FiledVerdict`]): a question inside it was declined for a commit, or, where it is no yes, a level equation was withheld on the way. One reached past an equation of levels is filed with that whatever it is, weak or withheld, which `passed_over` says.
     pub(crate) fn remember_same(
         &mut self,
         asked: &AskedAt,
         conversion: Keyed<Conversion>,
         converted: Converted,
+        passed_over: PassedOver,
     ) {
-        if !self.chooses_in(conversion.key())
-            && self.typing.caches.stamps_unchanged(&asked.stamps)
-            && self.typing.asking.declined() == asked.declined
-            && (converted.verdict == Some(true)
-                || self.typing.asking.withholdings() == asked.withholdings)
+        if !self.chooses_in(conversion.key()) && self.typing.caches.stamps_unchanged(&asked.stamps)
         {
             let plain = self.typing.asking.plain();
-            self.typing.caches.same_insert(conversion, plain, converted);
+            let verdict = FiledVerdict {
+                declined: self.typing.asking.declined() != asked.declined,
+                withheld: passed_over.withheld > 0,
+                weak: passed_over.weak > 0,
+                converted,
+            };
+            self.typing.caches.same_insert(conversion, plain, verdict);
         }
+    }
+
+    /// What has been passed over since `asked`, inside the question being answered then and now.
+    pub(crate) fn passed_over_since(&self, asked: &AskedAt) -> PassedOver {
+        self.typing.asking.passed_over().since(asked.passed_over)
+    }
+
+    /// Whether conversion is answering a question asked with nothing committed ([`Context::withhold`]).
+    pub(crate) fn withholding(&self) -> bool {
+        self.typing.asking.withholding()
+    }
+
+    /// [`Asking::note_withheld`](crate::Asking::note_withheld).
+    pub(crate) fn note_withheld(&mut self) {
+        self.typing.asking.note_withheld();
+    }
+
+    /// [`Asking::note_weak`](crate::Asking::note_weak).
+    pub(crate) fn note_weak(&mut self) {
+        self.typing.asking.note_weak();
     }
 
     /// Whether any two terms are known apart to the reduction in progress ([`Caches::apart`](super::Caches::apart)).
@@ -637,9 +665,9 @@ impl<'s> Context<'s> {
         self.typing.asking.rest_on(rested);
     }
 
-    /// Enter or leave a question asked with nothing committed (`same_uncommitted`), answering what stood before: one is entered with `Some(false)`, and what leaving it reads back says whether a level equation was withheld inside it.
-    pub(crate) fn withhold(&mut self, withheld: Option<bool>) -> Option<bool> {
-        self.typing.asking.withhold(withheld)
+    /// Enter or leave a question asked with nothing committed (`same_uncommitted`), answering what stood before ([`Asking::withhold`](crate::Asking::withhold)).
+    pub(crate) fn withhold(&mut self, passed_over: Option<PassedOver>) -> Option<PassedOver> {
+        self.typing.asking.withhold(passed_over)
     }
 
     /// Whether an equation of `left` and `right` is withheld: conversion is answering a question asked with nothing committed, which joins no two levels, and the store does not already read the two as one. One withheld where a level is still open is noted on the question, whose no the solver can then change; two levels closed apart are apart whatever it does, as two sorts that each state one are ([`Context::same_quality`]).

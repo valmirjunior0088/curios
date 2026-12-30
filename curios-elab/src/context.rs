@@ -10,7 +10,7 @@ pub use attempt::{Attempted, GoalObligation, Loop, StandingMatch, WrittenAs};
 
 mod caches;
 use caches::*;
-pub use caches::{Conversion, Converted, WriteStamp};
+pub use caches::{Conversion, Converted, FiledVerdict, WriteStamp};
 
 mod checked;
 use checked::*;
@@ -153,12 +153,12 @@ pub struct Restriction {
     frames: HeldFrames,
 }
 
-/// Where the context stood when a comparison was asked ([`Context::asked_at`]): the two write stamps, and how many questions had been declined and how many level equations withheld.
+/// Where the context stood when a comparison was asked ([`Context::asked_at`]): the two write stamps, how many questions had been declined and what had been passed over in the question being answered.
 #[derive(Debug)]
 pub struct AskedAt {
     stamps: WriteStamp,
     declined: u64,
-    withholdings: u64,
+    passed_over: PassedOver,
 }
 
 /// A transaction watermark spanning both unification stores.

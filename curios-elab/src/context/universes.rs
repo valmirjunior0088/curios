@@ -198,6 +198,19 @@ impl<'s> Context<'s> {
         )
     }
 
+    /// Two levels met at a position nothing reads: recorded for the declaration's closing to join where it can ([`UniverseSolver::add_weak_eq`]).
+    ///
+    /// **Passed over in a question asked with nothing committed**, which would take it back with all else. Recorded and taken back, it would tell every remembered answer that the solver had moved, and no such question about two instances of one family would ever be remembered.
+    pub(crate) fn meet_weakly(&mut self, left: Level, right: Level) {
+        if left == right {
+            return;
+        }
+        match self.typing.asking.withholding() {
+            true => self.typing.asking.note_weak(),
+            false => self.universes_mut().add_weak_eq(left, right),
+        }
+    }
+
     /// The universe solver for closing a declaration's levels, which only the context holds: what closing moves advances the universe stamp as a write does ([`stamp_if_moved`]), and each door that closes clears the caches the closing rewrites.
     fn closing_universes<T>(&mut self, close: impl FnOnce(&mut UniverseSolver) -> T) -> T {
         let solver = &mut self.underway.attempt.universe_solver;

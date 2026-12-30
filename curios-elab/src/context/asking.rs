@@ -29,6 +29,25 @@ impl Rested {
     }
 }
 
+/// What a question asked with nothing committed passed over, where a comparison that may commit would have written to the level solver: how many of each.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PassedOver {
+    /// Level equations, which the question does not take as held: an answer other than yes reached across one is what the solver's next join could answer otherwise.
+    pub withheld: u64,
+    /// Weak equations, which require nothing, so no answer moves by one: what one says is that the declaration should close two of its levels as one where it can.
+    pub weak: u64,
+}
+
+impl PassedOver {
+    /// What was passed over since `before`, taken inside the same question.
+    pub fn since(self, before: Self) -> Self {
+        Self {
+            withheld: self.withheld - before.withheld,
+            weak: self.weak - before.weak,
+        }
+    }
+}
+
 /// Where a context stands in the protocol by which reduction asks conversion.
 #[derive(Debug, Default)]
 pub struct Asking {
@@ -40,10 +59,8 @@ pub struct Asking {
     declined: u64,
     /// How many times reduction has asked what a metavariable no solution has reached is: at the metavariable, or through a remembered form that waits on one.
     unsolved: u64,
-    /// Whether a level equation has been withheld inside the question conversion is answering with nothing committed; `None` where it is answering none.
-    withheld: Option<bool>,
-    /// How many level equations conversion has withheld inside the questions it answered with nothing committed: an answer other than yes reached across one is what the solver's next join could answer otherwise.
-    withholdings: u64,
+    /// What the question conversion is answering with nothing committed has passed over, what a question inside it did apart; `None` where it is answering none.
+    passed_over: Option<PassedOver>,
     /// For each comparison filed on its own, innermost last, what its derivation has read of the unfoldings around it.
     rested: Vec<Rested>,
 }
@@ -89,27 +106,33 @@ impl Asking {
         self.unsolved
     }
 
-    /// Enter or leave a question asked with nothing committed, answering what stood before: one is entered with `Some(false)`, and what leaving it reads back says whether a level equation was withheld inside it.
-    pub fn withhold(&mut self, withheld: Option<bool>) -> Option<bool> {
-        std::mem::replace(&mut self.withheld, withheld)
+    /// Enter or leave a question asked with nothing committed, answering what stood before: one is entered with nothing passed over, and what leaving it reads back says what was.
+    pub fn withhold(&mut self, passed_over: Option<PassedOver>) -> Option<PassedOver> {
+        std::mem::replace(&mut self.passed_over, passed_over)
     }
 
     /// Whether conversion is answering a question asked with nothing committed, where it joins no two levels.
     pub fn withholding(&self) -> bool {
-        self.withheld.is_some()
+        self.passed_over.is_some()
     }
 
     /// A level equation was withheld inside the question conversion is answering.
     pub fn note_withheld(&mut self) {
-        if let Some(withheld) = &mut self.withheld {
-            *withheld = true;
-            self.withholdings += 1;
+        if let Some(passed_over) = &mut self.passed_over {
+            passed_over.withheld += 1;
         }
     }
 
-    /// How many level equations have been withheld.
-    pub fn withholdings(&self) -> u64 {
-        self.withholdings
+    /// A weak equation was met inside the question conversion is answering.
+    pub fn note_weak(&mut self) {
+        if let Some(passed_over) = &mut self.passed_over {
+            passed_over.weak += 1;
+        }
+    }
+
+    /// What has been passed over inside the question conversion is answering: nothing where it is answering none.
+    pub fn passed_over(&self) -> PassedOver {
+        self.passed_over.unwrap_or_default()
     }
 
     /// Begin a comparison filed on its own: what its derivation reads of the unfoldings around it, [`Asking::end_rested`] hands back.

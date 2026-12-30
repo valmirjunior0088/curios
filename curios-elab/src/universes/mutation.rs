@@ -89,6 +89,7 @@ impl<'a> UniverseMutation<'a> {
         constrained
     }
 
+    /// [`UniverseSolver::add_weak_eq`], asked by `Context::meet_weakly` alone, which knows whether it may be recorded.
     pub fn add_weak_eq(&mut self, left: Level, right: Level) {
         self.solver.add_weak_eq(left, right);
     }

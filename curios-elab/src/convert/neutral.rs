@@ -79,7 +79,7 @@ pub fn identify_universe_levels(
             .map_err(ReduceError::Universe)?;
     }
     for (this_level, that_level) in irrelevant {
-        context.universes_mut().add_weak_eq(this_level, that_level);
+        context.meet_weakly(this_level, that_level);
     }
 
     Ok(Identification::Identified)
