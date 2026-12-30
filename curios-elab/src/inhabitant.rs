@@ -68,8 +68,27 @@ pub enum ValueFrom {
 pub enum Sighted {
     /// A function literal over the carriers of effects the value rests on, elaborated, holding no hole, and naming each other member it rests on.
     Value(Term),
-    /// None was found, and after how many choices the search stopped, where it stopped short of its end.
-    Nothing { stopped: Option<usize> },
+    /// None was found, and how the search fell short of its end, where it did.
+    Nothing(CutShort),
+}
+
+/// How a search for a value fell short of its end, so that what it did not find may be there all the same: nothing in it where it came to its end.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CutShort {
+    /// After how many choices it stopped, where it did.
+    pub choices: Option<usize>,
+    /// Whether a proof it needed was given up on, the prover stopped at a bound of its own.
+    pub on_a_proof: bool,
+}
+
+impl CutShort {
+    /// What `self` says, and `later`, a search for the same value after it, where it says nothing.
+    pub fn joined(self, later: Self) -> Self {
+        Self {
+            choices: self.choices.or(later.choices),
+            on_a_proof: self.on_a_proof || later.on_a_proof,
+        }
+    }
 }
 
 /// The inhabitant of a member at `type_` of body `body`, as `asking` has it looked for. It names none of `barred`, the member's own local and those of the members with no value it may rest on.
@@ -96,6 +115,7 @@ pub fn inhabitant(
         chosen_again: 0,
         asked_again: 0,
         stopped: false,
+        gave_up: false,
         unmet: Vec::new(),
     };
     // The carriers the search assumes are the literal's own to bind, so none is in scope past it.
@@ -113,11 +133,12 @@ pub fn inhabitant(
 
     Ok(match found {
         Some(value) => Sighted::Value(value),
-        None => Sighted::Nothing {
-            stopped: search
+        None => Sighted::Nothing(CutShort {
+            choices: search
                 .stopped
                 .then_some(search.chosen_again + search.asked_again),
-        },
+            on_a_proof: search.gave_up,
+        }),
     })
 }
 
@@ -166,6 +187,8 @@ struct Search<'b> {
     asked_again: usize,
     /// Whether either count kept something from being tried.
     stopped: bool,
+    /// Whether the prover stopped short of its end on a proof asked for.
+    gave_up: bool,
     /// What the arms being read bind and no value stands for, each a name an answer may not hold.
     unmet: Vec<Free>,
 }
@@ -595,7 +618,10 @@ impl Search<'_> {
                 Trivial::Proof(proof) => proof,
                 Trivial::Reduct(reduced) => match entail(context, type_, &reduced)? {
                     Entailed::Proved(proof) => proof,
-                    Entailed::Refused(_) => return Ok(None),
+                    Entailed::Refused(refusal) => {
+                        self.gave_up |= refusal.is_cut_short();
+                        return Ok(None);
+                    }
                 },
             };
             let proof = zonk_solved_term_metas(context, &proof);

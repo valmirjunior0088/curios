@@ -870,6 +870,42 @@ fn a_search_that_stopped_is_told_as_one_that_did() {
     );
 }
 
+/// A search that gave up on a proof it needed says so, where the prover stopped at a bound of its own: over sixteen numbers each it runs out of rows, and over two it shows the bound, so a value is found.
+#[test]
+fn a_search_that_gave_up_on_a_proof_is_told_as_one_that_did() {
+    let program = |numbers: usize| {
+        let one_of = |name: &str| {
+            let asked = (0..numbers)
+                .map(|value| format!("{name} == {value}"))
+                .collect::<Vec<_>>();
+            asked.join(" || ")
+        };
+
+        fill!(
+            r#"
+            use /std/{Nat}
+            use /std/Bool/{Holds}
+            struct Sum(a: Nat, b: Nat, c: Nat): Type { m: Nat, @ok: Holds(a + b + c <= 45) }
+            pub def f(a: Nat, b: Nat, c: Nat, @ha: Holds(${first}), @hb: Holds(${second}), @hc: Holds(${third}), n: Nat) -> Sum(a, b, c) =>
+                f(a, b, c, @ha, @hb, @hc, n + 1);
+            /std/print("ok")
+            "#,
+            first = one_of("a"),
+            second = one_of("b"),
+            third = one_of("c"),
+        )
+    };
+
+    let report = error(&program(16));
+    assert!(
+        report.starts_with("no value\n")
+            && report
+                .contains("│  the search for one gave up on a proof it needed, short of its end\n"),
+        "{report}"
+    );
+    assert_eq!(typecheck(&program(2)), Ok(()));
+}
+
 /// A budget spent looking for a value is told with the recursion it was looked for, and that an arm would show one: `wait` answers a `Ripe` in no arm, and the proof that `0` is one counts down from four thousand, which the default budget computes and a smaller does not.
 #[test]
 fn a_budget_spent_on_the_search_is_told_with_what_it_was_for() {

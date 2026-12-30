@@ -30,6 +30,7 @@ mod totality;
 use totality::*;
 
 mod inhabitant;
+pub use inhabitant::CutShort;
 use inhabitant::*;
 
 mod reduce;

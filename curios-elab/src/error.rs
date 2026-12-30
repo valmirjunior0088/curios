@@ -7,9 +7,9 @@ mod tests;
 
 use {
     super::{
-        Answer, Context, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Refuted, RuledOut,
-        Stopped, ToldConditions, bound_shown, evaluated_for_reader, goal_shown, made_by_own,
-        reduce_by_name, refuted_arm, written,
+        Answer, Context, CutShort, Half, Held, HeldFrames, OpenedBy, Pending, Refusal, Refuted,
+        RuledOut, Stopped, ToldConditions, bound_shown, evaluated_for_reader, goal_shown,
+        made_by_own, reduce_by_name, refuted_arm, written,
     },
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, Symbol, variants,
@@ -1371,7 +1371,7 @@ macro_rules! parts {
                 answer,
                 tying,
                 chosen: _,
-                stopped: _,
+                short: _,
                 undescended: _,
             } => {
                 if let CycleMember::Witness { name: _, type_ } = member {
@@ -2021,8 +2021,8 @@ pub enum Error {
         chosen: bool,
         /// A value of it that would hold two of the sorts the declaration leaves to a caller one, where none leaves them as they are.
         tying: Option<Box<Reported>>,
-        /// After how many choices the search for one stopped, where it stopped short of its end.
-        stopped: Option<usize>,
+        /// How the search for one fell short of its end.
+        short: CutShort,
         /// Why the recursion is not shown to end, where the check found why.
         undescended: Option<Box<Undescended>>,
     },

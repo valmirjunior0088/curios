@@ -9,9 +9,9 @@ mod tests;
 
 use {
     super::{
-        Context, Error, LINT_ALLOWANCE, Opened, SettledPlace, Sighted, SortsMay, ValueAsked,
-        ValueFrom, ZonkPass, applied_head, inhabitant, is_proof_in, kept_where_found, no_value,
-        reduce_with, sought_value, zonk_naming_slots, zonk_solved_term_metas,
+        Context, CutShort, Error, LINT_ALLOWANCE, Opened, SettledPlace, Sighted, SortsMay,
+        ValueAsked, ValueFrom, ZonkPass, applied_head, inhabitant, is_proof_in, kept_where_found,
+        no_value, reduce_with, sought_value, zonk_naming_slots, zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse, strongly_connected},
     curios_core::{
@@ -336,8 +336,8 @@ struct Valuing<'s> {
     found: Vec<Option<Term>>,
     /// What the group states as each one's inhabitant.
     stated: Vec<Option<Term>>,
-    /// After how many choices a search for each stopped, where one stopped short of its end.
-    stopped: Vec<Option<usize>>,
+    /// How the searches for each fell short of their end.
+    short: Vec<CutShort>,
     /// Those that have a value, in the order they were given one.
     given: Vec<usize>,
 }
@@ -359,7 +359,7 @@ impl<'s> Valuing<'s> {
             read: named_in_each(bodies),
             found: vec![None; types.len()],
             stated: vec![None; types.len()],
-            stopped: vec![None; types.len()],
+            short: vec![CutShort::default(); types.len()],
             given: Vec::new(),
             types,
         }
@@ -375,21 +375,21 @@ impl<'s> Valuing<'s> {
                 continue;
             }
             let sorts = SortsMay::Stand;
-            let mut stopped = None;
+            let mut short = CutShort::default();
             let found = kept_where_found(context, |context| {
                 match self.look(context, ValueAsked { from, sorts }, member)? {
                     Sighted::Value(value) => {
                         let stated = self.stated(context, member, &value);
                         Ok(stated.map(|stated| (value, stated)))
                     }
-                    Sighted::Nothing { stopped: after } => {
-                        stopped = after;
+                    Sighted::Nothing(cut) => {
+                        short = cut;
                         Ok(None)
                     }
                 }
             })?;
             let Some((value, stated)) = found else {
-                self.stopped[member] = self.stopped[member].or(stopped);
+                self.short[member] = self.short[member].joined(short);
                 continue;
             };
             self.found[member] = Some(value);
@@ -494,7 +494,7 @@ impl<'s> Valuing<'s> {
                     for from in EVERYWHERE {
                         let value = match self.look(context, ValueAsked { from, sorts }, member) {
                             Ok(Sighted::Value(value)) => value,
-                            Ok(Sighted::Nothing { .. }) => continue,
+                            Ok(Sighted::Nothing(_)) => continue,
                             Err(error) if error.is_exhausted() => {
                                 let refused = self.no_value(context, graded, without[0], None);
                                 return Ok(refused.ran_out());
@@ -527,7 +527,7 @@ impl<'s> Valuing<'s> {
             &self.settling.declared[member],
             &self.types[member],
             tying,
-            self.stopped[member],
+            self.short[member],
             graded.undescended(Some(member)),
         )
     }

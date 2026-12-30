@@ -1714,7 +1714,7 @@ impl Displayed<'_> {
                 answer,
                 tying,
                 chosen,
-                stopped,
+                short,
                 undescended,
             } => {
                 let answer = Code(answer.spelled(spelling)).to_string();
@@ -1736,10 +1736,13 @@ impl Displayed<'_> {
                         "no value was found of the type it answers: {answer}"
                     )),
                 }
-                if let Some(choices) = stopped {
+                if let Some(choices) = short.choices {
                     f.stating(format_args!(
                         "the search for one stopped after {choices} choices, short of its end"
                     ));
+                }
+                if short.on_a_proof {
+                    f.stating("the search for one gave up on a proof it needed, short of its end");
                 }
                 if let Some(undescended) = undescended {
                     undescended_stated(f, undescended);

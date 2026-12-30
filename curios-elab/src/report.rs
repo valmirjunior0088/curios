@@ -11,9 +11,9 @@ mod tests;
 
 use {
     super::{
-        Answer, Beside, Context, CycleMember, Error, Escaping, Expectation, Given, HeldFrames,
-        LINT_ALLOWANCE, Look, Mode, MonadHead, Parted, Passage, Problem, Rejected, Relation,
-        Reported, RouteStep, Sides, Unasked, answered, applied_head, contracted_at_head,
+        Answer, Beside, Context, CutShort, CycleMember, Error, Escaping, Expectation, Given,
+        HeldFrames, LINT_ALLOWANCE, Look, Mode, MonadHead, Parted, Passage, Problem, Rejected,
+        Relation, Reported, RouteStep, Sides, Unasked, answered, applied_head, contracted_at_head,
         contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law, holes, is_action,
         is_prop, locals_outside_spines, matched_on, may_embed, monad_of, monads_differ, normalize,
         normalize_for, numeral_default, parted, passages, quality_of, reached_by_name,
@@ -1328,7 +1328,7 @@ pub fn no_value(
     member: &Global,
     type_: &Term,
     tying: Option<&Term>,
-    stopped: Option<usize>,
+    short: CutShort,
     undescended: Option<Undescended>,
 ) -> Error {
     let (parameters, answer) = past_parameters(context, type_);
@@ -1341,7 +1341,7 @@ pub fn no_value(
             .any(|parameter| answer.mentions_free(parameter)),
         answer: Box::new(answer.into()),
         tying: tying.map(|value| Box::new(value.into())),
-        stopped,
+        short,
         undescended: undescended.map(Box::new),
     }
 }
