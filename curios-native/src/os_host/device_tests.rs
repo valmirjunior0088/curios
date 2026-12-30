@@ -501,7 +501,7 @@ fn a_farewell_waits_for_no_terminal() {
                 ])
                 .env(FAREWELL_TERMINAL, std::ffi::OsStr::from_bytes(&name))
                 .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::null());
             for (set, name) in [(own, FAREWELL_OWN), (long, FAREWELL_LONG)] {
                 if set {
@@ -516,6 +516,13 @@ fn a_farewell_waits_for_no_terminal() {
                 rustix::process::Signal::TERM,
             )
             .expect("the child is signalled");
+            // Its files are closed as it ends, and nobody has read the terminal by then. macOS keeps a process that leads a session until its terminal is read or closed, past any signal.
+            let mut stdout = child.stdout.take().expect("piped");
+            std::io::copy(&mut stdout, &mut std::io::sink()).expect("its output ends");
+            if !long {
+                assert_eq!(read_until(&near, b"farewell"), b"farewell", "own: {own}");
+            }
+            drop(near);
             let status = ended_within(&mut child, std::time::Duration::from_secs(5));
 
             assert_eq!(
@@ -523,9 +530,6 @@ fn a_farewell_waits_for_no_terminal() {
                 Some(SIGTERM),
                 "own: {own}, long: {long}"
             );
-            if !long {
-                assert_eq!(read_until(&near, b"farewell"), b"farewell", "own: {own}");
-            }
         }
     }
 }

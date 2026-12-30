@@ -78,7 +78,7 @@ pub fn read_until(near: impl AsFd, marker: &[u8]) -> Vec<u8> {
     seen
 }
 
-/// How `child` ended within `wait`; a child still running then is killed, and fails the test rather than holding it.
+/// How `child` ended within `wait`; a child still running then is killed, and fails the test rather than holding it: its end is not waited for, since a system may keep a killed process, as macOS does one whose terminal nobody reads.
 pub fn ended_within(child: &mut Child, wait: Duration) -> ExitStatus {
     let deadline = Instant::now() + wait;
 
@@ -89,7 +89,6 @@ pub fn ended_within(child: &mut Child, wait: Duration) -> ExitStatus {
         sleep(Duration::from_millis(10));
     }
     let _ = child.kill();
-    let _ = child.wait();
 
     panic!("the child outlived its signal");
 }
