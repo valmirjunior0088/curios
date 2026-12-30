@@ -249,7 +249,7 @@ pub struct Task(A: Type): Type {
     stopped: Latch,
 }
 
---- `child` run beside the body of the scope `s`, answering at once with the task `Task/join` waits on. Any branch may spawn into a scope that is running, one beside the scope as one inside it, and the child starts whatever the body waits on. A child still running when the body of its scope answers is cancelled where it waits, and one spawned once the scope has answered never runs, which its join says, answering `none`, and nothing else does. What it answers, a failure as much as a value, is read only by a join: a child nobody joins fails without anyone hearing it.
+--- `child` run beside the body of the scope `s`, answering at once with the task `Task/join` waits on. Any branch may spawn into a scope that is running, one beside the scope as one inside it, and the child starts whatever the body waits on, before whoever spawned it goes on from its next wait. A child still running when the body of its scope answers is cancelled where it waits, and one spawned once the scope has answered never runs, which its join says, answering `none`, and nothing else does. What it answers, a failure as much as a value, is read only by a join: a child nobody joins fails without anyone hearing it.
 pub def spawn(@A: Type, s: Scope, child: Io(A)) -> Io(Task(A)) =>
     let f = Future/new()!;
     let finished = bind(child, (a) => bind(Future/fill(f, a), (()) => child_ended(s.live)));
@@ -352,7 +352,7 @@ def ready() -> Io(Latch) =>
     let () = Latch/trip(latch)!;
     pure(latch);
 
---- Let what waits beside this run, and go on: a suspension on a latch tripped already, which whatever advances it may go on from at once, and which the top of a program goes on from without waiting.
+--- Let what waits beside this run, a child just spawned among it, and go on: a suspension on a latch tripped already, which whatever advances it may go on from at once, and which the top of a program goes on from without waiting.
 pub def yield() -> Io({}) =>
     let latch = ready()!;
     wait_tripped([latch]);
@@ -561,7 +561,8 @@ struct Intake: Type {
 -- `branches`, with whatever `intake` hands over before each pass, advanced pass after pass until `settled` holds or none is left: the one place `/std` holds the rests of several branches and performs a dropped one's cancel, under every combinator. A pass that moved something yields outward on a latch tripped already, so whatever advances this description runs its own branches between passes; a pass that moved nothing suspends outward on every handle and latch its branches wait on and on what calls it to `intake`, and on nothing where there is none of either. No branch comes unheard between the two: a pass that moved nothing ran nothing. The branches still waiting when it ends are cancelled, each once, and so is every one of them where whatever advances it cancels it.
 def drive(held: List(Branch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
     let incoming = intake.take!;
-    let branches = [..held, ..incoming];
+    -- What has come goes first, so a child has its first turn before whoever spawned it goes on from the wait it was spawned ahead of.
+    let branches = [..incoming, ..held];
     let done = settled!;
     match done
     | true => cancel_all(branches)

@@ -545,7 +545,7 @@ fn a_selection_keeps_the_value_of_the_take_it_did_not_choose() {
     );
 }
 
-// Enqueueing is complete before receipt. A reply future makes the acknowledgement explicit, and joining the feeder keeps the body alive until it observes that fill. The body runs on to its take before the child it spawned starts, so the receiving comes first.
+// Enqueueing is complete before receipt. A reply future makes the acknowledgement explicit, and joining the feeder keeps the body alive until it observes that fill. The body writes before it first waits, and the child starts where it does, so the receiving comes first.
 #[test]
 fn a_sender_waits_for_acknowledgement_after_its_message_is_taken() {
     assert_eq!(

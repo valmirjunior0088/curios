@@ -361,6 +361,16 @@ test every_join_of_a_scope_answers_once_its_children_have_ended =>
 def found(@A: Type, taken: Channel/Take(A)) -> Option(A) =>
     match taken | item(a) => Option/some(a) | _ => Option/none() end;
 
+-- One wait is enough to start a child: it has had its first turn before the body goes on.
+test a_child_is_started_before_its_spawner_goes_on =>
+    let ran =
+        Io/scope((s) =>
+            let started = Box/new(false)!;
+            let _ = Io/spawn(s, Box/set(started, true))!;
+            let () = Io/yield()!;
+            Box/get(started))!;
+    Test/assert("the child had its turn", ran);
+
 -- One fulfilment answers a selection once, however many of its actions wait on the same future.
 test a_fulfilment_answers_a_selection_once_across_actions_waiting_on_it =>
     let wakes = Channel/new(@Nat, 2)!;
@@ -490,7 +500,7 @@ test a_release_that_joins_a_child_that_answered_has_its_answer =>
     let got = Box/get(joined)!;
     Test/equal(got, Option/some(Option/some(1)));
 
--- A scope dropped where its body waits cancels the body first, and what that cancel runs may join a child of the scope, which goes no further from then on.
+-- What a body's cancel runs, where its scope is dropped as it waits, may join a child of the scope, which goes no further from then on.
 test a_release_run_by_a_bodys_cancel_joins_a_child_that_goes_no_further =>
     let joined = Box/new(@Option(Option(Nat)), Option/none())!;
     let begun = Future/new(@{})!;
