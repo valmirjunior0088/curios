@@ -908,6 +908,59 @@ fn a_walk_lets_the_rest_run_before_each_directory() {
     assert_eq!(io.held(), Vec::<&str>::new());
 }
 
+/// A walk lets what runs beside it run between two portions of one directory's names, though the host answers at once: beside a directory of 2,500 names it takes two turns more than beside one of ten.
+#[test]
+fn a_walk_lets_the_rest_run_between_portions_of_one_directory() {
+    let source = r#"
+        use /std/{Nat, Str, List, Show, Result, Io, Path, Box, fs}
+
+        def ticking(turns: Box(Nat)) -> Io({}) =>
+            let () = Box/update(turns, (n: Nat) => n + 1)!;
+            let () = Io/yield()!;
+            ticking(turns);
+        def walked() -> Io/Try(Io/Error, Str) =>
+            let turns = Box/new(0)!;
+            Io/Try/scope((s) =>
+                let begun = Io/Latch/new()!;
+                let _ = Io/spawn(s, Io/bind(Io/Latch/trip(begun), (()) => ticking(turns)))!;
+                let () = Io/Latch/wait(begun)!;
+                let before = Box/get(turns)!;
+                let paths = fs/walk(Path/of_str("data"), (_) => Io/Try/pure(true))!;
+                let after = Box/get(turns)!;
+                Io/Try/pure(Str/join(
+                    [Show/show(List/length(paths)), Show/show(before), Show/show(after)],
+                    " ")));
+        def entry() -> Io({}) =>
+            let r = Io/Try/run(walked())!;
+            /std/print(match r | success(told) => told | failure(_) => "failed" end);
+        entry()
+    "#;
+    let turns_beside = |names: usize| {
+        let files = (0..names).map(|name| (format!("data/{name:04}"), "x"));
+        let (behind, io) = MockHost::builder().files(files).build();
+        let compiled = compile(source).expect("the fixture compiles");
+        let host = AtOnce {
+            behind,
+            places: None,
+        };
+
+        assert_eq!(compiled.run(host, ForeignBindings::empty()), Ok(0));
+        let output = String::from_utf8(io.output()).expect("the fixture prints text");
+        let told = output
+            .split(' ')
+            .map(|figure| figure.parse::<usize>().expect("the fixture prints figures"))
+            .collect::<Vec<_>>();
+        let [walked, before, after] = told[..] else {
+            panic!("the fixture prints three figures: {output}")
+        };
+        assert_eq!(walked, names);
+
+        after - before
+    };
+
+    assert_eq!(turns_beside(2_500), turns_beside(10) + 2);
+}
+
 /// A listing that places its directories out of order, or past its names, is a reply its row rules out, told of the directory it is of: a walk goes on from no place it was not given.
 #[test]
 fn a_listing_whose_places_are_none_of_its_names_is_refused() {
