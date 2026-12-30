@@ -69,7 +69,8 @@ struct Marking<'a, E> {
 
 impl<E: ProofBinders> Marking<'_, E> {
     fn term(&mut self, term: &Term) -> Result<Term, E::Refusal> {
-        if matches!(&**term, Subterm::Var(_) | Subterm::Sort(_)) {
+        // Only a function literal and a `let` have binders to state, so a term that holds neither is its own answer. A type is most often one, and the second half of a pair type stands under a binder of its own, where nothing walked before it would be found.
+        if !term.states_proofs() {
             return Ok(term.clone());
         }
         let under = match term.reach() {

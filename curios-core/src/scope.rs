@@ -312,6 +312,9 @@ pub trait Shaped: Bound<Self> {
     /// Whether an occurrence's instance is held anywhere in the term.
     fn has_universes(&self) -> bool;
 
+    /// Whether a function literal or a `let` occurs in the term, whose binders state whether they bind a proof.
+    fn states_proofs(&self) -> bool;
+
     /// `value` with every loose bound index raised by `amount` ([`Bound::shift`]).
     fn shifted<B: Bound<Self>>(value: &B, amount: usize) -> B;
 

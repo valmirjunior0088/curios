@@ -33,7 +33,7 @@ fn a_sixty_line_chain_compiles() {
     }
 }
 
-/// The towers both checkers walk in their size, at sixty lines: calls, pairs, lists, arms on a variable and arms on an expression in a function's body and in a recursive member's, lines that each call their member, pairs handed to their member, both aliases, a structure's field type, the two towers claimed equal, and the two chains of calls built apart.
+/// The towers both checkers walk in their size, at sixty lines: calls, pairs over a closed type and over a parameter's, lists, arms on a variable and arms on an expression in a function's body and in a recursive member's, lines that each call their member, pairs handed to their member, both aliases, a structure's field type, the two towers claimed equal, and the two chains of calls built apart.
 #[test]
 fn a_sixty_line_tower_compiles() {
     for shape in [
@@ -41,6 +41,8 @@ fn a_sixty_line_tower_compiles() {
         Shape::Calls(Stands::Member),
         Shape::Pairs(Stands::Function),
         Shape::Pairs(Stands::Member),
+        Shape::Open(Stands::Function),
+        Shape::Open(Stands::Member),
         Shape::Lists(Stands::Function),
         Shape::Lists(Stands::Member),
         Shape::Arms(Stands::Function),

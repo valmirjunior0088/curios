@@ -278,6 +278,7 @@ impl<T: Shaped> Subterm<T> {
                     has_universe_meta: spine.has_universe_meta(),
                     has_universe_data: spine.has_universe_data(),
                     has_universes: spine.has_universes(),
+                    states_proofs: spine.states_proofs(),
                 };
             }
             Subterm::Intrinsic(Intrinsic::List { element, items }) => {
@@ -305,15 +306,17 @@ impl<T: Shaped> Subterm<T> {
                 has_universes: !universes.is_empty(),
                 ..Folded::default()
             },
+            Subterm::Func(_) | Subterm::Let(_) => Folded {
+                states_proofs: true,
+                ..Folded::default()
+            },
             Subterm::Intrinsic(_)
             | Subterm::FuncType(_)
-            | Subterm::Func(_)
             | Subterm::Apply(_)
             | Subterm::TupleType(_)
             | Subterm::Tuple(_)
             | Subterm::Match(_)
-            | Subterm::Proj(_)
-            | Subterm::Let(_) => Folded::default(),
+            | Subterm::Proj(_) => Folded::default(),
         };
         self.any_child_term(&mut |child| {
             facts = Folded::ahead(child, facts);

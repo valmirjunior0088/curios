@@ -20,6 +20,8 @@ pub enum Shape {
     Calls(Stands),
     /// `(x, x)`, whose type doubles with it.
     Pairs(Stands),
+    /// `(x, x)` over a type the tower is handed, so that every line's type names a parameter.
+    Open(Stands),
     /// `[x, x]`, whose type nests and shares nothing.
     Lists(Stands),
     /// `match b | true => x | false => x end`, each arm the line before.
@@ -106,6 +108,19 @@ pub fn tower(shape: Shape, lines: usize) -> String {
                 parameters: "n: Nat",
                 forwarded: "",
                 first: |n| format!("({n}, {n})"),
+                line: |x| format!("({x}, {x})"),
+                result: |last, again| format!("match {last} | _ => {} end", again.unwrap_or("n")),
+            },
+        ),
+        Shape::Open(stands) => function(
+            &mut source,
+            stands,
+            lines,
+            &Body {
+                imports: "Nat",
+                parameters: "@A: Type, a: A, n: Nat",
+                forwarded: "a, ",
+                first: |_| "(a, a)".to_string(),
                 line: |x| format!("({x}, {x})"),
                 result: |last, again| format!("match {last} | _ => {} end", again.unwrap_or("n")),
             },

@@ -55,6 +55,7 @@ struct Facts {
     universe_meta: usize,
     universe_data: usize,
     universes: usize,
+    states_proofs: usize,
 }
 
 impl Facts {
@@ -67,6 +68,7 @@ impl Facts {
             universe_meta: usize::from(entry.has_universe_meta()),
             universe_data: usize::from(entry.has_universe_data()),
             universes: usize::from(entry.has_universes()),
+            states_proofs: usize::from(entry.states_proofs()),
         }
     }
 
@@ -77,6 +79,7 @@ impl Facts {
         self.universe_meta += share.universe_meta;
         self.universe_data += share.universe_data;
         self.universes += share.universes;
+        self.states_proofs += share.states_proofs;
     }
 
     /// Take `share` out.
@@ -87,6 +90,7 @@ impl Facts {
         self.universe_meta -= share.universe_meta;
         self.universe_data -= share.universe_data;
         self.universes -= share.universes;
+        self.states_proofs -= share.states_proofs;
     }
 }
 
@@ -321,6 +325,10 @@ impl MetavarSpine {
 
     pub(crate) fn has_universes(&self) -> bool {
         self.facts.universes > 0
+    }
+
+    pub(crate) fn states_proofs(&self) -> bool {
+        self.facts.states_proofs > 0
     }
 }
 

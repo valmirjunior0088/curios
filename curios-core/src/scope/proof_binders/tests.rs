@@ -279,3 +279,25 @@ fn a_node_shared_by_two_scopes_is_asked_under_each() {
         assert_eq!(inner, [vec![proposition_first], vec![!proposition_first]]);
     }
 }
+
+/// A type that holds no function literal and no `let` is handed back unread: under `(A: Type, h: T)`, `T` forty levels of `{T, T}` over `A`, the walk enters the literal's two binders and none of the type's.
+#[test]
+fn a_type_that_holds_nothing_to_state_is_not_entered() {
+    let (a, h, x, y) = (
+        binder(0, "A"),
+        binder(1, "h"),
+        binder(2, "x"),
+        binder(3, "y"),
+    );
+    let type_ = (0..40).fold(Term::free_var(&a), |line, _| {
+        Term::tuple_type([(x, line.clone()), (y, line)])
+    });
+    let function = Term::func([(a, Term::type_ground()), (h, type_)], Term::free_var(&h));
+    let mut sorts = Sorts::default();
+
+    function
+        .stating_proofs_under(&mut sorts, &[])
+        .expect("answers");
+
+    assert_eq!(sorts.minted, 2);
+}

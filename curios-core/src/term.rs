@@ -227,6 +227,11 @@ impl Term {
         self.scalars().has_universes
     }
 
+    /// Whether a function literal or a `let` occurs in the term, whose binders state whether they bind a proof: a term that holds neither is its own answer to the walk that states them ([`Term::stating_proofs_under`]).
+    pub(crate) fn states_proofs(&self) -> bool {
+        self.scalars().states_proofs
+    }
+
     pub fn universe_metas(&self) -> BTreeSet<UniverseMetaId> {
         universe_metas(self)
     }
@@ -1309,6 +1314,10 @@ impl Shaped for Term {
 
     fn has_universes(&self) -> bool {
         Term::has_universes(self)
+    }
+
+    fn states_proofs(&self) -> bool {
+        Term::states_proofs(self)
     }
 
     fn shifted<B: Bound>(value: &B, amount: usize) -> B {

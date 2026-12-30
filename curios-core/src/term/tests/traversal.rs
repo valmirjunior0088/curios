@@ -493,6 +493,7 @@ fn a_node_keeps_what_each_of_its_children_states() {
                 term.has_universe_meta(),
                 term.has_universe_data(),
                 term.has_universes(),
+                term.states_proofs(),
             ],
         )
     };
@@ -500,17 +501,24 @@ fn a_node_keeps_what_each_of_its_children_states() {
     let stating = [
         (
             Term::free_var(&Free::local(7, Some("x"))),
-            (Some(7), [false; 4]),
+            (Some(7), [false; 5]),
         ),
-        (Term::hole(1), (None, [true, false, false, false])),
+        (Term::hole(1), (None, [true, false, false, false, false])),
         (
             Term::type_at(Level::meta(UniverseMetaId(0))),
-            (None, [false, true, true, true]),
+            (None, [false, true, true, true, false]),
         ),
-        (Term::type_ground(), (None, [false, false, false, true])),
+        (
+            Term::type_ground(),
+            (None, [false, false, false, true, false]),
+        ),
+        (
+            Term::func([(Free::local(8, None), nat.clone())], nat.clone()),
+            (None, [false, false, false, false, true]),
+        ),
     ];
 
-    assert_eq!(facts(&nat), (None, [false; 4]));
+    assert_eq!(facts(&nat), (None, [false; 5]));
     for (child, stated) in &stating {
         assert_eq!(facts(child), *stated);
         for at in 0..3 {
@@ -520,8 +528,8 @@ fn a_node_keeps_what_each_of_its_children_states() {
         }
     }
     let children = || stating.iter().map(|(child, _)| child.clone());
-    assert_eq!(facts(&Term::tuple(children())), (Some(7), [true; 4]));
-    assert_eq!(facts(&Term::tuple(children().rev())), (Some(7), [true; 4]));
+    assert_eq!(facts(&Term::tuple(children())), (Some(7), [true; 5]));
+    assert_eq!(facts(&Term::tuple(children().rev())), (Some(7), [true; 5]));
 }
 
 /// Of two names a reader picks, the first written is the one found, whichever spells first: `F(zeta(Type), alpha(Type))` finds `zeta`, and `F(alpha(Type), zeta(Type))` `alpha`.

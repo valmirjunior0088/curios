@@ -17,7 +17,7 @@ use {
     },
 };
 
-/// One node's position-independent derivations: the structural hash, the loose-index `reach`, the newest local, and the four containment flags. Computed from the node's subterm with every child's own cache already filled, so `Scalars::of` costs O(children).
+/// One node's position-independent derivations: the structural hash, the loose-index `reach`, the newest local, and the five containment flags. Computed from the node's subterm with every child's own cache already filled, so `Scalars::of` costs O(children).
 #[derive(Clone, Copy)]
 pub struct Scalars {
     pub reach: usize,
@@ -27,6 +27,7 @@ pub struct Scalars {
     pub has_universe_meta: bool,
     pub has_universe_data: bool,
     pub has_universes: bool,
+    pub states_proofs: bool,
     pub hash: u64,
 }
 
@@ -48,6 +49,7 @@ impl Scalars {
             has_universe_meta,
             has_universe_data,
             has_universes,
+            states_proofs,
         } = facts;
 
         Self {
@@ -57,6 +59,7 @@ impl Scalars {
             has_universe_meta,
             has_universe_data,
             has_universes,
+            states_proofs,
             hash,
         }
     }
@@ -71,6 +74,7 @@ const REACH_SHIFT: u32 = 4;
 const REACH_BITS: u32 = 28;
 const NEWEST_SHIFT: u32 = REACH_SHIFT + REACH_BITS;
 const NEWEST_BITS: u32 = 28;
+const STATES_PROOFS: u64 = 1 << (NEWEST_SHIFT + NEWEST_BITS);
 /// The packed newest local of an index too wide for its field, read back as newer than every binder. Below it, zero is no local and `n` is the index `n - 1`.
 const NEWEST_PAST: u64 = (1 << NEWEST_BITS) - 1;
 
@@ -99,6 +103,7 @@ impl ScalarCache {
             has_universe_meta: packed & HAS_UNIVERSE_META != 0,
             has_universe_data: packed & HAS_UNIVERSE_DATA != 0,
             has_universes: packed & HAS_UNIVERSES != 0,
+            states_proofs: packed & STATES_PROOFS != 0,
             hash: self.hash.get(),
         })
     }
@@ -127,6 +132,9 @@ impl ScalarCache {
         }
         if scalars.has_universes {
             packed |= HAS_UNIVERSES;
+        }
+        if scalars.states_proofs {
+            packed |= STATES_PROOFS;
         }
 
         self.hash.set(scalars.hash);

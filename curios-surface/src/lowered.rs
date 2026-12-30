@@ -420,6 +420,10 @@ impl Shaped for Lowered {
         self.scalars().has_universes
     }
 
+    fn states_proofs(&self) -> bool {
+        self.scalars().states_proofs
+    }
+
     fn shifted<B: Bound<Lowered>>(value: &B, amount: usize) -> B {
         value.traverse(&mut Rebind::new(None, &mut |depth, var| {
             var.as_bound()
