@@ -229,6 +229,342 @@ fn a_match_names_its_scrutinee_only_where_a_proof_reads_the_name() {
     assert_told_apart(&late("0"), &[&late("1")]);
 }
 
+// A match at an index its author states says nothing of it where no arm reads it, so it is the one a function of any index holds. An arm that hands on what only the index types is another: it holds what says so, and the function's holds nothing.
+#[test]
+fn a_match_at_a_stated_index_is_the_one_a_function_of_any_index_holds() {
+    let over = |claim: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, x: Nat, r: Vec(k)): (k + 1) end
+            def head(n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(_, x, _) => x end;
+            def next(n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(_, x, _) => x + 1 end;
+            def length(n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(k, _, r) => length(k, r) + 1 end;
+            def cast(P: (Nat) -> Type, x: Nat, y: Nat, e: Eq()(x, y), h: P(x)) -> P(y) => match e | refl() => h end;
+            def held(${claim}) => Eq/refl();
+            /std/print("ok")
+            "#,
+            claim
+        )
+    };
+    let one = |call: &str, arm: &str| {
+        fill!(
+            "k: Nat, v: Vec(k + 1), g: (n: Nat) -> Vec(n + 1)) -> Eq()(${call}, match ${on} | nil() => 0 | cons(k, x, r) => ${arm} end",
+            call,
+            on = if call.contains("g(k)") { "g(k)" } else { "v" },
+            arm
+        )
+    };
+
+    for (call, arm, other) in [
+        ("head(k + 1, v)", "x", "x + 1"),
+        ("next(k + 1, v)", "x + 1", "x"),
+        ("length(k + 1, v)", "length(k, r) + 1", "length(k, r)"),
+        ("head(k + 1, g(k))", "x", "x + 1"),
+    ] {
+        assert_eq!(run(&over(&one(call, arm))), b"ok", "{call}");
+        let refusal = error(&over(&one(call, other)));
+        assert!(refusal.starts_with("type mismatch"), "{call}\n{refusal}");
+    }
+
+    let moved = |cast_: &str, scope: &str| {
+        fill!(
+            "P: (Nat) -> Type, k: Nat, m: Nat, ${scope}) -> Eq()(${cast_}, match e | refl() => h end",
+            cast_,
+            scope
+        )
+    };
+    let scope = "e: Eq()(k + 1, m + 1), h: P(k + 1), o: P(k + 1)";
+    assert_eq!(
+        run(&over(&moved("cast(P, k + 1, m + 1, e, h)", scope))),
+        b"ok"
+    );
+    let refusal = error(&over(&moved("cast(P, k + 1, m + 1, e, o)", scope)));
+    assert!(refusal.starts_with("type mismatch"), "{refusal}");
+}
+
+// An arm read again without what stood around it is what is written, and not the arm as it was finished there: the match on `f` states its equation at `(k, k)`, which the match on `e` around it had made `(a + 1, a + 1)`.
+#[test]
+fn an_arm_written_without_its_steps_says_nothing_they_solved() {
+    for written in [
+        "match e | refl() => match f | refl() => 0 end end",
+        "match f | refl() => match e | refl() => 0 end end",
+        "match e | refl() => match f | refl() => match e | refl() => 0 end end end",
+        "match e | refl() => match f | refl() => k end end",
+        "match e | refl() => match f | refl() => let _: Eq()(b, k) = Eq/refl(); 0 end end",
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Eq}
+            def f(k: Nat, a: Nat, b: Nat, e: Eq()((a + 1, b), (k, k)), c: Nat, d: Nat, f: Eq()((c + 1, d), (k, k))) -> Nat => ${written};
+            /std/print("ok")
+            "#,
+            written
+        );
+
+        assert_eq!(run(&source), b"ok", "{written}");
+    }
+}
+
+// Each arm hands on the rest of its vector at the index the next is matched at, which only a step says. A step's proof is a variable where it is matched on, so no arm around holds an equation of it for what stands beneath to be asked of: twelve matches, one in another, were checked for a hundred times what four are.
+#[test]
+fn matches_that_each_need_a_step_are_checked_one_inside_another() {
+    let nested = |depth: usize| {
+        let body = (0..depth).rev().fold(format!("v{depth}"), |body, at| {
+            fill!(
+                "match v${at} | cons(_, _, r) => let v${next}: Vec(k + ${left}) = r; ${body} end",
+                at,
+                next = at + 1,
+                left = depth - at - 1,
+                body
+            )
+        });
+
+        fill!(
+            r#"
+            use /std/{Nat}
+            induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, x: Nat, r: Vec(k)): (k + 1) end
+            pub def f(k: Nat, v0: Vec(k + ${depth})) -> Vec(k + 0) => ${body};
+            /std/print("ok")
+            "#,
+            depth,
+            body
+        )
+    };
+
+    typecheck_within(40_000, &nested(12)).expect("twelve matches fit what four took");
+}
+
+/// A function is its own body at any index an author states: what the arm leaves unsaid, the length `length(r)` is asked at, is the payload's own in the one and in the other, whatever the index says that length is.
+#[test]
+fn a_function_is_its_body_at_an_index_an_author_states() {
+    for index in ["k + 1", "k + 2", "3", "g(k) + 1", "2 * k + 1", "j + k + 1"] {
+        let over = |stated: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Eq}
+                induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, x: Nat, r: Vec(k)): (k + 1) end
+                def length(@n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(_, _, r) => length(r) + 1 end;
+                def held(g: (Nat) -> Nat, j: Nat, k: Nat, v: Vec(${index})) ->
+                    Eq()(length(v), match v | nil() => 0 | cons(_, _, r) => ${stated} end) => Eq/refl();
+                /std/print("ok")
+                "#,
+                index,
+                stated
+            )
+        };
+
+        assert_eq!(run(&over("length(r) + 1")), b"ok", "{index}");
+        let refusal = error(&over("length(r) + 2"));
+        assert!(refusal.starts_with("type mismatch"), "{index}\n{refusal}");
+    }
+}
+
+/// As for one length, for two that one equation would make one, and for a match beneath a match.
+#[test]
+fn a_function_of_two_lengths_is_its_body_too() {
+    for (call, body, two) in [
+        (
+            "add(v, w)",
+            "nil() => length(w) | cons(_, x, r) => add(r, w) + x",
+            "j + 1",
+        ),
+        (
+            "drop(v)",
+            "nil() => 0 | cons(_, _, r) => match r | nil() => 1 | cons(_, _, s) => length(s) + 2 end",
+            "k",
+        ),
+    ] {
+        let program = fill!(
+            r#"
+            use /std/{Nat, Eq}
+            induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, x: Nat, r: Vec(k)): (k + 1) end
+            def length(@n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(_, _, r) => length(r) + 1 end;
+            def add(@n: Nat, @m: Nat, v: Vec(n), w: Vec(m)) -> Nat =>
+                match v | nil() => length(w) | cons(_, x, r) => add(r, w) + x end;
+            def drop(@n: Nat, v: Vec(n)) -> Nat =>
+                match v
+                | nil() => 0
+                | cons(_, _, r) => match r | nil() => 1 | cons(_, _, s) => length(s) + 2 end
+                end;
+            def held(j: Nat, k: Nat, v: Vec(k + 3), w: Vec(${two})) -> Eq()(${call}, match v | ${body} end) => Eq/refl();
+            /std/print("ok")
+            "#,
+            two,
+            call,
+            body
+        );
+
+        assert_eq!(run(&program), b"ok", "{call}");
+    }
+}
+
+/// An arm is its function's own whatever part of it is left unsaid, the payload's length being written there as the arm's steps say it: the type of a `let`, a function's domain, a match's goal, a witness, a hidden argument beside one its author states, what a structure's literal and a list are at, and the hidden parameter of a type or field of a structure.
+#[test]
+fn an_arm_is_its_functions_own_whatever_it_leaves_unsaid() {
+    for arm in [
+        "let s = r; length(s) + 1",
+        "let s = r; let t = s; length(t) + length(s)",
+        "let g = (w) => length(w) + 1; g(r)",
+        "let s = r; match s | nil() => 1 | cons(_, _, t) => length(t) + 2 end",
+        "keep(length(r), match length(r) == 0 | true => Eq/refl() | false => Eq/refl() end)",
+        "Str/length(Show/show(r))",
+        "tagged(@7, r)",
+        "both(r, [r])",
+        "within(Held { it = r })",
+        "opened(Packed { v = r })",
+        "List/length([r, ..[r]])",
+        "given(Eq()(r, r), Eq/refl())",
+    ] {
+        let over = |stated: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Str, Show, List, Eq}
+                induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, x: Nat, r: Vec(k)): (k + 1) end
+                def length(@n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(_, _, r) => length(r) + 1 end;
+                satisfy (@n: Nat) -> Show(Vec(n)) { show(v) => Nat/to_str(length(v)), }
+                struct Held(A: Type): Type { it: A }
+                struct Packed: Type { @n: Nat, v: Vec(n) }
+                def keep(n: Nat, _same: Eq()(n, n)) -> Nat => n;
+                def tagged(@m: Nat, @n: Nat, v: Vec(n)) -> Nat => length(v) + m;
+                def both(@A: Type, @B: Type, _a: A, _b: B) -> Nat => 2;
+                def within(@n: Nat, h: Held(Vec(n))) -> Nat => length(h.it);
+                def opened(p: Packed) -> Nat => length(p.v);
+                def given(P: Prop, _p: P) -> Nat => 3;
+                def own(@n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(_, _, r) => ${arm} end;
+                def held(k: Nat, v: Vec(k + 2)) ->
+                    Eq()(own(v), match v | nil() => 0 | cons(_, _, r) => ${stated} end) => Eq/refl();
+                /std/print("ok")
+                "#,
+                arm,
+                stated
+            )
+        };
+
+        assert_eq!(run(&over(arm)), b"ok", "{arm}");
+        let refusal = error(&over("length(r) + 3"));
+        assert!(refusal.starts_with("type mismatch"), "{arm}\n{refusal}");
+    }
+}
+
+/// The goal of a match in an arm is no goal the arm's steps said, where the arm is written without them: a proof of a payload's length is a proof of it at the length the arm knows it by.
+#[test]
+fn a_goal_in_an_arm_is_said_by_what_stands_there() {
+    for proof in [
+        "match b | true => Eq/refl() | false => Eq/refl() end",
+        "match b | true => same(r) | false => same(r) end",
+    ] {
+        for (index, arm) in [
+            ("k + 2", "keep(length(r), ${proof})"),
+            ("k + 2", "let e = ${proof}; keep(length(r), e)"),
+            ("3", "keep(length(r), ${proof})"),
+        ] {
+            let program = fill!(
+                r#"
+                use /std/{Nat, Bool, Eq}
+                induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, x: Nat, r: Vec(k)): (k + 1) end
+                def length(@n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(_, _, r) => length(r) + 1 end;
+                def same(@n: Nat, v: Vec(n)) -> Eq()(length(v), length(v)) => Eq/refl();
+                def keep(n: Nat, _same: Eq()(n, n)) -> Nat => n;
+                pub def f(k: Nat, b: Bool, v: Vec(${index})) -> Nat =>
+                    match v | nil() => 0 | cons(_, _, r) => ${arm} end;
+                /std/print("ok")
+                "#,
+                index,
+                arm = arm.replace("${proof}", proof)
+            );
+
+            assert_eq!(run(&program), b"ok", "{index}: {arm}, {proof}");
+        }
+    }
+}
+
+/// A goal elaboration wrote in an arm is read again where the arm is written without its steps, though no part its author left out holds it: the payload `q` it is the type of was assumed at what a step solved.
+#[test]
+fn a_goal_a_payload_gives_is_one_where_the_arm_stands() {
+    for index in ["3", "k + 1", "k + 2", "h(k) + 1"] {
+        for arm in [
+            "match (match b | true => q | false => q end) | refl() => 1 end",
+            "g(match b | true => q | false => q end)",
+        ] {
+            let program = fill!(
+                r#"
+                use /std/{Nat, Bool, Eq}
+                induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, x: Nat, r: Vec(k)): (k + 1) end
+                def length(n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(k, _, r) => length(k, r) + 1 end;
+                induct Box: (Nat) -> pub Type
+                | box(k: Nat, r: Vec(k), q: Eq()(length(k, r), length(k, r)), g: (Eq()(length(k, r), length(k, r))) -> Nat): (k + 1)
+                end
+                pub def f(h: (Nat) -> Nat, k: Nat, b: Bool, x: Box(${index})) -> Nat =>
+                    match x | box(_, _, q, g) => ${arm} end;
+                /std/print("ok")
+                "#,
+                index,
+                arm
+            );
+
+            assert_eq!(run(&program), b"ok", "{index}: {arm}");
+        }
+    }
+}
+
+/// An arm written without its steps is the arm its author wrote, whatever its type forgets: `Slot` answers by the first of two numbers, so `make((0, 7), 0)` is a `Slot((0, 2))` as well, and `told` at the one answers two where at the other it answers seven.
+#[test]
+fn an_arm_answers_what_its_author_wrote_whatever_its_type_forgets() {
+    for (index, own, called) in [
+        ("3", "2", "(n) => n, 1"),
+        ("k + 2", "k + 1", "(n) => n, 1"),
+        ("h(k) + 1", "h(k)", "(n) => n + 1, 1"),
+    ] {
+        for arm in [
+            "length(r) + told(@(0, ${own}), make((0, 7), 0))",
+            "let y: Slot((0, ${own})) = make((0, 7), 0); length(r) + told(y)",
+            "let g = (y: Slot((0, ${own}))) => told(y); length(r) + g(make((0, 7), 0))",
+        ] {
+            let program = fill!(
+                r#"
+                use /std/{Nat, Bool}
+                induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, x: Nat, r: Vec(k)): (k + 1) end
+                def length(@n: Nat, v: Vec(n)) -> Nat => match v | nil() => 0 | cons(_, _, r) => length(r) + 1 end;
+                def Slot(p: {Nat, Nat}) -> Type => match p.0 | 0 => Nat | _ + 1 => Bool end;
+                def make(p: {Nat, Nat}, s: Slot(p)) -> Slot(p) => s;
+                def told(@p: {Nat, Nat}, _s: Slot(p)) -> Nat => p.1;
+                def f(h: (Nat) -> Nat, k: Nat, v: Vec(${index})) -> Nat =>
+                    match v | nil() => 0 | cons(_, _, r) => ${arm} end;
+                /std/print(Nat/to_str(f(${called}, Vec/cons(2, 0, Vec/cons(1, 0, Vec/cons(0, 0, Vec/nil()))))))
+                "#,
+                index,
+                called,
+                arm = arm.replace("${own}", own)
+            );
+
+            assert_eq!(run(&program), b"4", "{index}: {arm}");
+        }
+    }
+}
+
+/// The type an arm gives a `let` around it is said by what the arm solved, the case's own names being out of its scope.
+#[test]
+fn a_type_an_arm_gives_is_said_by_what_the_arm_solved() {
+    let over = |answer: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            induct Vec: (Nat) -> pub Type | nil(): (0) | cons(k: Nat, x: Nat, r: Vec(k)): (k + 1) end
+            def f(k: Nat, v: Vec(k + 2)) -> Vec(${answer}) =>
+                let rest = (w: Vec(k + 2)) => match w | cons(_, _, r) => r end;
+                rest(v);
+            /std/print("ok")
+            "#,
+            answer
+        )
+    };
+
+    assert_eq!(run(&over("k + 1")), b"ok");
+    let refusal = error(&over("k"));
+    assert!(refusal.starts_with("type mismatch"), "{refusal}");
+}
+
 /// A scrutinee that is a call is called once, whether or not a proof of an arm reads what it was declared at.
 #[test]
 fn a_call_matched_on_is_made_once() {
@@ -512,7 +848,7 @@ fn an_arm_keeps_what_it_says_of_a_call_its_number_is_read_through() {
     }
 }
 
-/// A match on a value matched already is written as a function told the value's index, and a report of its arm names no equation of that function's, which is one of a term with itself once the arm has solved it. A hypothesis its author names is told as it stands.
+/// A match on a value matched already is written as a function told the value's index, and a report of its arm names no equation of that function's, which is one of a term with itself once the arm has solved it. Nor does it name one a step is on, which is handed to a function too. A hypothesis its author names is told as it stands.
 #[test]
 fn a_report_names_no_equation_a_match_was_told() {
     let source = |given: &str| {
@@ -531,6 +867,28 @@ fn a_report_names_no_equation_a_match_was_told() {
     assert!(refusal.starts_with("undischarged bound"), "{refusal}");
     assert!(!refusal.contains("not read"), "{refusal}");
     let refusal = error(&source("e: Eq()(Code/code(h(2)), g(1)), "));
+    assert!(refusal.contains("a hypothesis, `e`"), "{refusal}");
+
+    for (scope, matched) in [
+        ("v: Vect(k + 1)", "match v | cons(j, _) => n / j end"),
+        (
+            "w: (n: Nat) -> Vect(n + 1)",
+            "match w(k) | cons(j, _) => n / j end",
+        ),
+        (
+            "m: Nat, e: Eq()((k, m), (n, k + 1))",
+            "match e | refl() => n / k end",
+        ),
+    ] {
+        let refusal = error(&over_families(&format!(
+            "def f(k: Nat, n: Nat, {scope}) -> Nat => {matched};"
+        )));
+        assert!(refusal.starts_with("undischarged bound"), "{refusal}");
+        assert!(!refusal.contains("a hypothesis"), "{refusal}");
+    }
+    let refusal = error(&over_families(
+        "def f(k: Nat, m: Nat, e: Eq()(k, m), n: Nat) -> Nat => match e | refl() => n / k end;",
+    ));
     assert!(refusal.contains("a hypothesis, `e`"), "{refusal}");
 }
 
@@ -1616,4 +1974,29 @@ fn an_index_an_arm_solves_is_typed_where_its_scrutinee_is() {
         report.starts_with("type mismatch") && !report.contains(DEFECT_LINE),
         "{report}"
     );
+}
+
+/// A match on a proof is not written again beneath a step that matched on it: there the proof is `refl()` and every variable it solves is solved, so its arm stands in its place. The proofs of the library that two records are one by the field that says all of them are this one.
+#[test]
+fn a_match_on_a_proof_a_step_took_is_written_once() {
+    for (parameters, claim) in [
+        ("a: Kept, b: Kept, e: Eq()(a.n, b.n)", "Eq()(a, b)"),
+        ("a: Nat, b: Nat, e: Eq()(a, b)", "Eq()(b, a)"),
+    ] {
+        let program = fill!(
+            r#"
+            use /std/{Nat, Eq}
+            use /std/Bool/{Holds}
+            struct Kept: pub Type { n: Nat, @ok: Holds(n < 10) }
+            pub def same(${parameters}) -> ${claim} => match e | refl() => Eq/refl() end;
+            /std/print("ok")
+            "#,
+            parameters,
+            claim
+        );
+
+        assert_eq!(run(&program), b"ok");
+        let printed = core_elab(&program);
+        assert_eq!(printed.matches("match e\n").count(), 1, "{printed}");
+    }
 }

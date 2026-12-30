@@ -149,3 +149,30 @@ fn an_application_inside_a_continuation_is_shared_like_one_at_item_level() {
         "a shared application must add no copy over not writing it at all"
     );
 }
+
+/// An arm that is told of its index asks nothing of the calls held to their cases around it: an index a variable stands at, and what its case has there, are one name in the arm. Asked of conversion, that name is read against each of the calls, and each of those through the others, for four times these units at this depth.
+#[test]
+fn an_arm_beneath_many_calls_is_told_of_its_own_alone() {
+    const DEPTH: usize = 32;
+    let mut source = String::from(
+        "use /std/{Nat}\n\n\
+         induct Read: (Nat) -> Type | read(n: Nat, value: Nat): (n) end\n\n\
+         pub def f(b: (n: Nat) -> Read(n), x0: Nat) -> Nat =>\n",
+    );
+    for line in 0..DEPTH {
+        let _ = writeln!(source, "match b(x{line}) | read(_, x{}) =>", line + 1);
+    }
+    let _ = writeln!(
+        source,
+        "x{DEPTH} {};\n/std/print(\"ok\")",
+        "end ".repeat(DEPTH)
+    );
+    let entrypoint = source.parse::<Entrypoint>().expect("the matches parse");
+
+    let (checked, heaviest) = heaviest_within(ELABORATOR, || {
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+    });
+
+    checked.expect("the matches are accepted");
+    assert!(heaviest.units() <= 50_000, "{}", heaviest.units());
+}

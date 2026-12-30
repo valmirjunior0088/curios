@@ -373,6 +373,20 @@ impl<'s> Context<'s> {
         result
     }
 
+    /// Whether an arm finished beneath steps is being read without them ([`Context::reading_again`]).
+    pub(crate) fn is_reading_again(&self) -> bool {
+        self.underway.posture.reading_again()
+    }
+
+    /// Run `read`, which elaborates an arm that was finished beneath steps where none of them stands: a match in it states what the steps had solved, so what its check rebuilds is the match, whatever that is told from.
+    pub(crate) fn reading_again<R>(&mut self, read: impl FnOnce(&mut Self) -> R) -> R {
+        let previous = self.underway.posture.set_reading_again(true);
+        let answered = read(self);
+        self.underway.posture.set_reading_again(previous);
+
+        answered
+    }
+
     /// Whether a refused bound is being asked again, with the facts of its arms as hypotheses.
     pub(crate) fn asking_again(&self) -> bool {
         self.underway.posture.asking_again()

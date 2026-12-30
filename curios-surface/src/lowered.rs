@@ -33,11 +33,11 @@ pub use keying::{KeyedAs, Keying};
 mod tests;
 
 use {
-    curios_common::recurse,
+    curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Bound, Extent, Folded, Free, FuncType, Global, Instance, Item, Mention, Mentions,
-        MetavarSpine, ReadItem, Scalars, Shaped, Storable, Subterm, Term, Traverse, Var, Visitor,
-        looked,
+        Apply, Bound, Extent, Folded, Free, FuncType, Global, InductType, Instance, Item, Mention,
+        Mentions, MetavarSpine, ReadItem, Scalars, Shaped, Storable, Struct, StructType, Subterm,
+        Term, Traverse, Var, Visitor, looked,
     },
     std::{
         cell::OnceCell,
@@ -783,35 +783,166 @@ pub fn embed(term: &Term) -> Lowered {
     Embed::default().embed(term)
 }
 
+/// [`embed`] with no part of `term` placed in a text: a term elaboration finished, read again as it is and not as what an author wrote where it came from.
+pub fn embed_unplaced(term: &Term) -> Lowered {
+    Embed {
+        unplaced: true,
+        ..Embed::default()
+    }
+    .term(term)
+}
+
+/// [`embed_unplaced`] as an author leaves a term: each part elaboration writes where an author leaves it unsaid ([`Visitor::unsaid`]) is a hole where `unsaid` leaves it out, to be asked for again where the term is read.
+pub fn embed_unsaid(term: &Term, unsaid: &mut dyn Unsaid) -> Lowered {
+    Embed {
+        unplaced: true,
+        unsaid: Some(unsaid),
+        ..Embed::default()
+    }
+    .term(term)
+}
+
+/// What of a finished term is asked for again ([`embed_unsaid`]).
+pub trait Unsaid {
+    /// Whether `part`, which its author may leave unsaid, is.
+    fn leaves_out(&self, part: &Term) -> bool;
+
+    /// The marks `family`, a family or a structure, takes its parameters under: a type its author writes leaves a hidden one unsaid.
+    fn parameter_marks(&self, family: &Global) -> Vec<Plicity>;
+
+    /// The marks of the fields of `structure`: its literal's author leaves a hidden one unsaid.
+    fn field_marks(&self, structure: &Global) -> Vec<Plicity>;
+
+    fn hole(&mut self) -> Lowered;
+}
+
 /// The walk [`embed`] is: each node embedded once, by its identity, held beside its embedding so the identity names it for as long as the walk does.
 ///
 /// Held on to, it embeds terms that are parts of one another once among them all: what is left of a chain at each of its links is a part of what was left at the link before.
 #[derive(Default)]
-pub struct Embed {
+pub struct Embed<'e> {
     embedded: HashMap<usize, (Term, Lowered)>,
+    /// Whether each part is embedded without its place in the text.
+    unplaced: bool,
+    unsaid: Option<&'e mut dyn Unsaid>,
+    /// How many parts were so left out.
+    left_out: usize,
 }
 
-impl Embed {
+impl Embed<'_> {
+    fn subterm(&mut self, term: &Term) -> Subterm<Lowered> {
+        match &**term {
+            // Which of its operands an operation is at is told by its signature.
+            Subterm::Intrinsic(intrinsic) if self.unsaid.is_some() => {
+                let mut types_at = intrinsic.types_at().into_iter();
+
+                Subterm::Intrinsic(intrinsic.map(|operand| {
+                    let is_type_at = types_at
+                        .next()
+                        .expect("a signature states every operand of its operation");
+
+                    match is_type_at {
+                        true => self.unsaid(operand),
+                        false => self.term(operand),
+                    }
+                }))
+            }
+            Subterm::InductType(InductType {
+                name,
+                universes,
+                params,
+                indices,
+            }) => Subterm::InductType(InductType {
+                name: *name,
+                universes: universes.clone(),
+                params: self.marked(params, |unsaid| unsaid.parameter_marks(name)),
+                indices: indices.iter().map(|index| self.term(index)).collect(),
+            }),
+            Subterm::StructType(StructType {
+                name,
+                universes,
+                params,
+            }) => Subterm::StructType(StructType {
+                name: *name,
+                universes: universes.clone(),
+                params: self.marked(params, |unsaid| unsaid.parameter_marks(name)),
+            }),
+            Subterm::Struct(Struct {
+                name,
+                universes,
+                params,
+                fields,
+            }) => Subterm::Struct(Struct {
+                name: *name,
+                universes: universes.clone(),
+                params: params.iter().map(|param| self.unsaid(param)).collect(),
+                fields: self.marked(fields, |unsaid| unsaid.field_marks(name)),
+            }),
+            subterm => subterm.traverse(self),
+        }
+    }
+
+    /// `parts`, a hidden one of which its author may leave unsaid, by the marks a declaration gives them.
+    fn marked(
+        &mut self,
+        parts: &[Term],
+        marks: impl FnOnce(&dyn Unsaid) -> Vec<Plicity>,
+    ) -> Vec<Lowered> {
+        let Some(unsaid) = &self.unsaid else {
+            return parts.iter().map(|part| self.term(part)).collect();
+        };
+
+        marks(&**unsaid)
+            .into_iter()
+            .zip(parts)
+            .map(|(mark, part)| match mark {
+                Plicity::Explicit => self.term(part),
+                Plicity::Implicit | Plicity::Witness => self.unsaid(part),
+            })
+            .collect()
+    }
+}
+
+impl Embed<'_> {
     /// [`embed`], sharing each node this walk has embedded before.
     pub fn embed(&mut self, term: &Term) -> Lowered {
         self.term(term)
     }
 }
 
-impl Visitor<Term, Lowered> for Embed {
+impl Visitor<Term, Lowered> for Embed<'_> {
     fn term(&mut self, term: &Term) -> Lowered {
         let embedded = match self.embedded.get(&term.identity()) {
             Some((_, embedded)) => embedded.clone(),
             None => {
-                let embedded = Lowered::embedding(recurse(|| (**term).traverse(self)), term);
-                self.embedded
-                    .insert(term.identity(), (term.clone(), embedded.clone()));
-                embedded
+                let left_out = self.left_out;
+                let subterm = recurse(|| self.subterm(term));
+                // One with a part left out is no term of Core as it stands, and its holes are its occurrence's own.
+                match self.left_out == left_out {
+                    true => {
+                        let embedded = Lowered::embedding(subterm, term);
+                        self.embedded
+                            .insert(term.identity(), (term.clone(), embedded.clone()));
+                        embedded
+                    }
+                    false => Lowered::new(Node::Core(subterm)),
+                }
             }
         };
         Lowered {
-            extent: term.extent(),
+            extent: term.extent().filter(|_| !self.unplaced),
             inner: embedded.inner,
+        }
+    }
+
+    fn unsaid(&mut self, part: &Term) -> Lowered {
+        match &mut self.unsaid {
+            Some(unsaid) if unsaid.leaves_out(part) => {
+                self.left_out += 1;
+
+                unsaid.hole()
+            }
+            _ => self.term(part),
         }
     }
 

@@ -277,7 +277,7 @@ struct Case<'a> {
     /// What a reading the proof names outside the function of its leaves is written through: a split's guard and the goal's decision, which the search read reduced.
     respelling: &'a Respelling,
     /// The copies of what the proof names of Core, one table for all its cases.
-    embedded: Embed,
+    embedded: Embed<'static>,
 }
 
 impl Case<'_> {

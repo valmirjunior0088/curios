@@ -1989,7 +1989,7 @@ fn a_field_equated_with_a_value_over_itself_is_read_to_one_end() {
         });
 }
 
-// Beside fields equated with values over themselves a guard hands them no term. `p.0` for `q.0 + k`, `r.0` for `s.0 + j`, `q` for `r` and `p` for `s` say `p.0` of itself, and the arm on `p.0` at `0` breaks the circle; beside them stand a guard `p2.1 < 9` and `p2.1` at `m + 1`, inside those arms or around them. A claim whose two sides hold one match on `m < 8` over `p.1` is one term as it stands: the guard is asked for nothing there, so `p.1` is not read, and a claim whose sides differ, or that `m < 8` is `true`, is refused as a mismatch and by no budget spent. Without those fields the guard answers `m < 8`.
+// Beside fields equated with values over themselves a guard hands them no term. `p.0` for `q.0 + k`, `r.0` for `s.0 + j`, `q` for `r` and `p` for `s` say `p.0` of itself, and the arm on `p.0` at `0` breaks the circle; beside them stand a guard `p2.1 < 9` and `p2.1` at `m + 1`, inside those arms or around them. A claim whose two sides hold one match on `m < 8` over `p.1` is one term as it stands: the guard is asked for nothing there, so `p.1` is not read, and a claim whose sides differ is refused as a mismatch and by no budget spent. The guard answers `m < 8` there as it does without those fields, and `m < 7` nowhere.
 #[test]
 fn a_guard_beside_a_field_equated_with_a_value_over_itself_hands_it_no_term() {
     let circle = "p: {Nat, Nat}, q: {Nat, Nat}, r: {Nat, Nat}, s: {Nat, Nat}, k: Nat, j: Nat, p2: {Nat, Nat}, a: Eq()(p.0, q.0 + k), b: Eq()(r.0, s.0 + j), c: Eq()(q, r), d: Eq()(p, s)";
@@ -2013,11 +2013,12 @@ fn a_guard_beside_a_field_equated_with_a_value_over_itself_hands_it_no_term() {
     ] {
         let accepted = control(&read_in_arms(circle, &arms, &same), b"ok");
 
-        for other in [format!("{picked} + 1, {picked}"), "m < 8, true".to_owned()] {
-            accepted
-                .refused(&[(&same, &other)])
-                .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
-        }
+        accepted
+            .refused(&[(&same, &format!("{picked} + 1, {picked}"))])
+            .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
+        control(&read_in_arms(circle, &arms, "m < 8, true"), b"ok")
+            .refused(&[("m < 8, true", "m < 7, true")])
+            .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
     }
     control(
         &read_in_arms("p: {Nat, Nat}, p2: {Nat, Nat}", &guard, "m < 8, true"),

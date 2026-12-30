@@ -61,8 +61,8 @@ pub use lowered::{
     Ending, EntryLabel, FieldLabel, HoleKey, KeyedAs, Keying, Lowered, LoweredElements,
     LoweredGuard, LoweredInfix, LoweredNumLit, LoweredPattern, LoweredSlot, LoweredSort, Matrix,
     Method, Node, Numeral, Rewrite, Row, SortKey, SortPlace, StructEntry, Subpattern, Transient,
-    WrittenAt, WrittenField, WrittenPlace, WrittenProj, WrittenStruct, WrittenTuple, embed,
-    str_literal, syn_call,
+    Unsaid, WrittenAt, WrittenField, WrittenPlace, WrittenProj, WrittenStruct, WrittenTuple, embed,
+    embed_unplaced, embed_unsaid, str_literal, syn_call,
 };
 
 mod anchors;

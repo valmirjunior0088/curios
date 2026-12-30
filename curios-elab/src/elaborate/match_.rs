@@ -52,6 +52,7 @@ use {
 };
 
 /// A match's scrutinee, elaborated once before any arm is: rebuilt, beside its type as it was inferred, which a refusal states, and that type reduced — what every eliminator reads its carrier off.
+#[derive(Clone)]
 pub struct Scrutinee {
     term: Term,
     /// What the rebuilt match stands over: the term, or the local a match computed it to ahead of its arms.
@@ -1004,9 +1005,14 @@ fn states_its_goal(goal: &Lowered) -> bool {
     !matches!(&**goal, Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole())
 }
 
-/// The arm of a match elaboration built, `written` at the written `goal`, which is `result` elaborated: `None` where the match was not built, and where, outside an oracle, the arm or the goal holds an unsolved metavariable, which an arm left unchecked would leave to nothing.
+/// Whether a match at `goal` is taken as elaboration built it: it states its goal, and no arm around it is read again without the steps that goal was said beneath ([`Context::reading_again`]).
+fn stands_as_built(context: &Context, goal: &Lowered) -> bool {
+    states_its_goal(goal) && !context.is_reading_again()
+}
+
+/// The arm of a match elaboration built, `written` at the written `goal`, which is `result` elaborated: `None` where the match was not built, where an arm around it is read again, which a part of may be left out of ([`Context::reading_again`]), and where, outside an oracle, the arm or the goal holds an unsolved metavariable, which an arm left unchecked would leave to nothing.
 fn as_built(context: &Context, goal: &Lowered, result: &Term, written: &Lowered) -> Option<Term> {
-    if !states_its_goal(goal) {
+    if !stands_as_built(context, goal) {
         return None;
     }
     let arm = written.core()?;
@@ -1881,7 +1887,16 @@ pub fn elaborate_match(
     // A rebuilt match coming back through re-elaboration is a term of the goal it holds, where lowering's goal is a hole the mode decides. So it is checked at that goal, and its type is held to the one asked of it as any term's is, at most. Elaborating what elaboration built then gives it back, every goal in it as it was typed: conversion compares two goals, with no arm's equation, so a copy that restated one, at another universe or as an arm around it spells it now, would be another term.
     //
     // Where its goal is not held to that type, the match is no term of it: it is checked at that type, and is what the check leaves of it.
-    let stated = states_its_goal(&m.goal).then(|| {
+    let mode = match mode {
+        // The type a goal read again is, where nothing else asks for one.
+        Mode::Infer if states_its_goal(&m.goal) && context.is_reading_again() => {
+            let (goal, _) = check_is_sort(context, &m.goal)?;
+
+            Mode::Check(Expectation::own(goal))
+        }
+        mode => mode,
+    };
+    let stated = stands_as_built(context, &m.goal).then(|| {
         m.goal
             .core()
             .expect("a goal a match states is the type elaboration checked it at")
@@ -1912,6 +1927,8 @@ pub fn elaborate_match(
 /// **What conversion holds one stays rebuilt.** A proof may be typed by the outer arm's names alone, and two proofs of one proposition are one. And what an arm around the whole match says is in force where the two are compared, so under an arm a program wrote a second match is its arm, which may be all that types it. A pair conversion cannot decide yet is not told apart ([`differ`]).
 ///
 /// A lambda in an arm is spelled by the case as well, in the domain it binds, which conversion reads of two lambdas it compares at no type, as it compares two arms.
+///
+/// **A match in an arm that is read again is no copy** ([`Context::reading_again`]): it was built where steps had solved what its instance is stated at, and nothing outside the arm holds it. It is what its check rebuilds.
 ///
 /// A match in an arm of another is asked of there, under what that arm says, and the outermost is asked of last, under none of it: whatever they rebuilt between them, the outermost is given back whole.
 fn given_back(
@@ -2989,7 +3006,7 @@ impl NominalSplit {
             let steps = self
                 .steps(context, &ctor_val, closes)?
                 .following(followed(context, &indices, &targets));
-            let body = steps.around(context, expected, Box::new(body))?;
+            let body = steps.where_read(context, expected, Box::new(body))?;
 
             Ok((body, held, put))
         })?;

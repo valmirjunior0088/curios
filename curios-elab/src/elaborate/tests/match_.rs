@@ -457,6 +457,65 @@ fn a_built_match_stands_as_it_was_built_at_a_type_above_its_own() {
     assert!(!context.universes().consistent());
 }
 
+// A match elaboration built on a proof states the instance the proof was at. In an arm that is read again the proof may be at another, the arm's steps having made it so, and neither the match nor one around it is a term as it was built: what its check rebuilds states the proof's own instance.
+#[test]
+fn a_built_match_in_an_arm_read_again_states_the_instance_its_proof_is_at() {
+    let mut context = context();
+    let family = nominal("Nought");
+    let index = context.fresh(None);
+    context
+        .register_induct(
+            &family,
+            InductDecl::new(
+                UniverseContext::empty(),
+                Telescope::done(Telescope::build([(index, nat())], ())),
+                Vec::from([(
+                    Atom::from("nought"),
+                    curios_core::test_support::case(0, Telescope::done(vec![nat_lit(0)]), vec![]),
+                )])
+                .try_into()
+                .unwrap(),
+                GroundSort::Prop(Level::zero()),
+                true,
+            ),
+        )
+        .unwrap();
+    let [here, there, proof, flag] = ["n", "m", "p", "b"].map(|name| context.fresh(Some(name)));
+    let at =
+        |index: &Free| Term::induct_type(family, Vec::<Term>::new(), vec![Term::free_var(index)]);
+    context.assume(&here, &nat());
+    context.assume(&there, &nat());
+    context.assume(&proof, &at(&here));
+    context.assume(&flag, &Term::intrinsic(Intrinsic::BoolType));
+    let arm = InductArm::new(Scope::close::<Term, Free>(Many(0), &[], nat_lit(1)), vec![]);
+    let built = |index: &Free| -> Term {
+        Subterm::Match(Match {
+            head: Term::free_var(&proof),
+            goal: nat(),
+            cases: Cases::Induct {
+                family,
+                cases: vec![(Atom::from("nought"), arm.clone())],
+                default: None,
+                stated: Some(at(index)),
+            },
+        })
+        .into()
+    };
+    let around =
+        |matched: Term| Term::bool_match(Term::free_var(&flag), nat(), matched, nat_lit(2));
+    let mut read_again = |term: Term| {
+        context.reading_again(|context| {
+            let mode = Mode::Check(Expectation::own(nat()));
+            elaborate(context, &embed(&term), mode).unwrap().0
+        })
+    };
+
+    for index in [&here, &there] {
+        assert_eq!(read_again(built(index)), built(&here));
+        assert_eq!(read_again(around(built(index))), around(built(&here)));
+    }
+}
+
 // Outside an oracle an arm that holds an unsolved metavariable is refused though it is never taken: left unchecked, nothing would solve it.
 #[test]
 fn an_arm_of_a_built_match_that_holds_a_metavariable_is_left_in_an_oracle_alone() {

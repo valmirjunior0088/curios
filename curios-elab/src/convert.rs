@@ -38,8 +38,8 @@ use {
     super::{Context, applied_head, check, kept_unfolding, normalize_past, reduce, reduce_forced},
     crate::{
         Applied, Conversion, Converted, Error, FunctionAsked, HeldFrames, Met, Occurrence, Scoped,
-        Sought, Stated, function_stated, last_arguments, locals_outside_spines, metavar_origins,
-        metavar_spines, read_outside_spines, zonk_solved_term_metas,
+        Sought, Stated, arm_spelling, function_stated, last_arguments, locals_outside_spines,
+        metavar_origins, metavar_spines, read_outside_spines, zonk_solved_term_metas,
     },
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
@@ -301,12 +301,17 @@ pub fn asked_of_atoms(
 /// Whether `this` and `that` are one with no term metavariable solved, once each level and sort still open between them is joined, the join kept where they are one and `kept` asks for it, and nothing committed otherwise.
 ///
 /// **Joined, and not read as the levels stand.** Each written call of a polymorphic definition takes an instance of its own, and a match on one answers a call at another by joining the two ([`hold_at_one_instance`]). So two terms read as their levels stand would be one or not by whether something asked before had joined them. Who compares the two again afterwards, as a proof is checked against its bound, leaves the join to that; who puts one for the other keeps it.
+///
+/// **What the arm spells alike is one, asked first.** An index a case solves and what the case has for it are one name in its arm. Conversion reads such a name against every call an arm around holds to its case, and each of those through the others, which a match beneath many matches would pay for at each.
 pub fn one_once_joined(
     context: &mut Context,
     this: &Term,
     that: &Term,
     kept: bool,
 ) -> Result<bool, ReduceError> {
+    if arm_spelling(context, this) == arm_spelling(context, that) {
+        return Ok(true);
+    }
     let pairs = Pairs::default();
     let found = match found_uncommitted(context, &pairs, this, that)? {
         ClassFound::Withheld => joined(context, this, [that], kept)?,

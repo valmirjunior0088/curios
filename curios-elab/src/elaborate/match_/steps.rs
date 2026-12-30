@@ -24,8 +24,9 @@ use {
         over_its_value,
     },
     crate::{
-        Context, Error, Expectation, Layout, Mode, arm_spelling, field_read, is_prop, layout,
-        one_once_joined, reduce_with, solve_case_indices, written_sort_of,
+        Context, DEAD_ARM_ALLOWANCE, Error, Expectation, Layout, Mode, abstract_occurrences,
+        arm_spelling, check, field_read, is_prop, layout, locals_outside_spines, one_once_joined,
+        reduce_with, solve_case_indices, written_sort_of, zonk_solved_term_metas,
     },
     curios_common::Plicity,
     curios_core::{
@@ -34,10 +35,10 @@ use {
         Variant, goal_at,
     },
     curios_rules::{Driver, Invert, another_case, reached},
-    curios_surface::{Lowered, embed},
+    curios_surface::{Lowered, Unsaid, embed, embed_unplaced, embed_unsaid},
     std::{
         collections::{BTreeSet, VecDeque},
-        mem,
+        iter, mem,
     },
 };
 
@@ -1156,6 +1157,82 @@ impl Steps {
         }
     }
 
+    /// `body` at `expected`, beneath these steps where it reads what one says, and by itself where it does not.
+    ///
+    /// **A match says no more of its index than its arms read.** Two terms are compared as they are written, so a match at an index an author states, `match v | nil() => 0 | cons(_, x, _) => x end` at `v: Vec(k + 1)`, is what the same match in a function of any index comes to only where its arm holds no step, that one having none to write. Whether the arm reads one is asked of it once it is finished: read again without them, it is of `expected` or it is not.
+    pub fn where_read(
+        self,
+        context: &mut Context,
+        expected: Term,
+        body: Body<'_>,
+    ) -> Result<Term, Error> {
+        self.or_without(context, expected, body, Finished::read_again)
+    }
+
+    /// `body` beneath these steps, at `expected`, or what `without` writes of it as it was finished there, where that is a term with none of them.
+    ///
+    /// **It is asked apart from the budget**, on what a question may take whose running out answers as a no would ([`DEAD_ARM_ALLOWANCE`]): where that runs out the steps stay, so what an arm costs to read decides which of the two is written. The arm is accepted either way; a match compared with another as it is written may be told from it by the steps. A match inside an arm that is read again is read as it was finished, and writes no step of its own, so an arm beneath many others is read once for each and no more.
+    fn or_without(
+        self,
+        context: &mut Context,
+        expected: Term,
+        body: Body<'_>,
+        without: impl FnOnce(&mut Context, &Finished, Term) -> Result<Option<Term>, Error>,
+    ) -> Result<Term, Error> {
+        let taken = self.taken.clone();
+        let mut finished = None;
+        let beneath = self.around(
+            context,
+            expected.clone(),
+            Box::new(|context, expected| {
+                let body = body(context, expected)?;
+                finished = Some(body.clone());
+
+                Ok(taken_already(context, &taken, body))
+            }),
+        )?;
+        let Some(finished) = finished.filter(|finished| *finished != beneath) else {
+            return Ok(beneath);
+        };
+        // What the arm solved of its holes stands in them, and one still open is read nowhere else.
+        let finished = zonk_solved_term_metas(context, &finished);
+        if context.any_unsolved([&finished, &expected]) {
+            return Ok(beneath);
+        }
+
+        let outside = locals_outside_spines(&finished)
+            .into_iter()
+            .filter(|local| context.assumption(local).is_none())
+            .collect();
+        let finished = Finished {
+            arm: finished,
+            solved: solutions(&taken),
+            taken,
+            outside,
+        };
+        let read = context.kept_where(
+            |context| {
+                let read = context.aside(DEAD_ARM_ALLOWANCE, |context| {
+                    context.with_oracle(|context| {
+                        let read = context
+                            .reading_again(|context| without(context, &finished, expected))?;
+
+                        Ok::<_, Error>(read.map(|read| zonk_solved_term_metas(context, &read)))
+                    })
+                })?;
+
+                Ok::<_, Error>(read.filter(|read| !context.any_unsolved([read])))
+            },
+            Option::is_some,
+        );
+
+        // Refused, whatever for, it is no term without the steps, and they stay; and so where it holds a step's own name.
+        Ok(match read {
+            Ok(Some(read)) => read,
+            _ => beneath,
+        })
+    }
+
     /// `body` beneath these steps, at `expected`: each is written around the next, and `body` is handed the type it is read at, in a scope where every variable they solve is solved.
     pub fn around(
         mut self,
@@ -1187,6 +1264,134 @@ impl Steps {
     }
 }
 
+/// What `steps` solve, in their order: a variable to a term, and a record to the literal of its fields.
+fn solutions(steps: &VecDeque<StepTaken>) -> Vec<(Term, Free)> {
+    steps
+        .iter()
+        .filter_map(|step| match step {
+            StepTaken::Opens(opened) => Some(opened.solved()),
+            StepTaken::Solves(name, equated) => Some((*name, equated.solved_to(name).clone())),
+            StepTaken::Refutes(_) => None,
+        })
+        .map(|(name, value)| (value, name))
+        .collect()
+}
+
+/// An arm finished beneath steps, to be read again without them.
+struct Finished {
+    arm: Term,
+    /// The steps it was finished beneath.
+    taken: VecDeque<StepTaken>,
+    /// Each term a step solves a variable to, with the variable.
+    solved: Vec<(Term, Free)>,
+    /// The names in it that the steps bring in, which nothing without them holds.
+    outside: BTreeSet<Free>,
+}
+
+impl Finished {
+    /// The arm at `expected`, as it was finished or as its author left it: `None` where it is a term neither way, or another one ([`Finished::is`]).
+    ///
+    /// **What a step says in it is asked for again.** What elaboration wrote where its author may leave it unsaid ([`Visitor::unsaid`](curios_core::Visitor::unsaid)), the length `length(r)` is asked at, the type of `let s = r` or the goal of a match, is said as the steps have it, `k + 1` for a payload of a `Vec(k + 2)`, where the arm by itself has the case's own `j`. So an arm that holds such a part is read once more with each left out ([`embed_unsaid`]).
+    fn read_again(
+        context: &mut Context,
+        finished: &Self,
+        expected: Term,
+    ) -> Result<Option<Term>, Error> {
+        let as_finished = embed_unplaced(&finished.arm);
+        let as_left = embed_unsaid(&finished.arm, &mut AsLeft { context, finished });
+        let is_another = as_left != as_finished;
+        for again in iter::once(as_finished).chain(is_another.then_some(as_left)) {
+            if !finished.stands(&again) {
+                continue;
+            }
+            let read = context.kept_where(
+                |context| {
+                    let read = check(context, &again, expected.clone())?;
+                    let read = zonk_solved_term_metas(context, &read);
+                    let stands = !context.any_unsolved([&read]) && finished.is(context, &read);
+
+                    Ok::<_, Error>(stands.then_some(read))
+                },
+                Option::is_some,
+            );
+            // Refused, whatever for, it is no term so.
+            if let Ok(Some(read)) = read {
+                return Ok(Some(read));
+            }
+        }
+
+        Ok(None)
+    }
+
+    /// Whether `read` is the arm it was read from, every step's solution in force.
+    ///
+    /// **An arm of the goal need not be.** A definition may forget an argument: `Slot((0, 2))` and `Slot((0, 7))` are both `Nat` where `Slot` answers by the first alone. So `told(@(0, 2), make((0, 7), 0))` with its hidden argument asked for again is of the same type and answers seven for two.
+    fn is(&self, context: &mut Context, read: &Term) -> bool {
+        *read == self.arm
+            || context.with_frame(|context| {
+                for step in &self.taken {
+                    step.put_in_force(context);
+                }
+
+                one_once_joined(context, read, &self.arm, false) == Ok(true)
+            })
+    }
+
+    /// Whether `term` names what a step brings in, or holds what one solves a variable to.
+    fn says_a_step(&self, term: &Term) -> bool {
+        term.mentions()
+            .locals()
+            .any(|local| self.outside.contains(local))
+            || abstract_occurrences(term, &self.solved) != *term
+    }
+
+    /// Whether `again` names nothing the steps bring in.
+    fn stands(&self, again: &Lowered) -> bool {
+        !again
+            .mentions()
+            .locals()
+            .any(|local| self.outside.contains(local))
+    }
+}
+
+/// A finished arm as its author left it: what a step said in it is out.
+struct AsLeft<'f, 'c, 'l> {
+    context: &'c mut Context<'l>,
+    finished: &'f Finished,
+}
+
+impl Unsaid for AsLeft<'_, '_, '_> {
+    fn leaves_out(&self, part: &Term) -> bool {
+        self.finished.says_a_step(part)
+    }
+
+    fn parameter_marks(&self, family: &Global) -> Vec<Plicity> {
+        let of_family = self
+            .context
+            .induct_decl(family)
+            .map(|declaration| declaration.arity().marks());
+        let marks = of_family.or_else(|| {
+            self.context
+                .struct_decl(family)
+                .map(|declaration| declaration.arity.marks())
+        });
+
+        marks.expect("a finished type is of a declared family or structure")
+    }
+
+    fn field_marks(&self, structure: &Global) -> Vec<Plicity> {
+        self.context
+            .struct_decl(structure)
+            .expect("a finished literal is of a declared structure")
+            .fields()
+            .marks()
+    }
+
+    fn hole(&mut self) -> Lowered {
+        Lowered::hole(self.context.mint_metavar())
+    }
+}
+
 /// What steps stand around: handed the type it is read at, in the scope the steps leave.
 pub type Body<'b> = Box<dyn FnOnce(&mut Context, Term) -> Result<Term, Error> + 'b>;
 
@@ -1199,6 +1404,9 @@ impl Equated {
         expected: Term,
         body: Body<'_>,
     ) -> Result<Term, Error> {
+        if !matches!(&*self.proof, Subterm::Var(_)) {
+            return self.handed_its_proof(context, solved, expected, body);
+        }
         let split = self.resolved(context, expected.clone())?;
         let itself = Term::free_var(solved);
         let label = context.fresh(solved.hint());
@@ -1213,6 +1421,39 @@ impl Equated {
                 body(context, expected)
             }),
         )
+    }
+
+    /// [`Equated::matched`], as the body of a function its proof is handed to:
+    ///
+    /// ```text
+    /// ((held: Eq()(k, m)) => let answer: T = match held | refl() => body end; answer)(proof)
+    /// ```
+    ///
+    /// **A variable's case is recorded of nothing.** An arm of a match on the proof as it is computed would hold an equation keyed at it, which no reader asks, any two proofs being one, and to which every form reduction stops at beneath is put: of matches one in the arm of another, each with a step, each would pay for all those around it.
+    fn handed_its_proof(
+        &self,
+        context: &mut Context,
+        solved: &Free,
+        expected: Term,
+        body: Body<'_>,
+    ) -> Result<Term, Error> {
+        let stated = self.stated(context);
+        let held = context.fresh(None);
+        let matched = context.with_frame(|context| {
+            context.assume(&held, &stated);
+            context.hand(held, self.proof.clone());
+            let handed = Self {
+                proof: Term::free_var(&held),
+                ..self.clone()
+            };
+
+            handed.matched(context, solved, expected.clone(), body)
+        })?;
+
+        Ok(Term::apply(
+            Term::func([(held, stated)], stating(context, expected, matched)),
+            [self.proof.clone()],
+        ))
     }
 
     /// The match on this equation at `expected`, before its arm is read.
@@ -1465,15 +1706,25 @@ impl WrittenAhead {
         matched: Beneath<'_>,
     ) -> Result<Term, Error> {
         match self {
-            Self::Steps(steps) => steps.around(
-                context,
-                expected,
-                Box::new(|context, expected| {
-                    let scrutinee = scrutinee.read_again(context)?;
+            Self::Steps(steps) => {
+                let whole = scrutinee.clone();
 
-                    matched(context, scrutinee, expected)
-                }),
-            ),
+                steps.or_without(
+                    context,
+                    expected,
+                    Box::new(|context, expected| {
+                        let scrutinee = scrutinee.read_again(context)?;
+
+                        matched(context, scrutinee, expected)
+                    }),
+                    |context, finished, expected| match finished.outside.is_empty() {
+                        true => {
+                            matched_without_steps(context, whole, &finished.arm, expected).map(Some)
+                        }
+                        false => Ok(None),
+                    },
+                )
+            }
             Self::Handed(handed) => {
                 let Handed {
                     parameters,
@@ -1504,6 +1755,80 @@ impl WrittenAhead {
             }
         }
     }
+}
+
+/// `body`, finished beneath `steps`, without the match it is where one of them matched on that proof: in that arm the proof is `refl()` already and every variable the match solves is solved, so its own arm says all it does. Its case's payload is what both sides are.
+fn taken_already(context: &Context, steps: &VecDeque<StepTaken>, body: Term) -> Term {
+    let Subterm::Match(Match {
+        head,
+        cases:
+            Cases::Induct {
+                family,
+                cases,
+                default: None,
+                stated: Some(stated),
+            },
+        ..
+    }) = &*body
+    else {
+        return body;
+    };
+    let ([(_, arm)], Subterm::InductType(InductType { indices, .. })) =
+        (cases.as_slice(), &**stated)
+    else {
+        return body;
+    };
+    let is_taken = steps
+        .iter()
+        .any(|step| matches!(step, StepTaken::Solves(_, equated) if equated.proof == *head));
+    if !is_taken || *family != equality(context) {
+        return body;
+    }
+
+    arm.open(&vec![&indices[0]; arm.arity()])
+}
+
+/// The match `finished` on the equation `scrutinee` proves, elaborated beneath steps, as it is written with none: by itself, or as the body of a function of the equation's right side where `expected` names that ([`NominalSplit::written_as_a_function`]).
+fn matched_without_steps(
+    context: &mut Context,
+    scrutinee: Scrutinee,
+    finished: &Term,
+    expected: Term,
+) -> Result<Term, Error> {
+    let arm = match &**finished {
+        Subterm::Match(Match {
+            cases:
+                Cases::Induct {
+                    family,
+                    cases,
+                    default: None,
+                    ..
+                },
+            ..
+        }) if *family == equality(context)
+            && let [(_, arm)] = cases.as_slice() =>
+        {
+            Some(arm.clone())
+        }
+        _ => None,
+    };
+    let goal = Lowered::hole(context.mint_metavar());
+    let mode = Mode::Check(Expectation::own(expected.clone()));
+    let split = NominalSplit::resolve(context, scrutinee, &goal, &mode, false)?
+        .written_as_a_function(context)?;
+    let Some(arm) = arm.filter(|_| split.convoy.is_some()) else {
+        return check(context, &embed_unplaced(finished), expected);
+    };
+    let label = context.fresh(None);
+    let itself = Term::free_var(&label);
+    let body = arm.open(&vec![&itself; arm.arity()]);
+
+    in_its_one_arm(
+        context,
+        split,
+        label,
+        Box::new(move |context, expected| check(context, &embed_unplaced(&body), expected)),
+    )
 }
 
 /// `body` with what the equations of `standing` say in scope, and above it a line for each a step made that it reads.
