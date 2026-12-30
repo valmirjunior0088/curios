@@ -1051,7 +1051,7 @@ fn a_directory_named_by_dots_is_not_removed() {
     assert!(dir.join("tree/empty").exists() && dir.join("tree/kept").exists());
 }
 
-/// An entry another process removes while a tree is removed is passed over, since it is gone, which is what was asked, and the walk goes on past it.
+/// An entry another process removes while a tree is removed is passed over, since it is gone, which is what was asked, and what comes after it is removed.
 #[test]
 fn an_entry_gone_meanwhile_stops_no_removal() {
     let dir = Temporary::new("runtime-open", "gone-meanwhile");
@@ -1062,24 +1062,11 @@ fn an_entry_gone_meanwhile_stops_no_removal() {
     let root = entered(rustix::fs::CWD, dir.as_os_str().as_bytes())
         .expect("the tree opens")
         .expect("it is a directory");
-    let mut met = Vec::new();
+    std::fs::remove_dir(dir.join("b")).expect("removed by another once its name was read");
 
-    let walked = walk_tree(
-        root,
-        &Told::default(),
-        |_, entry| {
-            if entry.name == b"a" {
-                std::fs::remove_dir(dir.join("b")).expect("removed by another");
-            }
-            met.push(entry.name.clone());
-
-            Ok(true)
-        },
-        |_, _| Ok(()),
-    );
-
-    assert_eq!(walked, Ok(Some(())));
-    assert_eq!(met, [b"a", b"b", b"c"]);
+    assert_eq!(remove_beneath(root, &Told::default()), Ok(Some(())));
+    let left = dir.read_dir().expect("the root is left to its caller");
+    assert_eq!(left.count(), 0);
 }
 
 /// A symbolic link handed to a removal is removed as itself, whatever it leads to, and so is a file. Either written with a slash at its end is said to be no directory, and nothing goes: neither the link nor what the directory it leads to holds. A directory written so is removed as one written without. A removal of an empty directory alone refuses a link however it is written, one to an empty directory among them, which a system that follows the slash would remove in the link's place.
