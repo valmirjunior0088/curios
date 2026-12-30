@@ -3,9 +3,9 @@ use {
         DiskFile, LastWrites, Running, SerialPort, Spawned, os_child, serial_devices, wake_joining,
     },
     crate::{
-        CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, failure_from_error,
-        in_turns, left, lookup_address, serial_frame, serial_speed, start_failure, stream_failure,
-        worked, worked_until,
+        CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, an_entry,
+        failure_from_error, in_turns, left, lookup_address, serial_frame, serial_speed,
+        start_failure, stream_failure, worked, worked_until,
     },
     curios_abi::{
         Answered, Awaited, ChildExit, ChildHandles, ClockReading, CommandLine, Ended, ExitAsked,
@@ -2974,7 +2974,7 @@ impl HostOps for OsHost {
             })
             .transpose();
 
-        on_a_path(move || listing(from?.as_deref(), path_of(&name)?))
+        on_a_path(move || listing(from?.as_deref(), &name))
     }
 
     fn dir_create(&self, path: Box<[u8]>, private: bool) -> Later<Result<(), Failure>> {
@@ -3237,19 +3237,24 @@ fn at_the_root(errno: rustix::io::Errno) -> TreeFailure {
 }
 
 /// The directory `name` names, opened from `from` where there is one and through no link then, as `dir_list` answers it.
-fn listing(from: Option<&rustix::fs::Dir>, name: &std::ffi::OsStr) -> Result<Listing, Failure> {
+fn listing(from: Option<&rustix::fs::Dir>, name: &[u8]) -> Result<Listing, Failure> {
     let failed = |errno: rustix::io::Errno| failure_from_error(errno.into());
     let (directory, entries) = match from {
-        None => rustix::io::retry_on_intr(|| {
-            rustix::fs::openat(rustix::fs::CWD, name, DIRECTORY, rustix::fs::Mode::empty())
-        })
-        .and_then(pending_entries)
-        .map_err(failed)?,
-        Some(from) => from
-            .fd()
-            .and_then(|from| entered(from, name.as_bytes()))
+        None => {
+            let path = path_of(name)?;
+            rustix::io::retry_on_intr(|| {
+                rustix::fs::openat(rustix::fs::CWD, path, DIRECTORY, rustix::fs::Mode::empty())
+            })
+            .and_then(pending_entries)
             .map_err(failed)?
-            .ok_or(Failure::NotDirectory)?,
+        }
+        Some(from) => {
+            an_entry(name)?;
+            from.fd()
+                .and_then(|from| entered(from, name))
+                .map_err(failed)?
+                .ok_or(Failure::NotDirectory)?
+        }
     };
     let opened = directory.fd().map_err(failed)?;
     let mut names = Vec::with_capacity(entries.len());

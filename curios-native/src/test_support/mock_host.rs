@@ -1,7 +1,7 @@
 use {
     crate::{
-        CONTROLLING_TERMINAL, Direction, Turns, a_path, a_program, a_removal, a_variable, in_turns,
-        lookup_address, serial_frame, serial_speed,
+        CONTROLLING_TERMINAL, Direction, Turns, a_path, a_program, a_removal, a_variable, an_entry,
+        in_turns, lookup_address, serial_frame, serial_speed,
     },
     curios_abi::{
         Answered, Awaited, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, Ended,
@@ -1958,11 +1958,15 @@ impl HostOps for MockHost {
 
     fn dir_list(&self, from: Option<Handle>, name: Box<[u8]>) -> Later<Result<Listing, Failure>> {
         let answer = || -> Result<Listing, Failure> {
-            a_path(&name)?;
             let path = match &from {
-                None => name.into_vec(),
+                None => {
+                    a_path(&name)?;
+                    name.into_vec()
+                }
                 Some(from) => found(from, |resource| match resource {
-                    Some(MockResource::Directory(above)) => Ok(beneath(above, &name)),
+                    Some(MockResource::Directory(above)) => {
+                        an_entry(&name).map(|()| beneath(above, &name))
+                    }
                     _ => Err(Failure::NotFound),
                 })?,
             };

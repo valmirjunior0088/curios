@@ -124,7 +124,7 @@ pub def is_file(path: Path) -> Io/Try(Io/Error, Bool) =>
 pub def is_dir(path: Path) -> Io/Try(Io/Error, Bool) =>
     kind_is(path, (k) => k == Kind/directory());
 
---- The directory at this path, or of this name in the one the handle holds where there is one, opened and read: `ok` beside the names it holds, sorted, the positions among them of the directories, ascending, the first name's zero, and, where there is one, a handle of the directory, which they are opened from; or the status of the failure. One opened from another is reached through no symbolic link, which is `not_directory`.
+--- The directory at this path, or of this name in the one the handle holds where there is one, opened and read: `ok` beside the names it holds, sorted, the positions among them of the directories, ascending, the first name's zero, and, where there is one, a handle of the directory, which they are opened from; or the status of the failure. One opened from another is an entry of it, reached through no symbolic link, which is `not_directory`.
 foreign dir_list(Option(Handle), Bytes) -> {
     status: Nat,
     handle: Option(Handle),

@@ -229,3 +229,23 @@ fn what_no_system_takes_is_refused_by_its_own_name() {
         );
     }
 }
+
+/// What is opened from a directory is named as a listing names an entry, by one name of its own. A system would take more, the directory above and a path through a link among it.
+#[test]
+fn an_entry_is_named_as_a_listing_names_one() {
+    for (name, answer) in [
+        ("a", Ok(())),
+        (".a", Ok(())),
+        ("...", Ok(())),
+        ("a\0b", Err(Failure::ZeroByte)),
+        ("", Err(Failure::NotFound)),
+        (".", Err(Failure::NotFound)),
+        ("..", Err(Failure::NotFound)),
+        ("/", Err(Failure::NotFound)),
+        ("a/", Err(Failure::NotFound)),
+        ("a/b", Err(Failure::NotFound)),
+        ("../a", Err(Failure::NotFound)),
+    ] {
+        assert_eq!(an_entry(name.as_bytes()), answer, "{name:?}");
+    }
+}

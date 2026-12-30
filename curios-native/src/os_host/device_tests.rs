@@ -846,13 +846,13 @@ fn a_terminal_a_session_leader_opens_is_not_its_controlling_terminal() {
     assert!(ended_within(&mut child, std::time::Duration::from_secs(10)).success());
 }
 
-/// A directory is opened from the one it was found in, by the handle a listing answers: its names sorted, the directories among them told apart, and a symbolic link no directory, whether it was listed as one or put where a directory was listed. A handle closed, and one of no directory, open nothing.
+/// A directory is opened from the one it was found in, by the handle a listing answers: its names sorted, the directories among them told apart, and a symbolic link no directory, whether it was listed as one or put where a directory was listed. A name that can be no entry's finds nothing, where a system would open the directory above and one it reaches through the link. A handle closed, and one of no directory, open nothing.
 #[test]
 fn a_directory_is_listed_from_the_one_it_was_found_in() {
     let host = OsHost::with_args(vec![]);
     let dir = Temporary::new("runtime-open", "listed-tree");
     std::fs::create_dir_all(dir.join("tree/sub")).expect("a fresh tree");
-    std::fs::create_dir(dir.join("outside")).expect("a directory beside the tree");
+    std::fs::create_dir_all(dir.join("outside/deep")).expect("a directory beside the tree");
     std::fs::write(dir.join("outside/secret"), b"x").expect("a file outside the tree");
     std::fs::write(dir.join("tree/f"), b"x").expect("a file in the tree");
     std::fs::write(dir.join("tree/sub/g"), b"x").expect("a file beneath a directory of the tree");
@@ -878,6 +878,9 @@ fn a_directory_is_listed_from_the_one_it_was_found_in() {
     assert_eq!(sub.handle, None);
     assert_eq!(within(b"f"), Err(Failure::NotDirectory));
     assert_eq!(within(b"link"), Err(Failure::NotDirectory));
+    for name in ["", ".", "..", "sub/", "link/deep", "../outside"] {
+        assert_eq!(within(name.as_bytes()), Err(Failure::NotFound), "{name:?}");
+    }
     assert_eq!(
         host.dir_list(Some(Handle::Stdin), Box::from(*b"sub"))
             .come(&host),

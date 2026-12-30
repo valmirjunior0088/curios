@@ -640,7 +640,7 @@ fn a_spawn_no_system_takes_is_refused_as_the_native_host_refuses_it() {
     assert_eq!(spawn(&[b"greet", b"a"], &[b"NAME=x"]), None);
 }
 
-/// A directory is listed by its path or from the one it stands in, by the handle a listing answers: its names in byte order and the places of the directories among them, a file by either road refused as no directory, and nothing listed from a handle let go of.
+/// A directory is listed by its path or from the one it stands in, by the handle a listing answers: its names in byte order and the places of the directories among them, a file by either road refused as no directory, a name that can be no entry's finding nothing, and nothing listed from a handle let go of.
 #[test]
 fn a_directory_is_listed_from_the_one_it_was_found_in() {
     let host = MockHost::builder()
@@ -669,6 +669,13 @@ fn a_directory_is_listed_from_the_one_it_was_found_in() {
         listed(data.handle.as_ref(), b"b.txt"),
         Err(Failure::NotDirectory)
     );
+    for name in ["", ".", "..", "a/", "a/y"] {
+        assert_eq!(
+            listed(data.handle.as_ref(), name.as_bytes()),
+            Err(Failure::NotFound),
+            "{name:?}"
+        );
+    }
     assert_eq!(listed(None, b"data/b.txt"), Err(Failure::NotDirectory));
     assert_eq!(listed(None, b"nowhere"), Err(Failure::NotFound));
 
