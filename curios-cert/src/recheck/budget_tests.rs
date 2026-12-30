@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_common::{Authored, fill},
-    curios_core::{Cost, Global, ReduceError, Variance},
+    curios_core::{Category, Cost, Global, ReduceError, Variance},
 };
 
 /// `Alias : Type = Good`, `Spin : Type` a group that descends from a billion to `Nat`, `spent : Spin = 0`, which runs a judgment out unfolding `Spin`, and last `Good`, whose one case holds an `Alias`. A group that does not descend would spend nothing: it unfolds to nothing.
@@ -252,5 +252,54 @@ fn a_reading_of_two_sequences_is_ended_by_the_budget() {
                 Error::Reduce(ReduceError::Exhausted { .. })
             )),
         "{verdicts:?}"
+    );
+}
+
+/// `f`, in whose arms `/a(5)` is held to `k + 1` and `/b(5)` to `j + 1`, two calls nothing unfolds, and `k` is solved to `p(/a(5))` and `j` to `p(/b(5))`, claiming that `k` is `${claimed}`.
+const TWO_NUMBERS_LED_ROUND: &str = r#"
+induct /Same: (#NatType, #NatType) -> pub Prop
+| same(x: #NatType): (x, x)
+end
+
+#{rec = /a, inhabitant = () => (n: #NatType) => 0}
+def /a: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | j + 1 => /a(#NatAdd(j, 2)) end;
+
+#{rec = /b, inhabitant = () => (n: #NatType) => 0}
+def /b: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | j + 1 => /b(#NatAdd(j, 3)) end;
+
+def /f: (p: (n: #NatType) -> #NatType, w: (k: #NatType) -> #{node = InductType} /Same()(k, p(/a(5))), u: (j: #NatType) -> #{node = InductType} /Same()(j, p(/b(5)))) -> #{node = InductType} /Same()(0, 0) =
+    (p: (n: #NatType) -> #NatType, w: (k: #NatType) -> #{node = InductType} /Same()(k, p(/a(5))), u: (j: #NatType) -> #{node = InductType} /Same()(j, p(/b(5)))) =>
+        #{goal = #{node = InductType} /Same()(0, 0)}
+        match /a(5) | 0 => /Same/same(0) | k + 1 => #{goal = #{node = InductType} /Same()(0, 0)}
+            match /b(5) | 0 => /Same/same(0) | j + 1 => #{goal = #{node = InductType} /Same()(0, 0), cases = {family = /Same, stated = #{node = InductType} /Same()(k, p(/a(5)))}}
+                match w(k) | same(x) => #{goal = #{node = InductType} /Same()(0, 0), cases = {family = /Same, stated = #{node = InductType} /Same()(j, p(/b(5)))}}
+                    match u(j) | same(x) => let e: #{node = InductType} /Same()(k, ${claimed}) = /Same/same(k); /Same/same(0) end end end end;
+"#;
+
+/// A comparison the equations in force lead back to itself is ended by what its depth costs, and not by its steps, which would let it nest a thousand times as deep. The control is the same module where the two sides are one.
+#[test]
+fn a_comparison_led_round_is_ended_by_its_depth() {
+    let verdicts = |claimed: &str| {
+        text_certified_within(
+            &fill!(TWO_NUMBERS_LED_ROUND, claimed),
+            64 * Cost::FRAME.get(),
+        )
+        .into_refusals()
+    };
+
+    assert_eq!(verdicts("k"), Vec::new());
+
+    let refused = verdicts("j");
+    assert!(
+        refuses(&refused, Some("f"), |error| matches!(
+            error,
+            Error::Reduce(ReduceError::Exhausted {
+                category: Category::Depth,
+                ..
+            })
+        )),
+        "{refused:?}"
     );
 }

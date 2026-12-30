@@ -188,6 +188,8 @@ fn by_structure(
 /// A pair being unfolded stays recorded until the comparison of its two unfoldings returns ([`Pairs::refold`]), because retry *N+1* is reached from inside retry *N* and both are in progress at once. The call stack is what a path is, and unwinding it releases the innermost pair first.
 ///
 /// An unfolding retry recurses back into here, and what bounds that chain is that a pair of heads re-stuck on both sides is unfolded against itself once ([`Pairs::unfold`]), the budget spent on entry standing behind it and bounding a pair that keeps computing — a constant standing in for the call stack is what [`recurse`] makes unnecessary. One chain is closed at its head instead: two instances of one recursive group at two universe instances reproduce themselves under every unfolding, and [`rec_instances`] makes such a pair a verdict before any retry is granted.
+///
+/// **A comparison nested in another is a level of the judgment's depth**, paid for at each new peak as reduction's is (`Spend::enter_level`): an equation in force may lead a pair back to itself one level deeper, for a step a comparison. Two identical sides nest nothing, so they enter none.
 fn compare(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
@@ -203,6 +205,7 @@ fn compare(
             return Ok(true);
         }
 
+        certifier.enter_level()?;
         let judged = certifier.hearing().map(|hearing| {
             judged!(
                 Hearing::CONVERSION,
@@ -213,6 +216,7 @@ fn compare(
         if let Some(judged) = judged {
             judged.outcome(concluded(&compared));
         }
+        certifier.leave_level();
 
         compared
     })

@@ -159,11 +159,11 @@ fn a_power_widened_at_every_step_is_reduced_inside_its_budget() {
     assert!(report.contains("type mismatch"), "{report}");
 }
 
-/// One term built by two recursions, the second opened alone a step at a time, is held one by both checkers inside four hundred thousand units. The certifier nests a comparison at every step it opens, so what holds its depth is what each level costs it to reach, and no charge of its own.
+/// One term built by two recursions, the second opened alone a step at a time, is held one by both checkers inside six hundred thousand units. The certifier nests a comparison at every step it opens, and each is a level of its depth, which is most of what the claim costs.
 #[test]
 fn a_side_opened_alone_a_step_at_a_time_is_held_inside_its_budget() {
     assert_eq!(
-        typecheck_within(400_000, &runaway(Runaway::Stacks(500))),
+        typecheck_within(600_000, &runaway(Runaway::Stacks(500))),
         Ok(())
     );
 }

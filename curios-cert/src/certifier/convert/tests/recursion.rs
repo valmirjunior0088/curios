@@ -534,7 +534,7 @@ fn two_calls_of_groups_apart_only_in_a_proof_their_bodies_hold_convert_at_a_curr
 /// The control: two groups of that shape whose steps pass on two values of a type that is no proposition are apart at the curried head too.
 #[test]
 fn two_calls_of_groups_apart_in_a_value_their_bodies_hold_are_apart_at_a_curried_head() {
-    let mut certifier = Certifier::new(10_000);
+    let mut certifier = Certifier::new(20_000);
     declared(&mut certifier, &curried("left", "#NatType", "1"));
     declared(&mut certifier, &curried("right", "#NatType", "2"));
     let [left, right] = under(
