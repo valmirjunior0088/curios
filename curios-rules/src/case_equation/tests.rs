@@ -53,17 +53,32 @@ fn a_stuck_dispatch_takes_the_arm_its_keys_tests_decide_and_stays_stuck_where_on
     assert_eq!(taken([Some(false), None]), None);
 }
 
-// `p.0` as a value always read through it, and as one that is not: a sum of others, and a sum that holds it beneath a field read, which an arm may answer.
+// `p.0` taken for `3`: recorded where nothing says so yet, or where an arm around took it for `4`, and not again.
 #[test]
-fn a_scrutinee_stands_for_no_value_always_read_through_it() {
+fn an_equation_is_recorded_once() {
+    let key = Term::proj(Term::free_var(&Free::local(0, None)), 0);
+    let records = |standing: Option<Term>| {
+        records_anew(&key, &nat(3), |_| standing.clone(), Term::eq, |_| false)
+    };
+
+    assert!(records(None));
+    assert!(records(Some(nat(4))));
+    assert!(!records(Some(nat(3))));
+}
+
+/// A case that holds its scrutinee is recorded where reduction may answer without reading it, in a payload, an argument of a call or beneath a field read, and not where it is always read: beneath a successor, or on a side of a sum, a difference or a quotient.
+#[test]
+fn an_equation_is_recorded_of_no_case_always_read_through_its_scrutinee() {
     let field = |binder: u64| Term::proj(Term::free_var(&Free::local(binder, None)), 0);
     let (key, other) = (field(0), field(1));
+    let above = |term: &Term| Term::intrinsic(Intrinsic::Nat(Nat::Succ(1u32.into(), term.clone())));
     let sum = |left: &Term, right: &Term| {
         Term::intrinsic(Intrinsic::nat_add(left.clone(), right.clone()))
     };
-    let recorded = |value: &Term| recorded_equation(&key, value, |_| None, Term::eq, |_| false);
+    let records = |case: &Term| records_anew(&key, case, |_| None, Term::eq, |_| false);
 
     for circle in [
+        above(&key),
         sum(&key, &other),
         sum(&nat(1), &sum(&other, &key)),
         Term::intrinsic(Intrinsic::nat_sub(other.clone(), key.clone())),
@@ -73,13 +88,15 @@ fn a_scrutinee_stands_for_no_value_always_read_through_it() {
             non_zero: other.clone(),
         }),
     ] {
-        assert_eq!(recorded(&circle), None, "{circle:?}");
+        assert!(!records(&circle), "{circle:?}");
     }
     for read in [
-        sum(&other, &nat(1)),
-        sum(&other, &Term::proj(key.clone(), 1)),
+        above(&other),
+        above(&Term::proj(key.clone(), 1)),
+        Term::apply(other.clone(), [key.clone()]),
+        Term::tuple([nat(1), key.clone()]),
     ] {
-        assert_eq!(recorded(&read), Some((key.clone(), read.clone())));
+        assert!(records(&read), "{read:?}");
     }
 }
 

@@ -167,7 +167,7 @@ impl Scrutinee {
         let (this, mut above) = self.kept_above(context);
         let around = context
             .visible_scrutinee_entries()
-            .filter(|(_, entry)| !entry.alias && !entry.withheld)
+            .filter(|(_, entry)| !entry.withheld)
             .map(|(_, entry)| (entry.original.clone(), entry.value.clone()))
             .collect::<Vec<_>>();
         for (scrutinee, case) in around {

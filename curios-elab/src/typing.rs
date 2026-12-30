@@ -2379,7 +2379,7 @@ fn retry_checking(
 /// Register a counterfactual match-arm refinement of a scrutinee, so a context hypothesis whose type mentions it reduces at the arm's value. The frame holding the refinement is scoped to the arm, so the (counterfactual) assumption does not leak. Two keyings, by head shape:
 ///
 /// - a `Var` reduces to the value (`refine`), and a local `let` is refined through its definition alone: the certifier reads a scrutinee by value, so the definition is what it matches on, and a name refined beside it could come to disagree with it;
-/// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)`, or a projection, which a `Bool`/`Nat` match on a tuple field, a character's code or a string's bytes scrutinizes — is recorded in the term-keyed scrutinee store (`refine_scrutinee`) under its key, which reads the local definitions it names by value (`key_spelling`). An occurrence spelled otherwise is met at the entry's reduced spelling. Where it already stands for another term, or its case does, the equation is recorded between the two ends instead (`Context::record_unless_as_written`).
+/// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)`, or a projection, which a `Bool`/`Nat` match on a tuple field, a character's code or a string's bytes scrutinizes — is recorded in the term-keyed scrutinee store (`refine_scrutinee`) under its key, which reads the local definitions it names by value (`key_spelling`). An occurrence spelled otherwise is met at the entry's reduced spelling. Where an equation in force gives it that case already, or the case holds it, none is recorded (`Context::records_or_leaves`).
 ///
 /// A scrutinee's *indices* are not refined here: an arm solves their equations with `curios_rules::solve_indices`, the certifier's own function, and records the variables it solves. Keying a non-variable index — a constructor, a stuck application — as an equation on the index itself would record the reverse of what the inverter pins, or a fact the certifier does not have.
 ///
@@ -2400,7 +2400,7 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
             }
         }
         _ => {
-            if context.record_unless_as_written(head, value) {
+            if !context.records_or_leaves(head, value) {
                 return Ok(());
             }
 
@@ -2749,7 +2749,7 @@ pub fn contradicted_guard(
     let withheld = arm
         .withheld()
         .into_iter()
-        .map(|entry| (entry.written, true));
+        .map(|entry| ((entry.original, entry.value), true));
     let moved = moved.into_iter().map(|assumed| (assumed, false));
     for ((guard, asked), recorded) in withheld.chain(moved) {
         let overturned = overturned(context, &outside, &guard, &asked).probed()?;

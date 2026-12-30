@@ -1025,7 +1025,12 @@ impl Around {
             let mut met = HashSet::new();
             let written = context
                 .visible_scrutinee_entries()
-                .map(|(name, entry)| ((name.depth(), name.equation()), entry.written.clone()))
+                .map(|(name, entry)| {
+                    (
+                        (name.depth(), name.equation()),
+                        (entry.original.clone(), entry.value.clone()),
+                    )
+                })
                 .filter(|(_, written)| met.insert(written.clone()))
                 .collect::<Vec<_>>();
             let guards = written

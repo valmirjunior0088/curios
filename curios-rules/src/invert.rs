@@ -290,7 +290,7 @@ pub enum Alike {
     Undecided,
 }
 
-/// `this` against `that`, each part of either forced as a judgment forces it. Nothing is solved, so what a pair comes to rests on no other pair, and one met again is not read again.
+/// `this` against `that`, each part of either forced as a judgment forces it. Nothing is solved, and the answer is of all the pairs together, so one met again is not read again. Met beneath itself it counts for nothing: two values that go round alike come out one, by which an equation is dropped, a fact lost and none gained.
 ///
 /// **Two constructors are told apart where their family is relevant**: irrelevance makes every two inhabitants of a proposition one value, so a tag read there would contradict conversion. Relevance is read off the sort the family is declared into, and a family the registry does not answer for is undecided: the tag's license is the declared sort.
 pub fn compared<J: Judge>(judge: &mut J, this: &Term, that: &Term) -> Result<Alike, J::Error> {
@@ -470,7 +470,7 @@ impl<'f> Unifier<'f> {
         compared(judge, &this, &that)
     }
 
-    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable it forces to read as its value, forced in turn: no solution reaches its own variable, so the reading ends. A field read whose root is solved is read as the solution's field, which reduction takes from there.
+    /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable it forces to read as its value, forced in turn. A solution that leads back to its own variable by way of an equation in force ([`Unifier::reaches`]) is read for as long as that goes round: nothing here ends it. A field read whose root is solved is read as the solution's field, which reduction takes from there.
     fn read<J: Judge>(&self, judge: &mut J, term: &Term) -> Result<Term, J::Error> {
         let mut followed = Vec::new();
         let mut term = self.forced(judge, term)?;
@@ -553,9 +553,7 @@ impl<'f> Unifier<'f> {
     ///
     /// **Where the value takes a local apart, what that local's type names is read too** ([`Driver::named_by_the_type`]), closed under the solutions, the definitions and the types of the locals. Typing goes down its term, and types what is no part of it in one place, the arms of a match, which solve what the scrutinee's type names: with `x` bound to `match a | kept(k) => k end` over `a: Kept(x)`, that match would be typed inside its own typing. A value with no match in it is typed once, whatever the types of its locals name, as `s.x` is over `s: S(x)`. No refinement is followed from a type: a call that takes a type names it beside each value it takes, and would lead from any other value of that type to what the call came to.
     ///
-    /// **What it finds is a circle, and what it does not find is no proof that there is none.** It follows names, and an equation in force may answer a form that shares no name with its key: one stuck on a loop, one a name of an outer arm stands in, one that holds another proof. A solution may then lead back to its own variable. Nothing false follows, the two being one value in the arm, and whoever follows solutions is charged for it.
-    ///
-    /// A solution that reaches its own variable ties a cycle, as `t := node(p.0)` does where an arm refined `p.0` to `node(t)`, which the certifier would read back to `t` by name. The closure reduces nothing, and it may refuse a value naming a local some refined term names without the value naming that term, which leaves an equation undecided and nothing worse.
+    /// **What it finds is a circle, and what it does not find is no proof that there is none.** A solution that reaches its own variable ties one, as `t := node(p.0)` does where an arm refined `p.0` to `node(t)`, which the certifier would read back to `t` by name. But it follows names, and an equation in force may answer a form that shares none with its key: a call that names no local, or one that comes to the key once reduced. A solution may then lead back to its own variable. Nothing false follows, the two being one value in the arm, and whoever follows solutions is charged for it. The closure reduces nothing, and it may refuse a value naming a local some refined term names without the value naming that term, which leaves an equation undecided and nothing worse.
     fn reaches<D: Driver>(&self, driver: &D, value: &Term, name: &Free) -> bool {
         let solved = self
             .solutions

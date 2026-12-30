@@ -853,7 +853,7 @@ impl<'s> Frames<'s> {
         *frame.filter_windows.borrow_mut() = Default::default();
     }
 
-    /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). The entry's `key` is the cheap key (by value, nothing of it reduced), which a settlement reduces; `original` is the scrutinee as written; `value` is what the key stands for. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because an equation is recorded between the ends of its two sides (`curios_rules::recorded_equation`). The façade clears the caches first.
+    /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). The entry's `key` is the cheap key (by value, nothing of it reduced), which a settlement reduces; `original` is the scrutinee as written; `value` is what the key stands for. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value`. The façade clears the caches first.
     pub fn refine_scrutinee(&mut self, entry: ScrutineeEntry) {
         let frame = self.innermost();
         let place = register(frame, entry);
@@ -1144,7 +1144,7 @@ impl<'s> Frames<'s> {
     /// Every scrutinee entry the window leaves visible, by its name, innermost frame first and, within a frame, newest equation first, since an arm that solves a variable holds every equation in force in its own — what a stuck reduct is compared against once its written spelling missed, and the frame each must be settled from. Each entry is borrowed and none copied: `reduce::refined_reduct` walks this at every stuck form under a live guard, and a copy per walk was most of what that cost.
     pub fn visible_scrutinee_entries(&self) -> impl Iterator<Item = (EntryName, &ScrutineeEntry)> {
         self.scrutinee_frames_in_view().flat_map(move |frame| {
-            let mut entries = self.shown(frame).collect::<Vec<_>>();
+            let mut entries = self.answering(frame).collect::<Vec<_>>();
             // Stable, so one equation's spellings keep the order they were registered in.
             entries.sort_by_key(|(_, entry)| Reverse(entry.equation));
 
@@ -1155,7 +1155,7 @@ impl<'s> Frames<'s> {
         })
     }
 
-    /// The entries of the one equation the view in force withholds alone ([`Frames::withhold_equation`]), each the depth of its frame and its equation beside its key and its value: what a view at its height counts and does not ask. No alias, and none that withholds an equation of a frame outside.
+    /// The entries of the one equation the view in force withholds alone ([`Frames::withhold_equation`]), each the depth of its frame and its equation beside its key and its value: what a view at its height counts and does not ask. None that withholds an equation of a frame outside.
     pub fn withheld_alone(&self) -> Vec<([usize; 2], &ScrutineeEntry)> {
         let Some((depth, equation)) = self.masked else {
             return Vec::new();
@@ -1164,17 +1164,12 @@ impl<'s> Frames<'s> {
         self.frame_at(depth)
             .into_iter()
             .flat_map(|frame| frame.refinement_scrutinees.iter())
-            .filter(|(_, entry)| entry.equation == equation && !entry.alias && !entry.withheld)
+            .filter(|(_, entry)| entry.equation == equation && !entry.withheld)
             .map(|(_, entry)| ([depth, equation], entry))
             .collect()
     }
 
-    /// The entries of `frame` a scan reads, in the order they were registered: no alias, and none withheld or set aside.
-    fn shown<'a>(&'a self, frame: &'a Frame) -> impl Iterator<Item = (i64, &'a ScrutineeEntry)> {
-        self.answering(frame).filter(|(_, entry)| !entry.alias)
-    }
-
-    /// The entries of `frame` a probe may be answered by, an alias among them, in the order they were registered: none withheld or set aside.
+    /// The entries of `frame` a probe may be answered by, in the order they were registered: none withheld or set aside.
     fn answering<'a>(
         &'a self,
         frame: &'a Frame,
@@ -1212,10 +1207,10 @@ impl<'s> Frames<'s> {
     /// Whether [`Frames::visible_scrutinee_entries`] lists any entry, with none put in order: asked at every stuck form under a live guard.
     pub fn shows_an_equation(&self) -> bool {
         self.scrutinee_frames_in_view()
-            .any(|frame| self.shown(frame).next().is_some())
+            .any(|frame| self.answering(frame).next().is_some())
     }
 
-    /// Every equation the window leaves in force with the depth of the frame that registers it, aliases among them, innermost frame first: what an arm that solves a variable restates or withholds. Listed so, none is read: what the arm's solution changes of one is, where it is restated.
+    /// Every equation the window leaves in force with the depth of the frame that registers it, innermost frame first: what an arm that solves a variable restates or withholds. Listed so, none is read: what the arm's solution changes of one is, where it is restated.
     pub fn scrutinee_equations(&self) -> Vec<(usize, ScrutineeEntry)> {
         self.equations_in_force()
             .map(|(depth, entry)| (depth, entry.clone()))

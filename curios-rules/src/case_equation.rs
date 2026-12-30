@@ -1,4 +1,4 @@
-//! What both checkers share about an arm's case equation and the scrutinee it is recorded under: which spellings of a scrutinee carry one, which term one is recorded under, which value of a scrutinee is another case than an arm's, how far a dispatch is opened to resolve its spelling, which recorded equation a probe could reach, and which terms an equation answers.
+//! What both checkers share about an arm's case equation and the scrutinee it is recorded under: which spellings of a scrutinee carry one, which value of a scrutinee is another case than an arm's, how far a dispatch is opened to resolve its spelling, which recorded equation a probe could reach, and which terms an equation answers.
 
 #[cfg(test)]
 mod tests;
@@ -32,61 +32,19 @@ pub fn records_case_equation(spelling: &Term, names_a_loop: impl Fn(&Term) -> bo
     !value_former(spelling) && (spelling.has_local_free() || names_a_loop(spelling))
 }
 
-/// The equation recorded where an arm assumes `scrutinee` is `case`: a key and what it stands for, `stands` answering what an equation in force gives a term as written and `same` the caller's identity of two spellings. `None` where nothing is recorded: the two sides come to one term already, no spelling met can be a key, or the scrutinee would stand for a value always read through it.
+/// Whether an arm that assumes `scrutinee` is `case` records an equation, `stands` answering what an equation in force gives a term as written and `same` the caller's identity of two spellings: where one may be recorded under the scrutinee ([`records_case_equation`]), its case is not always read through it, and none in force gives it that case already.
 ///
-/// **It is recorded between the ends of its two sides.** Each side is followed through the equations in force to the last term it stands for. The scrutinee's end is made to stand for the case where it can be a key (`can_be_a_key`), so a case found for one of two equal terms reaches both; else the case's end is made to stand for the scrutinee's, so a case already found for the scrutinee is kept; else the scrutinee as written takes the case's end, and answers before what it stood for.
-///
-/// **Where the key is another term, each checker records the equation under the scrutinee too**, where it may be ([`recorded_as_written`]): a case an arm learned of it then answers for it after a later equation hides the one at the key.
-///
-/// **No recorded equation is keyed at a term its value stands for as written.** What a key is made to stand for is a term no equation in force is keyed at, so withholding one brings back none that leads round; where the two ends are one term, nothing is; and an end is turned to no value that holds it. The scrutinee as written may take a case that holds it, where reduction may answer without reading it there: `q.0` as a match on `k` with `q.0` in an arm. It takes none `always_read` finds it always read in, as `q.0 + k` is where a solution makes two records one: `q.0` would be read inside its own value for as long as the budget lasts, so an equation recorded there could answer no one.
-///
-/// **Two ways round are left to the budget.** One is a value read through its key by way of another equation, `q.0` as `p.0 + j` beside `p.0` as `q.0 + k`, or by way of a part that comes to the key once reduced: refused, `q.0` would no longer be `j` in an arm that takes `p.0` for `0`. The other is a value read through its key by way of a form an arm may answer, `q.0` as a match on `q.0 == b`: an arm that takes `q.0 == b` for `true` ends the round for its readers, and not while its own equation is settled, which withholds it. Two sides that are one term only once reduced are recorded, and the run that reads one stops where it comes back (`weak_head`).
-///
-/// **What is recorded holds wherever the equations it was read through do.** Those are recorded outside it, so they retract no earlier than it does.
-pub fn recorded_equation(
+/// **A case may hold the scrutinee.** It is built over binders of the arm's own, and an arm inside may solve one to a term that holds the scrutinee, or solve what makes a term it holds the scrutinee: under `test(x)` taken for `b + 1`, with `b` solved to a match on `m` that reads `test(z)` in an arm, and then `x` to `z`. The arm still says of `test(z)` that it is `b + 1`, and reduction may answer without reading it inside its case. So an equation is left out only where that is always read (`always_reads`), as it is in `test(z) + 1`, which would be a number above itself for as long as the budget lasts. A case read through its scrutinee by way of an arm, a call or a field is left to the budget.
+pub fn records_anew(
     scrutinee: &Term,
     case: &Term,
     stands: impl Fn(&Term) -> Option<Term>,
     same: impl Fn(&Term, &Term) -> bool,
     names_a_loop: impl Fn(&Term) -> bool,
-) -> Option<(Term, Term)> {
-    let end = |term: &Term| {
-        let mut met = vec![term.clone()];
-        while let Some(next) = stands(&met[met.len() - 1])
-            && !met.iter().any(|before| same(before, &next))
-        {
-            met.push(next);
-        }
-        met.pop().expect("a walk holds the term it began at")
-    };
-    let (last, standing) = (end(scrutinee), end(case));
-    if same(&last, &standing) {
-        return None;
-    }
-
-    let turns =
-        |key: &Term, value: &Term| can_be_a_key(key, &names_a_loop) && !value.mentions_term(key);
-    if turns(&last, &standing) {
-        Some((last, standing))
-    } else if turns(&standing, &last) {
-        Some((standing, last))
-    } else {
-        recorded_as_written(scrutinee, &standing, same, names_a_loop)
-            .then(|| (scrutinee.clone(), standing))
-    }
-}
-
-/// Whether `scrutinee`, as it is written, may stand for `value`, `same` being the caller's identity of two spellings: where an equation may be recorded under it at all ([`records_case_equation`]), and `value` is neither it nor a value always read through it.
-///
-/// **Asked wherever an equation is recorded under a scrutinee**: where nothing else can be its key ([`recorded_equation`]), and by each checker beside another key.
-pub fn recorded_as_written(
-    scrutinee: &Term,
-    value: &Term,
-    same: impl Fn(&Term, &Term) -> bool,
-    names_a_loop: impl Fn(&Term) -> bool,
 ) -> bool {
     records_case_equation(scrutinee, &names_a_loop)
-        && !always_reads(value, |part| same(part, scrutinee), &names_a_loop)
+        && !always_reads(case, |part| same(part, scrutinee), &names_a_loop)
+        && !stands(scrutinee).is_some_and(|standing| same(&standing, case))
 }
 
 /// Whether reduction of `value` always reads a part that `sought` says is the one: `value` itself, a part it always reads ([`always_read`]), or one of theirs. A part that names neither a local nor a loop holds no scrutinee an equation is recorded under.
@@ -143,15 +101,6 @@ fn always_read(term: &Term) -> Vec<&Term> {
         },
         _ => Vec::new(),
     }
-}
-
-/// Whether an equation may be recorded under `term` where no arm wrote it: a spelling an equation is recorded under at all, and a form both checkers look up, a projection or one with a head key. A variable is none, being bound to its solution.
-///
-/// **It asks [`records_case_equation`], and a reduct that outlives the arm rests on that**: a term naming neither a local nor a loop is answered by no equation, so what each checker remembers of one for the whole declaration, the certifier's evaluation memos and the elaborator's `lasting` and `held` reducts, reads none.
-fn can_be_a_key(term: &Term, names_a_loop: impl Fn(&Term) -> bool) -> bool {
-    records_case_equation(term, names_a_loop)
-        && !matches!(&**term, Subterm::Var(_))
-        && (term.head_key().is_some() || matches!(&**term, Subterm::Proj(_)))
 }
 
 /// The tests a dispatch on `head` over `keys` is reached past at its catch-all, one a key: `head == key`, by its carrier's equality. Each is false wherever the catch-all is taken, at a literal no key names or, for a natural, at a successor floor past every key, so the catch-all is typed under each at `false`, as a lone guard's `false` arm is typed under its test.

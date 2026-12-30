@@ -15,9 +15,7 @@ use {
         Advance, Atom, Bound, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition,
         Mention, Recursion, Subterm, Term, Universes,
     },
-    curios_rules::{
-        Graded, recorded_as_written, recorded_equation, records_case_equation, retyped,
-    },
+    curios_rules::{Graded, records_anew, records_case_equation, retyped},
     curios_surface::{WrittenAt, WrittenPlace},
     std::{
         collections::{HashMap, HashSet},
@@ -635,7 +633,7 @@ impl<'s> Context<'s> {
     ///
     /// **Every equation, as the certifier's**, and not those that would read the solution. The arm re-types locals, and what an equation settles to may read any of them: through its scrutinee, a type, a definition, or the value another equation answers it with. Settled in the arm and kept past it, such a spelling is false outside. An equation the solution changes nothing of is restated as it stands: its instance at the solution is its own spelling, one with its key now ([`at_one_instance`]), so it is registered under that key in the arm's frame, standing in for the recorded entry there ([`ScrutineeEntry::restates`]) rather than withholding it under a key it would share.
     ///
-    /// **From what the arm wrote, in two passes.** Which term an equation is recorded under is read through the others in force ([`Context::recorded_among`]), and each of those is another at the solution, so the first pass asks it of each in turn over those before it, and the second registers them.
+    /// **In two passes.** Whether an equation is recorded is read through the others in force ([`Context::records_among`]), and each of those is another at the solution, so the first pass asks it of each in turn over those before it, and the second registers them.
     ///
     /// An instance that names neither a local nor a loop is recorded under itself by neither checker. A further spelling that alone names neither is withheld by [`Context::withhold_closed_equations`], which a refinement runs next.
     fn restate_equations(
@@ -654,43 +652,35 @@ impl<'s> Context<'s> {
         for spellings in standing.chunk_by(|(this_frame, this), (that_frame, that)| {
             (this_frame, this.equation) == (that_frame, that.equation)
         }) {
-            let written = self.at_solution(&spellings[0].1.written, solutions);
+            let written = self.at_solution(&spellings[0].1, solutions);
             let key = self.certifier_spelling(&written.0);
             let case = self.certifier_spelling(&written.1);
-            let ends = self.recorded_among(|term| self.stands_among(&recorded, term), &key, &case);
-            let as_written = ends
-                .as_ref()
-                .is_some_and(|(at, to)| *at == key && *to == case);
-            recorded.extend(ends.clone());
-            // What it is recorded under now was read through the others, whichever of them answered.
-            if !as_written {
+            let records =
+                self.records_among(|term| self.stands_among(&recorded, term), &key, &case);
+            // That it records nothing now was read through the others, whichever of them answered.
+            if !records {
                 for (_, read) in &standing {
                     self.typing.frames.mark_entry(read);
                 }
-            }
-            if !as_written && let Some((_, value)) = &ends {
-                let beside = self.scrutinee_beside(&written.0, value);
-                recorded.extend(beside.map(|scrutinee| (scrutinee, value.clone())));
             }
 
             let mut held = Vec::new();
             for (frame, entry) in spellings {
                 // The value is read through the solution as the key is: the instance's own spelling is settled with the arm's variables out of view.
-                let (original, value) = self.at_solution(&entry.written, solutions);
+                let (original, value) = self.at_solution(entry, solutions);
                 let key = key_spelling(self, &original);
-                let restates =
-                    as_written && at_one_instance(self, &key, &entry.key).unwrap_or(false);
+                let restates = records && at_one_instance(self, &key, &entry.key).unwrap_or(false);
                 // One the arm's own frame registers steps aside under its key as well: its instance is another entry there, and takes no place of it.
                 if !restates || *frame == own {
                     self.typing.frames.withhold_scrutinee(entry.clone());
                 }
-                let unchanged = restates
-                    && self.at_solution(&entry.written, &[]) == (original.clone(), value.clone());
+                let unchanged =
+                    restates && self.at_solution(entry, &[]) == (original.clone(), value.clone());
                 // Changed, it rests on what it was and on this arm's solution, so the frame that said it last is read here and this one where it answers.
                 if !unchanged {
                     self.typing.frames.mark_entry(entry);
                 }
-                if as_written {
+                if records {
                     recorded.push((
                         self.certifier_spelling(&original),
                         self.certifier_spelling(&value),
@@ -700,7 +690,6 @@ impl<'s> Context<'s> {
                             true => entry.key.clone(),
                             false => key,
                         },
-                        written: (original.clone(), value.clone()),
                         original,
                         value,
                         restates,
@@ -723,14 +712,10 @@ impl<'s> Context<'s> {
                     });
                 }
             }
-            instances.push((written, ends.filter(|_| !as_written), held));
+            instances.push((written, held));
         }
 
-        for (written, turned, held) in instances {
-            if let Some(turned) = turned {
-                self.register_turned(turned, written);
-                continue;
-            }
+        for (written, held) in instances {
             if held.is_empty() {
                 self.typing.frames.leave_unrecorded(written);
                 continue;
@@ -755,15 +740,11 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// `written`, a scrutinee and its case, with its solved metavariables materialized and `solutions` substituted.
-    fn at_solution(
-        &self,
-        (scrutinee, case): &(Term, Term),
-        solutions: &[(Free, Term)],
-    ) -> (Term, Term) {
+    /// The scrutinee and the case of `entry` with their solved metavariables materialized and `solutions` substituted.
+    fn at_solution(&self, entry: &ScrutineeEntry, solutions: &[(Free, Term)]) -> (Term, Term) {
         let at = |term: &Term| self.term_at_solution(term, solutions);
 
-        (at(scrutinee), at(case))
+        (at(&entry.original), at(&entry.value))
     }
 
     /// `term` with its solved metavariables materialized and `solutions` substituted.
@@ -771,16 +752,16 @@ impl<'s> Context<'s> {
         zonk_solved_term_metas(self, term).substitute(solutions)
     }
 
-    /// What is recorded of a scrutinee and its case, each as the certifier spells it, `stands` answering what an equation in force gives a term so spelled: `curios_rules::recorded_equation`, two spellings the same where they are one now ([`at_one_instance`]), which joins no level.
-    fn recorded_among(
+    /// Whether an equation is recorded of a scrutinee and its case, each as the certifier spells it, `stands` answering what an equation in force gives a term so spelled: `curios_rules::records_anew`, two spellings the same where they are one now ([`at_one_instance`]), which joins no level.
+    fn records_among(
         &self,
         stands: impl Fn(&Term) -> Option<Term>,
         scrutinee: &Term,
         case: &Term,
-    ) -> Option<(Term, Term)> {
+    ) -> bool {
         let same = |this: &Term, that: &Term| at_one_instance(self, this, that).unwrap_or(false);
 
-        recorded_equation(scrutinee, case, stands, same, |term| {
+        records_anew(scrutinee, case, stands, same, |term| {
             self.names_a_loop(term)
         })
     }
@@ -815,63 +796,18 @@ impl<'s> Context<'s> {
             .map(|(_, entry)| self.certifier_spelling(&entry.value))
     }
 
-    /// Record an arm's equation where it is recorded under another term than its `scrutinee`, and keep the two for a report on an arm where nothing is recorded (`Frames::leave_unrecorded`), answering that it is seen to. `false` where the scrutinee is recorded as it is written, which the caller then does under every spelling it is met by.
-    ///
-    /// **Asked on the certifier's spellings**, of the scrutinee, its case and every equation in force: which term an equation is recorded under is read through the others, and read off another spelling it could be another term in each checker.
-    pub(crate) fn record_unless_as_written(&mut self, scrutinee: &Term, case: &Term) -> bool {
+    /// Whether an arm that assumes `scrutinee` is `case` records an equation, asked on the certifier's spellings of the two and of every equation in force. Where it records none the two are kept for a report on the arm ([`Frames::leave_unrecorded`](super::Frames::leave_unrecorded)).
+    pub(crate) fn records_or_leaves(&mut self, scrutinee: &Term, case: &Term) -> bool {
         let key = self.certifier_spelling(scrutinee);
         let value = self.certifier_spelling(case);
-        let written = (scrutinee.clone(), case.clone());
-        match self.recorded_among(|term| self.standing_for(term), &key, &value) {
-            Some((at, to)) if at == key && to == value => return false,
-            Some(turned) => {
-                self.typing.caches.invalidate_for_refinement();
-                self.register_turned(turned, written);
-            }
-            None => self.typing.frames.leave_unrecorded(written),
+        let records = self.records_among(|term| self.standing_for(term), &key, &value);
+        if !records {
+            self.typing
+                .frames
+                .leave_unrecorded((scrutinee.clone(), case.clone()));
         }
 
-        true
-    }
-
-    /// The scrutinee of an equation recorded under another term, as the certifier spells it, where it stands for `value` beside that term: where the certifier's `Scope::refine` records it so.
-    fn scrutinee_beside(&self, scrutinee: &Term, value: &Term) -> Option<Term> {
-        let scrutinee = self.certifier_spelling(scrutinee);
-        let same = |this: &Term, that: &Term| at_one_instance(self, this, that).unwrap_or(false);
-
-        recorded_as_written(&scrutinee, value, same, |term| self.names_a_loop(term))
-            .then_some(scrutinee)
-    }
-
-    /// Register an equation the arm wrote as `written` under the term it is recorded under instead, a spelling of the certifier's, and beside it under the scrutinee ([`Context::scrutinee_beside`]), an alias, so a settlement reads the first alone. The caller clears the caches first.
-    fn register_turned(&mut self, (original, value): (Term, Term), written: (Term, Term)) {
-        let mut spellings = vec![(original, false)];
-        if self.scrutinee_beside(&written.0, &value).is_some() {
-            spellings.push((written.0.clone(), true));
-        }
-
-        let equation = self.typing.frames.next_equation();
-        let spellings = spellings
-            .into_iter()
-            .map(|(original, alias)| (key_spelling(self, &original), original, alias))
-            .collect::<Vec<_>>();
-        let of_a_loop = self.is_of_a_loop(spellings.iter().map(|(key, ..)| key), &value);
-        for (key, original, alias) in spellings {
-            let key = self.registered_key(key, equation);
-            self.typing.frames.refine_scrutinee(ScrutineeEntry {
-                key,
-                original,
-                value: value.clone(),
-                written: written.clone(),
-                alias,
-                withheld: false,
-                restates: false,
-                said_by: self.typing.frames.innermost_number(),
-                equation,
-                of_a_loop,
-                passed: None,
-            });
-        }
+        records
     }
 
     /// Whether an equation met by `keys` and standing for `value` speaks of a loop ([`ScrutineeEntry::of_a_loop`]), each read as the certifier spells it, as a key is already.
@@ -1023,10 +959,8 @@ impl<'s> Context<'s> {
             let key = self.registered_key(key, equation);
             self.typing.frames.refine_scrutinee(ScrutineeEntry {
                 key,
-                written: (original.clone(), value.clone()),
                 original,
                 value: value.clone(),
-                alias: false,
                 withheld: false,
                 restates: false,
                 said_by: self.typing.frames.innermost_number(),

@@ -62,7 +62,7 @@ impl<'s> Context<'s> {
             .find(|(name, _)| name == entry)
             .map(|(_, held)| match &held.passed {
                 Some((_, passed)) => passed.subject.clone(),
-                None => held.written.0.clone(),
+                None => held.original.clone(),
             });
         if let Some(matched) = matched {
             self.typing.spend.note_matched(matched);

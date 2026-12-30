@@ -163,10 +163,6 @@ pub struct ScrutineeEntry {
     /// The scrutinee as written, a local definition under its name and a variable an arm solved as its solution: what a report prints and what the reader of facts reads.
     pub original: Term,
     pub value: Term,
-    /// The scrutinee and its case as the arm wrote them, at every solution since: what a restatement starts from and a report on the arm names. `original` and `value` where the equation is recorded under the scrutinee, and apart from them where it is recorded under another term (`curios_rules::recorded_equation`).
-    pub written: (Term, Term),
-    /// Whether this spelling is an alias of an equation recorded under another: the scrutinee of an equation recorded under another term. The exact lookup reads it, and settlement skips it.
-    pub alias: bool,
     /// Whether this entry withholds an equation rather than recording one: an arm that solves a variable leaves it under the key of every equation outside whose instance is spelled otherwise, and in place of each its own frame recorded and has restated or left naming no local (`Context::restate_equations`, `Context::withhold_closed_equations`). It keeps the equation as the arm wrote it, which a report on the arm names.
     pub withheld: bool,
     /// Whether this entry stands in for the equation its key holds in a frame outside: an arm restated that equation at its solution and the spelling came out as it was, so the recorded entry answers nothing, and is settled nothing, while this frame stands (`Context::restate_equations`). Its spelling is settled in this frame and goes with it.
@@ -188,8 +184,6 @@ impl PartialEq for ScrutineeEntry {
             key,
             original,
             value,
-            written,
-            alias,
             withheld,
             restates,
             said_by: _,
@@ -201,8 +195,6 @@ impl PartialEq for ScrutineeEntry {
         *key == other.key
             && *original == other.original
             && *value == other.value
-            && *written == other.written
-            && *alias == other.alias
             && *withheld == other.withheld
             && *restates == other.restates
             && *equation == other.equation
@@ -576,7 +568,7 @@ impl Equations {
 
     /// Hold `entry` under its key, at the place an entry in force of its equation holds under that very key where one does, and at a place of its own otherwise; the place it takes.
     ///
-    /// **One key is one entry within one equation alone.** Two equations spelled alike are two, as the certifier holds them: the later reads the earlier, and one written between them is settled with the earlier in view. An alias under its equation's own spelling adds nothing, and leaves that one standing.
+    /// **One key is one entry within one equation alone.** Two equations spelled alike are two, as the certifier holds them: the later reads the earlier, and one written between them is settled with the earlier in view.
     fn insert(&mut self, entry: ScrutineeEntry) -> i64 {
         self.of_a_loop |= entry.of_a_loop;
         let held = self
@@ -584,10 +576,9 @@ impl Equations {
             .find(|(_, held)| {
                 !held.withheld && held.equation == entry.equation && held.key == entry.key
             })
-            .map(|(place, held)| (place, held.alias));
+            .map(|(place, _)| place);
         let place = match held {
-            Some((place, false)) if entry.alias && !entry.withheld => return place,
-            Some((place, _)) => place,
+            Some(place) => place,
             None => {
                 let place = self.next;
                 self.next += 1;
@@ -768,7 +759,7 @@ pub struct Frame {
     refined_variables: Persistent<Free, Refined>,
     /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Held under the scrutinee by value, nothing of it reduced (`reduce`'s `key_spelling`), and found by its hash up to its levels ([`Equations`]); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
     refinement_scrutinees: Equations,
-    /// Each scrutinee with its case, as its arm wrote them, that the local frames through this one assumed and recorded nothing of, the two being one term already or the case always read through the scrutinee (`curios_rules::recorded_equation`). Shared with the frame beneath as the scope is. No reader of an equation asks them: a report on an arm does ([`HeldFrames::unrecorded`]).
+    /// Each scrutinee with its case, as its arm wrote them, that the local frames through this one assumed and recorded nothing of, an equation in force giving the scrutinee that case already or the case always read through the scrutinee (`curios_rules::records_anew`). Shared with the frame beneath as the scope is. No reader of an equation asks them: a report on an arm does ([`HeldFrames::unrecorded`]).
     unrecorded: Ordered<(Term, Term)>,
     /// What each catch-all among the local frames through this one is past constructors of, beside which those are, and recorded nothing of.
     passed_over: Ordered<(Term, Rc<[Atom]>)>,
@@ -1462,12 +1453,12 @@ impl HeldFrames {
         Self(self.0.as_ref().and_then(|frame| frame.beneath.clone()))
     }
 
-    /// The equations the innermost frame held withholds, aliases left out: for an arm's, those of the guards around it that what it solved restates or leaves naming no local.
+    /// The equations the innermost frame held withholds: for an arm's, those of the guards around it that what it solved restates or leaves naming no local.
     pub(crate) fn withheld(&self) -> Vec<ScrutineeEntry> {
         self.0
             .iter()
             .flat_map(|frame| frame.refinement_scrutinees.iter().map(|(_, entry)| entry))
-            .filter(|entry| entry.withheld && !entry.alias)
+            .filter(|entry| entry.withheld)
             .cloned()
             .collect()
     }
