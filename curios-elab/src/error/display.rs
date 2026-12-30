@@ -2293,22 +2293,15 @@ impl Displayed<'_> {
                     }
                 }
             }
-            Error::SortDecided { prop, at_decider } => {
+            // The term that decided it is the report's note, where its check was recorded.
+            Error::SortDecided { prop, .. } => {
                 let sort = match prop {
                     true => "Prop",
                     false => "Type",
                 };
                 f.text("sort decided");
-                match at_decider {
-                    true => {
-                        f.stating("this decides a `Sort` its declaration leaves to a caller");
-                        f.stating(format_args!("it can only be `{sort}`"));
-                    }
-                    false => {
-                        f.stating(format_args!("this `Sort` can only be `{sort}`"));
-                        f.stating("its declaration decides it");
-                    }
-                }
+                f.stating(format_args!("this `Sort` can only be `{sort}`"));
+                f.stating("its declaration decides it");
                 f.stating("a sort left to a caller is one each use states");
                 f.stating(format_args!(
                     "write `{sort}` where the declaration decides it"

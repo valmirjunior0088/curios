@@ -1866,7 +1866,7 @@ macro_rules! parts {
             }
             | Self::SortDecided {
                 prop: _,
-                at_decider: _,
+                by: _,
             }
             | Self::SortDecidedTwice { prop: _, other: _ }
             | Self::TooManySorts { stated: _ }
@@ -2274,10 +2274,10 @@ pub enum Error {
         /// Whether its one constructor holds proofs alone, each of which a match that answers it takes out.
         holds_proofs: bool,
     },
-    /// A `Sort` its declaration wrote and then decided: `Prop` where `prop`, `Type` otherwise. A sort is left to a caller where each use states it, and one the declaration's own terms decide is no caller's to state. The report stands at the term whose check decided it where `at_decider`, and at the written `Sort` otherwise.
+    /// A `Sort` its declaration wrote and then decided: `Prop` where `prop`, `Type` otherwise. A sort is left to a caller where each use states it, and one the declaration's own terms decide is no caller's to state. The report stands at the written `Sort`, which is the word to change, and names the term at `by`, whose check decided it, where one was recorded.
     SortDecided {
         prop: bool,
-        at_decider: bool,
+        by: Option<Extent>,
     },
     /// A `Sort` its declaration wrote and two of its terms decide apart: the term the report stands at as `Prop` where `prop` and as `Type` otherwise, and the term at `other`, whose check decided it first, as the other of the two. `other` is `None` where no term's check was recorded as deciding it.
     SortDecidedTwice {
@@ -3324,8 +3324,8 @@ impl Error {
         Self::LargeElimOfProp { name, holds_proofs }
     }
 
-    pub fn sort_decided(prop: bool, at_decider: bool) -> Self {
-        Self::SortDecided { prop, at_decider }
+    pub fn sort_decided(prop: bool, by: Option<Extent>) -> Self {
+        Self::SortDecided { prop, by }
     }
 
     pub fn sort_decided_twice(prop: bool, other: Option<Extent>) -> Self {
@@ -4618,6 +4618,16 @@ impl Error {
             )
             .into_iter()
             .collect(),
+            Self::SortDecided { prop, by } => {
+                let sort = match prop {
+                    true => "Prop",
+                    false => "Type",
+                };
+
+                note(written(by), format!("this term decides it as `{sort}`"))
+                    .into_iter()
+                    .collect()
+            }
             Self::SortDecidedTwice { prop, other } => {
                 let there = match prop {
                     true => "Type",

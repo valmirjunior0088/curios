@@ -143,19 +143,34 @@ fn a_call_at_one_sort_nests_in_a_call_at_the_other() {
     assert_eq!(run(source), b"42");
 }
 
-// A `Sort` the declaration's own terms decide is no caller's to state: refused at the term that decided it, with the sort it can only be.
+// A `Sort` the declaration's own terms decide is no caller's to state: refused where it is written, which is the word to change, with the sort it can only be, beside the term that decided it. That is the term its author wrote, where what decides is the type a hidden argument is read off: the type stands at the binder it was written at, with which nothing is wrong.
 #[test]
 fn a_sort_its_declaration_decides_is_refused_with_what_it_is() {
-    let a_type = error(
-        r#"
-        def f(A: Sort) -> Type => A;
-        /std/print("")
-        "#,
-    );
-    assert!(
-        a_type.contains("this decides a `Sort`") && a_type.contains("it can only be `Type`"),
-        "{a_type}"
-    );
+    for (declaration, decider, sort) in [
+        ("def f(A: Sort) -> Type => A;", "A;", "Type"),
+        ("def f(@A: Sort, x: A) -> Nat => takes(x);", "x);", "Type"),
+        (
+            "def f(k: (@D: Sort, d: D) -> Nat, P: Prop, p: P) -> Nat => k(p);",
+            "p);",
+            "Prop",
+        ),
+    ] {
+        let report = error(&fill!(
+            "use /std/{Nat} def takes(@T: Type, _x: T) -> Nat => 0;\n${declaration}\n/std/print(\"\")\n",
+            declaration
+        ));
+        let column = |text: &str| declaration.rfind(text).expect("the text is written") + 1;
+        for said in [
+            format!("sort decided\n│  this `Sort` can only be `{sort}`\n"),
+            format!(
+                "├─ this term decides it as `{sort}`; 2:{}\n",
+                column(decider)
+            ),
+            format!("└─ [error] 2:{}", column("Sort")),
+        ] {
+            assert!(report.contains(&said), "{declaration}: {report}");
+        }
+    }
 
     // A proposition with two constructors is matched into a proposition alone, so the match decides the sort its result stands at.
     let a_proposition = error(
@@ -169,7 +184,7 @@ fn a_sort_its_declaration_decides_is_refused_with_what_it_is() {
         "#,
     );
     assert!(
-        a_proposition.contains("it can only be `Prop`"),
+        a_proposition.contains("this `Sort` can only be `Prop`"),
         "{a_proposition}"
     );
 }
@@ -256,6 +271,18 @@ fn a_sort_two_terms_decide_apart_is_refused_as_decided_twice() {
             .unwrap_or_else(|| panic!("no caret: {rendered}"))
     };
     assert!(column(noted) < column(refused), "{report}");
+
+    // A term that hands its type to a hidden argument is noted where it is written too, and not where its type is.
+    let declaration = "def both(@A: Sort, x: A) -> Nat => takes(x) + proves(x);";
+    let report = error(&fill!(
+        "use /std/{Nat} def takes(@T: Type, _x: T) -> Nat => 0; def proves(@P: Prop, _p: P) -> Nat => 0;\n${declaration}\n/std/print(\"\")\n",
+        declaration
+    ));
+    let first = declaration.find("x) +").expect("the first term is written") + 1;
+    assert!(
+        report.contains(&format!("├─ this term decides it as `Type`; 2:{first}\n")),
+        "{report}"
+    );
 }
 
 // The word stands where a caller reads it: a body, a local definition, a concept and a witness each hold one sort, and a family's own sort is `Type` or `Prop`.
@@ -470,17 +497,22 @@ fn a_pair_held_to_a_type_is_told_wherever_its_sorts_become_known() {
     );
     assert_eq!(run(&source(proofs, &format!("{named}(1, q)"))), b"ok");
 
-    // With a name between or without, the author is told one thing: the `Sort` that can only be `Type`, where it is written.
+    // With a name between or without, the author is told one thing: the `Sort` that can only be `Type`, where it is written, beside the pair that decides it, as they wrote it.
     let binders = "@A: Sort, Q: Prop, a: A, q: Q";
-    let straight = error(&source(binders, "\nkept((a, q))"));
-    assert!(
-        straight.starts_with("sort decided") && straight.contains("this `Sort` can only be `Type`"),
-        "{straight}"
-    );
-    let named = "\nlet no = (x, y) => kept((x, y)); no(a, q)";
-    let turned = "\nlet no = (y, x) => kept((x, y)); no(q, a)";
-    for held in [named, turned] {
-        assert_eq!(error(&source(binders, held)), straight, "{held}");
+    let named = "let no = (x, y) => kept((x, y)); no(a, q)";
+    for (held, pair) in [
+        ("kept((a, q))", "(a, q)"),
+        (named, "(x, y)"),
+        ("let no = (y, x) => kept((x, y)); no(q, a)", "(x, y)"),
+    ] {
+        let report = error(&source(binders, &format!("\n{held}")));
+        let column = held.rfind(pair).expect("the pair is written") + 1;
+        assert!(
+            report.starts_with("sort decided\n│  this `Sort` can only be `Type`\n")
+                && report.contains(&format!("├─ this term decides it as `Type`; 5:{column}\n"))
+                && report.ends_with("└─ [error] 4:23"),
+            "{held}: {report}"
+        );
     }
     assert_eq!(run(&source("@A: Type, Q: Prop, a: A, q: Q", named)), b"ok");
 }

@@ -246,7 +246,7 @@ impl<'s> Context<'s> {
         self.same_quality_at(this, that, None)
     }
 
-    /// [`Context::same_quality`] asked on behalf of the term at `site`: what a `Sort` this decides is reported with.
+    /// [`Context::same_quality`] asked on behalf of the term at `site`, or of the term that offered the solution being checked ([`Context::solved_for`]), whose type stands where it was written for something else: what a `Sort` this decides is reported with.
     pub(crate) fn same_quality_at(
         &mut self,
         this: Quality,
@@ -265,6 +265,7 @@ impl<'s> Context<'s> {
             return false;
         }
 
+        let site = self.solved_for().map(|(offered, _)| *offered).or(site);
         self.universes_mut().unify_qualities(this, that, site)
     }
 
@@ -307,16 +308,12 @@ impl<'s> Context<'s> {
         Ok(universe_context)
     }
 
-    /// Close the `Sort`s the declaration wrote as its parameters ([`UniverseSolver::generalize_qualities`]), answering how many it leaves to its caller. Refused where the declaration decided one, at the term that decided it where one was recorded and at the written `Sort` otherwise; where it leaves more than a declaration may; and where it formed a record type over two of them.
+    /// Close the `Sort`s the declaration wrote as its parameters ([`UniverseSolver::generalize_qualities`]), answering how many it leaves to its caller. Refused where the declaration decided one, at the written `Sort`, beside the term that decided it; where it leaves more than a declaration may; and where it formed a record type over two of them.
     pub(crate) fn generalize_written_sorts(&mut self) -> Result<usize, Error> {
         let count = self
             .closing_universes(UniverseSolver::generalize_qualities)
             .map_err(|decided| {
-                let prop = decided.sort.is_prop();
-                match (decided.decided, decided.written) {
-                    (Some(site), _) => Error::sort_decided(prop, true).at(site),
-                    (None, written) => Error::sort_decided(prop, false).at_opt(written),
-                }
+                Error::sort_decided(decided.sort.is_prop(), decided.decided).at_opt(decided.written)
             })?;
         if count > UniverseContext::QUALITY_LIMIT {
             return Err(Error::too_many_sorts(count));

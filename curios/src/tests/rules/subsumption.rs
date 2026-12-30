@@ -615,7 +615,7 @@ fn a_proposition_is_not_matched_into_a_sort_left_to_a_caller() {
             error,
             Error::SortDecided {
                 prop: true,
-                at_decider: true
+                by: Some(_)
             }
         )
     });
@@ -640,7 +640,7 @@ fn a_proposition_holds_no_field_at_a_sort_left_to_its_caller() {
             error,
             Error::SortDecided {
                 prop: true,
-                at_decider: true
+                by: Some(_)
             }
         )
     });

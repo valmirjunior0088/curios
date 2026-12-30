@@ -791,7 +791,7 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.end_births(mark);
     }
 
-    /// Run `check`, which judges a solution a comparison offered for a metavariable: the comparison `extent`'s term was asked at, for the slot `site` of a callee where it fills one. A level bound raised in the check is told there ([`Context::solved_for`]), since the solution is a type its reader handed to nothing and holds the places it was written at for something else. The check of a solution inside another's is told where the other is.
+    /// Run `check`, which judges a solution a comparison offered for a metavariable: the comparison `extent`'s term was asked at, for the slot `site` of a callee where it fills one. A level bound raised in the check, and a sort decided in it, are told there ([`Context::solved_for`]), since the solution is a type its reader handed to nothing and holds the places it was written at for something else. The check of a solution inside another's is told where the other is.
     pub(crate) fn solving_for<R>(
         &mut self,
         extent: Option<Extent>,
