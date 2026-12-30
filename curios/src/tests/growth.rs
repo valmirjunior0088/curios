@@ -507,6 +507,8 @@ fn proofs_held(size: usize, claim: &str) -> String {
 #[test]
 fn each_constructor_does_not_read_again_what_its_payload_reaches() {
     let added = |claim: &str| {
+        // What the prelude says its declarations reach is read once a thread, and is no part of what a constructor adds.
+        looks_checking(&proofs_held(1, claim));
         let fewer = looks_checking(&proofs_held(8, claim));
         let more = looks_checking(&proofs_held(64, claim));
         [more[0] - fewer[0], more[1] - fewer[1]]
