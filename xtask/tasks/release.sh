@@ -1,16 +1,17 @@
 #!/bin/sh
-# The release dance: the workspace's version, the lock file beside it, the compiler version of each package the tree holds, one commit, one tag, and the one push that publishes both or neither, along with whatever else `main` had not published yet.
+# The release dance: the workspace's version, the lock file beside it, the compiler version of each package the tree holds and each the usage writes, one commit, one tag, and the one push that publishes both or neither, along with whatever else `main` had not published yet.
 #
 # Invoking it is the intent to publish: `.github/workflows/release.yml` fires on a `release/*` tag and creates the public release, so once every refusal below has passed the dance runs to its end without asking again. Nothing here builds and nothing here undoes: the check workflow has already had its say on the commits being released, and wherever it ends short of that it says what is done, and what would undo or complete it.
 #
-# Arguments, as `cargo xtask release --bump <bump>` hands them over: the bump — `patch`, `minor`, `major` or a version — then the manifests it moves, the workspace's, whose `[workspace.package]` version every crate inherits and whose lock stands beside it, and one or more packages', whose `compiler` follows that version.
+# Arguments, as `cargo xtask release --bump <bump>` hands them over: the bump — `patch`, `minor`, `major` or a version — then the usage, whose examples write the compiler it is read beside, then the manifests it moves, the workspace's, whose `[workspace.package]` version every crate inherits and whose lock stands beside it, and one or more packages', whose `compiler` follows that version.
 set -eu
 
 cd "$(git rev-parse --show-toplevel)"
 
 bump=$1
-workspace=$2
-shift 2
+usage=$2
+workspace=$3
+shift 3
 # The packages' manifests, which the arguments are from here on, in a line of prose.
 packages=$*
 case $workspace in
@@ -86,6 +87,16 @@ for package in "$@"; do
         refuse "$package declares compiler \"$compiler\", which must match the workspace version $current before a release"
 done
 
+# Each version the usage's examples of a manifest state, as a `compiler` is written: the version alone, or the oldest.
+stated=$(grep -Eo 'compiler = "(>= )?[^"]*"' "$usage" | sed 's/^compiler = "\(>= \)\{0,1\}//; s/"$//' | sort -u)
+[ "$stated" = "$current" ] ||
+    refuse "the examples in $usage state the compiler \"$(printf '%s' "$stated" | tr '\n' ' ')\", which must match the workspace version $current before a release"
+
+# What the bump would leave behind: the version written there in any way but the one it moves.
+example="compiler = \"\(>= \)\{0,1\}$major\.$minor\.$patch\""
+unmoved=$(sed "s/$example//g" "$usage" | grep -nF "$current") || true
+[ -z "$unmoved" ] || refuse "$usage writes $current where no example states it as a compiler, and the bump would leave it behind: $unmoved"
+
 dirty=$(git status --porcelain)
 [ -z "$dirty" ] || refuse "the tree is not clean, and a release must not carry uncommitted work:
 $dirty"
@@ -127,7 +138,7 @@ set_field() {
 }
 
 # Whatever ends the script from the first write on says how far it came, and what would undo or complete it: `left` is that of the last step done. The tree was clean, so what git holds of the files is what they were.
-left="nothing is committed; \`git checkout -- $workspace $lock $packages\` is what would undo what the bump wrote"
+left="nothing is committed; \`git checkout -- $workspace $lock $packages $usage\` is what would undo what the bump wrote"
 stopped() {
     status=$?
     trap - EXIT
@@ -145,11 +156,14 @@ for package in "$@"; do
         refuse "$package states no compiler \"$current\""
 done
 
+written=$(sed "s/$example/compiler = \"\1$target\"/g" "$usage")
+printf '%s\n' "$written" > "$usage"
+
 cargo update --workspace --offline
 
-# The write is checked by reading it back: exactly the manifests and the lock changed, and each changed line is the field the release owns there.
+# The write is checked by reading it back: exactly the manifests, the lock and the usage changed, and each changed line is the field the release owns there, or, in the usage, writes one.
 changed=$(git diff --name-only | sort | tr '\n' ' ')
-moved=$(printf '%s\n' "$workspace" "$lock" "$@" | sort | tr '\n' ' ')
+moved=$(printf '%s\n' "$workspace" "$lock" "$usage" "$@" | sort | tr '\n' ' ')
 [ "$changed" = "$moved" ] ||
     refuse "the bump changed $changed not $moved alone"
 
@@ -164,10 +178,12 @@ changes_only() {
 
 changes_only version "$workspace" "$lock"
 changes_only compiler "$@"
+offending=$(git diff -- "$usage" | grep -E '^[+-]' | grep -Ev '^(\+\+\+|---) ' | grep -Ev 'compiler = "(>= )?[0-9.]+"' | head -n 1) || true
+[ -z "$offending" ] || refuse "the bump changed a line of $usage that writes no compiler: $offending"
 
 # Publishing
 
-git commit "$workspace" "$lock" "$@" -m "Bump the version to $target"
+git commit "$workspace" "$lock" "$usage" "$@" -m "Bump the version to $target"
 left="the bump is committed and not tagged; \`git reset --keep HEAD~1\` is what would undo it"
 
 git tag "$tag"
