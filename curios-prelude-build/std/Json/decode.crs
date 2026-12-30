@@ -166,17 +166,13 @@ def members_after(read: members/Members(Json)) -> Parse(Str, Json) =>
         Parse/pure(Json/object(held.list, @held.once))
     end;
 
--- Why a key that a member stands under already is refused.
-def written_twice(key: Str) -> Str =>
-    Fmt/render("the key % is written twice")(Spell/spell(key));
-
 -- A key that no member read so far stands under.
 def fresh_key(read: members/Members(Json)) -> Parse(Str, members/Fresh(read)) =>
     Parse/try_map(
         raw_str(),
         (key) =>
             match members/has(read, key)
-            | true => Result/failure(written_twice(key))
+            | true => Result/failure(Fmt/render("the key % is written twice")(Spell/spell(key)))
             | false => Result/success(members/Fresh { key = key })
             end);
 
