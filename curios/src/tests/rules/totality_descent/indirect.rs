@@ -803,3 +803,40 @@ fn a_function_at_a_type_left_waiting_is_read_for_where_it_is_applied() {
     assert_eq!(recorded(&source("k"), "/rec"), [Totality::Total; 2]);
     assert_eq!(recorded(&source("k + 1"), "/rec"), [Totality::Unfounded; 2]);
 }
+
+// A proof may match on the smaller number the recursion goes on at. What such an arm leaves out is written over the arm's case, a successor of its binder, which is a part of the number matched. The controls go on at the number itself: in a proof, and where the arm of one leaves out what it is of.
+#[test]
+fn a_recursion_whose_proof_matches_on_the_smaller_number_is_shown_to_end() {
+    let program = |at: &str, proof: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            def f(n: Nat) -> Nat =>
+                match n | 0 => 1 | m + 1 => let _: Eq()(f(${at}), f(${at})) = ${proof}; 1 end;
+            def one: Eq()(f(0), 1) = Eq/refl();
+            /std/print("ok")
+            "#,
+            at,
+            proof
+        )
+    };
+
+    for proof in [
+        "Eq/refl()",
+        "match m | 0 => Eq/refl() | x + 1 => Eq/refl() end",
+        "match m | 0 => Eq/refl() | _ => Eq/refl() end",
+        "match m | 0 => Eq/refl() | x + 1 => match x | 0 => Eq/refl() | _ + 1 => Eq/refl() end end",
+    ] {
+        assert_eq!(typecheck(&program("m", proof)), Ok(()), "{proof}");
+    }
+    for (at, proof) in [
+        ("m", "match f(n) | 0 => Eq/refl() | _ => Eq/refl() end"),
+        ("m + 1", "match m | 0 => Eq/refl() | x + 1 => Eq/refl() end"),
+    ] {
+        let refused = error(&program(at, proof));
+        assert!(
+            refused.contains("`f` is not shown to end"),
+            "{at}, {proof}: {refused}"
+        );
+    }
+}

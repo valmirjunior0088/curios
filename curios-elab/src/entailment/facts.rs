@@ -43,10 +43,11 @@ use {
     curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Build, Cases, Cost, Enter, Entry, Exhaustion, Field, Free, Global, HeadKey,
-        Instance, Intrinsic, Match, Probe, Proj, ReduceError, Reducer, StructType, Subterm,
+        Instance, Intrinsic, Match, Nat, Probe, Proj, ReduceError, Reducer, StructType, Subterm,
         Telescope, Term, Traverse, TupleType, Universes, Visit, WitnessKey, instantiate_universes,
         project_literal,
     },
+    curios_num::Natural,
     curios_rules::{
         RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, step_let, unfold_spelling,
     },
@@ -5099,11 +5100,16 @@ pub fn open_step(context: &mut Context, term: &Term) -> Result<Option<Term>, Err
     }
 }
 
-/// What `term` is one more than, where a sum with the literal `1` writes it, as `a < b` is `a + 1 <= b`: the sum itself, or the call of its concept's method it is written as. Any other call is a term of its own, whatever it comes to.
+/// What `term` is one more than, where a sum with the literal `1` writes it, as `a < b` is `a + 1 <= b`: the sum itself, the call of its concept's method it is written as, or the successor a match's case is written as. Any other call is a term of its own, whatever it comes to.
 fn one_above(context: &mut Context, term: &Term) -> Result<Option<Term>, Error> {
     let summed = |term: &Term| match &**term {
         Subterm::Intrinsic(Intrinsic::NatAdd(below, step) | Intrinsic::IntAdd(below, step)) => {
             Some(is_literal_one(step).then(|| below.clone()))
+        }
+        Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(floor, below)))
+            if *floor == Natural::one() && !Nat::is_zero(below) =>
+        {
+            Some(Some(below.clone()))
         }
         _ => None,
     };

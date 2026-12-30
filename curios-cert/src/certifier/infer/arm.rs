@@ -14,7 +14,7 @@ use {
         Atom, Build, Carrier, Entry, Free, InductType, Intrinsic, Keys, Nat, Telescope, Term,
         goal_at,
     },
-    curios_num::Binary,
+    curios_num::{Binary, Natural},
     curios_rules::{Invert, Solved, catch_all_tests, solve_indices},
 };
 
@@ -68,10 +68,9 @@ fn empty(carrier: &Carrier) -> Term {
 /// One generator of `carrier` before the rest, over the binders of its arm.
 fn generated(carrier: &Carrier, payload: &[Term]) -> Term {
     match (carrier, payload) {
-        (Carrier::Nat { .. }, [rest]) => Term::intrinsic(Intrinsic::nat_add(
-            rest.clone(),
-            Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
-        )),
+        (Carrier::Nat { .. }, [rest]) => {
+            Term::intrinsic(Intrinsic::Nat(Nat::Succ(Natural::one(), rest.clone())))
+        }
         (Carrier::List { elem, .. }, [first, rest]) => Term::intrinsic(Intrinsic::ListConcat {
             element: elem.clone(),
             operands: vec![

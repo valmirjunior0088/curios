@@ -1118,7 +1118,7 @@ impl NatSplit {
         })
     }
 
-    /// What `natural` is one past, as it stands: a literal's predecessor, or what an arm's case adds one to.
+    /// What `natural` is one past, as it stands: a literal's predecessor, what an arm's case is one past, or what a sum with the literal `1` adds it to.
     fn predecessor(natural: &Term) -> Option<Vec<Term>> {
         let predecessor = match &**natural {
             Subterm::Intrinsic(Intrinsic::NatAdd(predecessor, one))
@@ -1150,13 +1150,12 @@ impl NatSplit {
         Subterm::Intrinsic(Intrinsic::Nat(Nat::new(0usize))).into()
     }
 
-    /// The value of the case `predecessor + 1`.
+    /// The value of the case `predecessor + 1`: a successor, as reduction leaves one, and no sum, so that the case and what a term comes to are one spelling, but for a case inside a case, whose two successors reduction makes one.
     fn successor_value(predecessor: &Free) -> Term {
-        Subterm::Intrinsic(Intrinsic::nat_add(
+        Term::intrinsic(Intrinsic::Nat(Nat::Succ(
+            Natural::one(),
             Term::free_var(predecessor),
-            Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))),
-        ))
-        .into()
+        )))
     }
 
     /// The case `0`: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm. The scrutinee is refined to the case (as `Bool`/`Switch` do), so a hypothesis whose type mentions it reduces at the arm's value with no hand-written convoy.

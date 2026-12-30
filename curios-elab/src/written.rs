@@ -23,7 +23,7 @@ use {
         Subterm, Telescope, Term, Traverse, TupleType, Two, Universes, Var, Variant, Visit,
         Visitor, WitnessOrigin, method_labels, method_spelling,
     },
-    curios_num::Binary,
+    curios_num::{Binary, Natural},
     curios_surface::{
         FieldLabel, IntrinsicForm, Lowered, Method, Node, Numeral, Transient, WrittenAt,
         WrittenField, WrittenPlace, WrittenProj, embed, intrinsic_call, intrinsic_form,
@@ -1115,10 +1115,10 @@ impl Writing {
                     let predecessor = context.fresh(cons_case.first_hint());
                     let predecessor_var = Term::free_var(&predecessor);
                     context.assume(&predecessor, &Term::intrinsic(Intrinsic::NatType));
-                    let successor = Term::intrinsic(Intrinsic::nat_add(
+                    let successor = Term::intrinsic(Intrinsic::Nat(Nat::Succ(
+                        Natural::one(),
                         predecessor_var.clone(),
-                        Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
-                    ));
+                    )));
                     self.free_monoid_case(context, head, &successor, &[predecessor_var], cons_case)
                 });
 

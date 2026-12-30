@@ -15,10 +15,7 @@ mod tests;
 
 use {
     super::{Arm, Certifier, Error, convert, one_instance},
-    curios_core::{
-        Build, Carrier, Free, Global, Intrinsic, Names, Nat, RecGroup, Reducer, Subterm, Term,
-    },
-    curios_num::Natural,
+    curios_core::{Build, Free, Global, Intrinsic, Names, RecGroup, Reducer, Subterm, Term},
     curios_rules::{
         Answer, Applied, Call, FieldPlace, GroupParts, Measures, PartShape, Segment, SizeContext,
         Stored, base_part, binder_bounds, call_path, decide, grade, group_parts, handed,
@@ -897,16 +894,7 @@ impl Certifier<'_> {
         if !self.recording() {
             return judge(self);
         }
-        let size = match arm {
-            // `rest + 1` as one successor layer over the rest, which is how the size order reads a `Nat`.
-            Arm::Generated(Carrier::Nat { .. }) => binders.first().map(|rest| {
-                Term::intrinsic(Intrinsic::Nat(Nat::Succ(
-                    Natural::from(1usize),
-                    Term::free_var(rest),
-                )))
-            }),
-            arm => arm.value(binders),
-        };
+        let size = arm.value(binders);
         let taken = !size
             .as_ref()
             .is_some_and(|size| ruled_out(&*self, &self.calls.context, scrutinee, size));

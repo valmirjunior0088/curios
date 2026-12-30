@@ -22,7 +22,7 @@ use {
     },
 };
 
-/// `term` with every redex that unfolds no name contracted, until none is left but those that stand ([`contract_redexes`]): the scrutinee of each `match` that is an operation of `/sys` first taken through that operation ([`scrutinees_folded`]), so `p + 1`, which elaboration writes as a sum where a natural's successor arm is taken, is the successor the arms tell apart. Display-only, and what a fold builds is charged to `context`.
+/// `term` with every redex that unfolds no name contracted, until none is left but those that stand ([`contract_redexes`]): the scrutinee of each `match` that is an operation of `/sys` first taken through that operation ([`scrutinees_folded`]), so `p + 1`, the sum an opened definition leaves, is the successor the arms tell apart. Display-only, and what a fold builds is charged to `context`.
 pub fn contracted_redexes(context: &mut Context, term: &Term) -> Result<Term, ReduceError> {
     let part = context.fresh(None);
     let mut term = term.clone();
