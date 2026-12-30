@@ -480,3 +480,23 @@ fn a_guard_in_an_operations_proof_alone_is_rewritten_nowhere() {
     assert!(proved, "what holds is put for the call that says so");
     assert!(carried > 0, "a rewrite is counted");
 }
+
+/// A guard written with an operator is told under two spellings, and one rewritten by the other says nothing: a claim it does not prove is searched for as often as under the same guard written by its function.
+#[test]
+fn a_fact_that_comes_to_hold_of_itself_asks_no_search_again() {
+    let [by_operator, by_function] = ["i < n", "Nat/lt(i, n)"].map(|guard| {
+        let (searches, proved) = recorded(
+            "entailment::entail",
+            &fill!(
+                "def _under(i: Nat, n: Nat, m: Nat) -> Nat =>\n    match ${guard} | true => let _: Holds(i < m) = prove(); 1 | false => 0 end;",
+                guard
+            ),
+            "() -> Holds(true)",
+        );
+        assert!(!proved, "nothing says that it is under `m`");
+
+        searches
+    });
+    assert!(by_function > 0, "the claim is searched for");
+    assert_eq!(by_operator, by_function);
+}

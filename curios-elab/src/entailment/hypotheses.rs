@@ -1683,6 +1683,17 @@ impl<'f> Hypotheses<'f> {
         Ok(None)
     }
 
+    /// Whether a fact rewritten says anything. One that comes to hold of itself tells the search nothing it was not told: `i < n` does, rewritten by the same guard under the other of its two spellings, and so does a condition an arm states already.
+    fn says_anew(&self, context: &mut Context) -> Result<bool, Error> {
+        for (_, statement, _) in &self.rewritten {
+            if matches!(trivially_inhabited(context, statement)?, Trivial::Reduct(_)) {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     /// A proof of `bound`, rewritten by `equations`, from what stands assumed, or from one of `facts` that equates two values of different cases.
     fn proved_once_rewritten(
         &self,
@@ -1693,7 +1704,7 @@ impl<'f> Hypotheses<'f> {
     ) -> Result<Option<Term>, Error> {
         let mut left = REWRITES;
         let (asked, made) = rewritten(context, equations, None, bound, Carried::Back, &mut left)?;
-        if !(self.rewritten.is_empty() && made.is_empty())
+        if (!made.is_empty() || self.says_anew(context)?)
             && let Ok(proof) = self.proved(context, &asked)?
         {
             return Ok(Some(
