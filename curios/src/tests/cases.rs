@@ -882,3 +882,32 @@ fn a_claim_whose_facts_give_too_many_cases_is_told_so_beside_its_refusal() {
         "{refusal}"
     );
 }
+
+/// What a list in order says of the list past its first element is proved in each case of what is left, by the recursion's call on the whole. The converse, which is false, is refused.
+#[test]
+fn a_claim_on_what_is_left_follows_from_the_fact_on_the_whole() {
+    let claim = |held: &str, claimed: &str| {
+        fill!(
+            "def sorted(xs: List(Nat)) -> Bool => match xs | [] | [_] => true | [a, b, ..rest] => a <= b && sorted([b, ..rest]) end; def f(x: Nat, rest: List(Nat), held: Holds(sorted(${held}))) -> Holds(sorted(${claimed})) => prove();",
+            held,
+            claimed
+        )
+    };
+
+    proved(&claim("[x, ..rest]", "rest"));
+    refused(&claim("rest", "[x, ..rest]"));
+}
+
+/// A match inside a claim on what is one half of a guard is decided by that half.
+#[test]
+fn a_half_of_a_guard_decides_a_match_inside_a_claim() {
+    let claim = |least: &str| {
+        fill!(
+            "def pick(b: Bool) -> Nat => match b | true => 1 | false => 0 end; def f(ok: (Nat) -> Bool, x: Nat) -> Nat => match x != 0 && ok(x) | true => let _: Holds(${least} <= pick(ok(x))) = prove(); 1 | false => 0 end;",
+            least
+        )
+    };
+
+    proved(&claim("1"));
+    refused(&claim("2"));
+}

@@ -668,7 +668,7 @@ const ROWS: &[Row] = &[
         "{}",
         "match a < b && (Nat/in_range(n, 2, 9) && b <= n) | true => let _: Holds(a + 1 <= n) = prove(); let _: Holds(n < 10) = prove(); () | false => () end",
     ),
-    // A guard respelled: the goal commutes the guard's sum, and the guard's own equation answers it.
+    // A guard respelled: the goal commutes the guard's sum, which is another term to conversion, so the guard is a fact the search sums.
     body(
         "a: Nat, b: Nat",
         "{}",
