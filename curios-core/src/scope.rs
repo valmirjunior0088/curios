@@ -4,8 +4,8 @@
 
 use {
     super::{
-        Extent, Free, Global, Level, LevelHead, Mentions, MetavarSpine, Quality, Subterm, Term,
-        UniverseError, UniverseMetaId, UniverseParam, Universes,
+        Extent, Folded, Free, Global, Level, LevelHead, Mentions, MetavarSpine, Quality, Subterm,
+        Term, UniverseError, UniverseMetaId, UniverseParam, Universes,
     },
     curios_common::{Keyed, Symbol},
     std::{
@@ -306,14 +306,8 @@ pub trait Shaped: Bound<Self> {
     /// The newest binder occurring free in the term, by its index, or `None` where no local does.
     fn newest_local(&self) -> Option<u64>;
 
-    /// Whether a level or quality is held anywhere in the term, a variable's or a constant's.
-    fn has_universe_data(&self) -> bool;
-
-    /// Whether an occurrence's instance is held anywhere in the term.
-    fn has_universes(&self) -> bool;
-
-    /// Whether a function literal or a `let` occurs in the term, whose binders state whether they bind a proof.
-    fn states_proofs(&self) -> bool;
+    /// What the term's scalars keep of it beside its hash, read at once: what the node holding it folds of its own ([`Folded`]).
+    fn folded(&self) -> Folded;
 
     /// `value` with every loose bound index raised by `amount` ([`Bound::shift`]).
     fn shifted<B: Bound<Self>>(value: &B, amount: usize) -> B;

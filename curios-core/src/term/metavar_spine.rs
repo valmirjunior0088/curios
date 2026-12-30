@@ -13,7 +13,7 @@ mod tests;
 
 use {
     super::{Free, Mention, Mentions, Names, Subterm, Term},
-    crate::{Bound, Build, Shaped, Var, Visit, Visitor},
+    crate::{Build, Shaped, Var, Visit, Visitor},
     curios_common::{Ordered, Sorted, Summary},
     std::{
         borrow::Borrow,
@@ -31,9 +31,11 @@ struct Reaches {
 
 impl Summary<Term> for Reaches {
     fn of(entry: &Term) -> Self {
+        let held = entry.folded();
+
         Self {
-            reach: entry.reach(),
-            newest_local: entry.newest_local(),
+            reach: held.reach,
+            newest_local: held.newest_local,
         }
     }
 
@@ -61,14 +63,16 @@ struct Facts {
 impl Facts {
     /// `entry`'s share of the facts at `rank`: one side of [`Facts::add`] and [`Facts::remove`].
     fn of(rank: i64, entry: &Term) -> Self {
+        let held = entry.folded();
+
         Self {
             hash: placed_hash(rank, entry.structural_hash()),
             unlevelled: placed_hash(rank, entry.hash_up_to_universes()),
-            metavar: usize::from(entry.has_metavar()),
-            universe_meta: usize::from(entry.has_universe_meta()),
-            universe_data: usize::from(entry.has_universe_data()),
-            universes: usize::from(entry.has_universes()),
-            states_proofs: usize::from(entry.states_proofs()),
+            metavar: usize::from(held.has_metavar),
+            universe_meta: usize::from(held.has_universe_meta),
+            universe_data: usize::from(held.has_universe_data),
+            universes: usize::from(held.has_universes),
+            states_proofs: usize::from(held.states_proofs),
         }
     }
 

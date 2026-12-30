@@ -412,16 +412,8 @@ impl Shaped for Lowered {
         self.scalars().newest_local
     }
 
-    fn has_universe_data(&self) -> bool {
-        self.scalars().has_universe_data
-    }
-
-    fn has_universes(&self) -> bool {
-        self.scalars().has_universes
-    }
-
-    fn states_proofs(&self) -> bool {
-        self.scalars().states_proofs
+    fn folded(&self) -> Folded {
+        self.scalars().folded()
     }
 
     fn shifted<B: Bound<Lowered>>(value: &B, amount: usize) -> B {

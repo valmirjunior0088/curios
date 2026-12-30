@@ -35,9 +35,9 @@ pub use build::Build;
 
 use {
     super::{
-        Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, MaskedLevels, Mention,
-        Quality, Shaped, Traverse, UniverseMetaId, Universes, Var, Variance, Visit, Visitor,
-        universe_metas,
+        Bound, Enter, Extent, Families, Folded, Free, Global, Intrinsic, Level, MaskedLevels,
+        Mention, Quality, Shaped, Traverse, UniverseMetaId, Universes, Var, Variance, Visit,
+        Visitor, universe_metas,
     },
     curios_common::recurse,
     std::{
@@ -1308,16 +1308,8 @@ impl Shaped for Term {
         Term::newest_local(self)
     }
 
-    fn has_universe_data(&self) -> bool {
-        Term::has_universe_data(self)
-    }
-
-    fn has_universes(&self) -> bool {
-        Term::has_universes(self)
-    }
-
-    fn states_proofs(&self) -> bool {
-        Term::states_proofs(self)
+    fn folded(&self) -> Folded {
+        self.scalars().folded()
     }
 
     fn shifted<B: Bound>(value: &B, amount: usize) -> B {

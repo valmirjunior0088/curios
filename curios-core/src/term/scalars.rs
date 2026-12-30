@@ -63,6 +63,30 @@ impl Scalars {
             hash,
         }
     }
+
+    /// What it holds beside the hash: what [`Scalars::over`] was handed.
+    pub fn folded(self) -> Folded {
+        let Self {
+            reach,
+            newest_local,
+            has_metavar,
+            has_universe_meta,
+            has_universe_data,
+            has_universes,
+            states_proofs,
+            hash: _,
+        } = self;
+
+        Folded {
+            reach,
+            newest_local,
+            has_metavar,
+            has_universe_meta,
+            has_universe_data,
+            has_universes,
+            states_proofs,
+        }
+    }
 }
 
 const FILLED: u64 = 1 << 63;

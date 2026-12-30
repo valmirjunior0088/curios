@@ -7,7 +7,7 @@
 //! Archived as its items alone, a vector of their own ([`ItemsAlone`]), as a literal was before it was a window.
 
 use {
-    crate::{Bound, Intrinsic, Nat, Shaped, Subterm, Term, value_former},
+    crate::{Intrinsic, Nat, Shaped, Subterm, Term, value_former},
     curios_archive::{Proxy, Via},
     std::{
         borrow::Borrow,
@@ -34,14 +34,16 @@ pub struct Folded {
 impl Folded {
     /// `item` ahead of what `after` folds.
     pub(crate) fn ahead<T: Shaped>(item: &T, after: Folded) -> Folded {
+        let item = item.folded();
+
         Folded {
-            reach: Bound::reach(item).max(after.reach),
-            newest_local: item.newest_local().max(after.newest_local),
-            has_metavar: Bound::has_metavar(item) || after.has_metavar,
-            has_universe_meta: Bound::has_universe_meta(item) || after.has_universe_meta,
-            has_universe_data: item.has_universe_data() || after.has_universe_data,
-            has_universes: item.has_universes() || after.has_universes,
-            states_proofs: item.states_proofs() || after.states_proofs,
+            reach: item.reach.max(after.reach),
+            newest_local: item.newest_local.max(after.newest_local),
+            has_metavar: item.has_metavar || after.has_metavar,
+            has_universe_meta: item.has_universe_meta || after.has_universe_meta,
+            has_universe_data: item.has_universe_data || after.has_universe_data,
+            has_universes: item.has_universes || after.has_universes,
+            states_proofs: item.states_proofs || after.states_proofs,
         }
     }
 
