@@ -29,6 +29,13 @@ impl<T: Shaped> Matrix<T> {
         }))
     }
 
+    /// The one row of a match that has no other, which is what every value of the scrutinee is answered by: a `let` that takes a pattern is written as one.
+    pub fn sole_row(&self) -> Option<&Row<T>> {
+        let mut rows = self.rows();
+
+        rows.next().filter(|_| rows.next().is_none())
+    }
+
     /// Every arm's rows, arm after arm.
     pub fn rows(&self) -> impl Iterator<Item = &Row<T>> {
         self.arms.iter().flat_map(|arm| &arm.alternatives)

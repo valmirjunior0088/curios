@@ -309,7 +309,7 @@ fn a_text_the_compiler_built_is_shown_as_its_literal() {
     );
 }
 
-/// A type its reader cannot write as it is held is shown evaluated: the codomain of a public alias's body names a declaration private to its module, which a reader outside it writes by no name. The control makes that declaration public, and the type is held. So in a library, and in a program put whole as the soundness board puts one, each driver handing the elaborator what the unit's reader writes.
+/// A type its reader cannot write as it is held is shown evaluated: the codomain of a type a public value holds names a declaration private to its module, which a reader outside it writes by no name. The control makes that declaration public, and the type is held. So in a library, and in a program put whole as the soundness board puts one, each driver handing the elaborator what the unit's reader writes.
 #[test]
 fn a_type_its_reader_cannot_write_is_shown_evaluated() {
     let shown = |hidden: &str| {
@@ -327,8 +327,8 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
                         use /std/{Nat}
 
                         ${hidden} Hidden() -> Type => Nat;
-                        pub def F() -> Type => match 0 | 0 => (Nat) -> Hidden() | _ => Nat end;
-                        pub def g: F() = (n) => n;
+                        pub def F: {T: Type, v: Nat} = (T = (Nat) -> Hidden(), v = 0);
+                        pub def g: F.T = (n) => n;
                         "#,
                         hidden,
                     ),
@@ -352,8 +352,8 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
                 use /std/{Nat}
 
                 ${hidden} Hidden() -> Type => Nat;
-                pub def F() -> Type => match 0 | 0 => (Nat) -> Hidden() | _ => Nat end;
-                pub def g: F() = (n) => n;
+                pub def F: {T: Type, v: Nat} = (T = (Nat) -> Hidden(), v = 0);
+                pub def g: F.T = (n) => n;
             }
             def y: /std/Str = inner/g(1);
             /std/Io/pure(())
@@ -402,8 +402,8 @@ fn over_spans(inside: &str, outside: &str) -> String {
             end
             pub def make(a: Span) -> Both(a, Span { nanos = 1 }) => Both/both(a, Span { nanos = 1 });
             def Twice(s: Span) -> Type => Both(s, s);
-            pub def Made() -> Type => match 0 | 0 => (s: Span) -> Twice(s) | _ => Nat end;
-            pub def made: Made() = (s) => Both/both(s, s);
+            pub def Made: {T: Type, v: Nat} = (T = (s: Span) -> Twice(s), v = 0);
+            pub def made: Made.T = (s) => Both/both(s, s);
             ${inside}
         }
 

@@ -136,16 +136,16 @@ def values(@c: Command, p: Parsed(c)) -> Values(Slots(c)) =>
 pub induct Unknown: (name: Str, nearest: Option(Str), names: List(Str)) -> pub Prop
 end
 
--- What a search that found no `name` among `names` reduces to.
-def missing(name: Str, names: List(Str)) -> Prop =>
-    Unknown(name, Cli/scan/closest(name, names), names);
+-- What a search for `name` among `names` reduces to, `found` whether one is there.
+def Among(found: Bool, name: Str, names: List(Str)) -> Prop =>
+    match found
+    | true => True
+    | false => Unknown(name, Cli/scan/closest(name, names), names)
+    end;
 
 --- That `name` is one of `spec`'s, decided by reduction: a name the declaration lacks reduces to `Unknown` of it, refused where it is written.
 pub def Has(spec: List(Slot), name: Str) -> Prop =>
-    match List/any(spec, (s) => label(s) == name)
-    | true => True
-    | false => missing(name, List/map(spec, label))
-    end;
+    Among(List/any(spec, (s) => label(s) == name), name, List/map(spec, label));
 
 -- The search a read hands down the list, which a known name holds.
 def Present(spec: List(Slot), name: Str) -> Prop =>
@@ -275,10 +275,10 @@ pub def read_many(@c: Command, p: Parsed(c), name: Str, v: Value) -> List(v.A) =
 
 --- That `name` is one of `commands`', decided by reduction: a name the group lacks reduces to `Unknown` of it.
 pub def HasIn(commands: List(Command), name: Str) -> Prop =>
-    match List/any(commands, (c) => /std/Cli/name(c) == name)
-    | true => True
-    | false => missing(name, List/map(commands, /std/Cli/name))
-    end;
+    Among(
+        List/any(commands, (c) => /std/Cli/name(c) == name),
+        name,
+        List/map(commands, /std/Cli/name));
 
 -- The search a pick hands down the list, which a known name holds.
 def PresentIn(commands: List(Command), name: Str) -> Prop =>

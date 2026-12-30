@@ -190,14 +190,6 @@ impl Lowered {
             .flatten()
     }
 
-    /// Whether a `match` answers this value, under its parameters and past the `let`s it opens with: what it comes to is then an arm's, and which one is not written.
-    pub fn is_answered_by_a_match(&self) -> bool {
-        matches!(
-            &**self.answer(),
-            Node::Core(Subterm::Match(_)) | Node::Transient(Transient::Matrix(_))
-        )
-    }
-
     /// Whether this alias writes whatever the declaration that heads it does: its name alone, or applied to parameters of the alias's own, each once, in any order. `Flip(A, B) => Pair(B, A)` does, and `Zero => Tag(0)` writes one.
     pub fn reaches_all_of_its_target(&self) -> bool {
         // A family named one parameter at a time takes them in functions nested in one another. A `let` is no parameter, so none is looked past.
@@ -219,7 +211,7 @@ impl Lowered {
         }
     }
 
-    /// The terms a type is written of, where this value is one: what it answers under its parameters, and what the `let`s it opens with hold, each read the same way. What a parameter or such a `let` is annotated with is none of them: who reads the type meets the value alone.
+    /// The terms a type is written of, where this value is one: what it answers under its parameters, each arm's answer where a `match` gives it, and what the `let`s on the way hold, each read the same way. What a parameter or such a `let` is annotated with is none of them, nor what a `match` reads: who reads the type meets neither.
     pub fn written_of(&self) -> Vec<&Lowered> {
         let mut written = Vec::new();
         let mut pending = vec![self];
@@ -232,6 +224,9 @@ impl Lowered {
                     pending.push(block.tail().body());
                     pending.extend(block.bindings().iter().map(|binding| binding.value()));
                 }
+                Node::Transient(Transient::Matrix(matrix)) => {
+                    pending.extend(matrix.rows().map(|row| row.body().body()));
+                }
                 _ => written.push(term),
             }
         }
@@ -239,13 +234,17 @@ impl Lowered {
         written
     }
 
-    /// What this value answers, read as it is written: itself under its parameters and past the `let`s it opens with.
+    /// What this value answers, read as it is written: itself under its parameters and past the `let`s it opens with, those that take a pattern included.
     fn answer(&self) -> &Lowered {
         let mut term = self;
         loop {
             term = match &**term {
                 Node::Core(Subterm::Func(Func { telescope, .. })) => telescope.terminal(),
                 Node::Core(Subterm::Let(block)) => block.tail().body(),
+                Node::Transient(Transient::Matrix(matrix)) => match matrix.sole_row() {
+                    Some(row) => row.body().body(),
+                    None => return term,
+                },
                 _ => return term,
             };
         }

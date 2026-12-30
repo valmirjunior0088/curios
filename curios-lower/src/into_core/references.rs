@@ -219,7 +219,7 @@ fn struct_references(
     globals(&struct_decl.arity.mentions()).into_iter().collect()
 }
 
-/// A definition that is a type or an alias: the declaration it stands for, where one heads its body, and, of a type, every top-level name the terms it is written of mention ([`Lowered::written_of`]). A tuple type, a function type and a type a parameter heads stand for no declaration; a type a `match` answers stands for none and states none of the names its arms hold.
+/// A definition that is a type or an alias: the declaration it stands for, where one heads its body, and, of a type, every top-level name the terms it is written of mention ([`Lowered::written_of`]). A tuple type, a function type, a type a parameter heads and one a `match` answers stand for no declaration.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct AliasEdge {
@@ -255,8 +255,7 @@ fn alias_of(type_: &Lowered, body: &Lowered) -> Option<AliasEdge> {
         is_type,
         target,
         whole: body.reaches_all_of_its_target(),
-        dependencies: (is_type && !body.is_answered_by_a_match())
-            .then(|| names_of(&body.written_of())),
+        dependencies: is_type.then(|| names_of(&body.written_of())),
     })
 }
 

@@ -665,6 +665,7 @@ fn a_public_type_states_every_type_it_writes() {
             "port: Nat/Below(10)",
             &fill!(
                 "${tag} Tag(b: Box): pub Type { n: Nat }
+                 def tag(b: Box) -> Tag(b) => Tag { n = 3 };
                  def fits(b: Box) -> /std/Bool => b.port.number < 3;
                  def count(b: Box) -> Nat => b.port.number;
                  def fitted(b: Box) -> Holds(b.port.number < 10) => b.port.below;
@@ -681,6 +682,8 @@ fn a_public_type_states_every_type_it_writes() {
         "Type => {Tag(b), Nat}",
         "Type => (Tag(b)) -> Nat",
         "Type => let T: Type = Tag(b); Option(T)",
+        "Type => match fits(b) | true => Tag(b) | false => Nat end",
+        "Prop => /std/Eq(@Tag(b))(tag(b), tag(b))",
     ] {
         let refused = typecheck(&source("struct", written)).expect_err(written);
         assert!(
@@ -699,6 +702,10 @@ fn a_public_type_states_every_type_it_writes() {
         "Type => Chosen(b, @fitted(b))",
         "Type => /std/List/Sized(Nat, count(b))",
         "Type => /std/List/Sized(Nat, b.port.number)",
+        "Type => match fits(b) | true => Nat | false => {} end",
+        "Type => let (c, _) = (b, b); Tag(c)",
+        "Type => match ((t: Tag(b)) => t.n)(tag(b)) | 0 => Nat | _ => {} end",
+        "Type => match fits(b) | true => let t: Tag(b) = tag(b); /std/List/Sized(Nat, t.n) | false => Nat end",
     ] {
         assert_eq!(typecheck(&source("struct", written)), Ok(()), "{written}");
     }
