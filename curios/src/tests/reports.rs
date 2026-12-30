@@ -522,6 +522,33 @@ fn a_report_names_the_operand_two_conditions_part_at() {
     }
 }
 
+// Computing a comparison takes a number off both of its sides, and comparing two sums takes one off both, so what is left may hold a number nobody wrote: `f(n) < 2` comes to `f(n) <= 1`. The report tells the two sides in the numbers their author wrote. Controls: an operand both sides hold as written is told alone, and a sum of two numbers is told as what it comes to.
+#[test]
+fn a_report_tells_two_sides_in_the_numbers_their_author_wrote() {
+    for (left, right, parted) in [
+        ("f(n) < 2", "true", "`f(n) < 2` and `true` differ"),
+        ("n + 3 <= 5", "true", "`n + 3 <= 5` and `true` differ"),
+        ("n < 2", "n < 3", "`n < 2` and `n < 3` differ"),
+        ("n + 1", "n + 3", "`n + 1` and `n + 3` differ"),
+        ("n + 1", "2", "`n + 1` and `2` differ"),
+        ("n < m", "k < m", "`n` and `k` differ"),
+        ("n + 3", "m + 3", "`n` and `m` differ"),
+        ("2 + 3", "6", "`5` and `6` differ"),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Bool, Eq}
+            def shown(n: Nat, m: Nat, k: Nat, f: (Nat) -> Nat) -> Eq()(${left}, ${right}) =>
+                Eq/refl();
+            /std/print("ok")
+            "#,
+            left,
+            right
+        ));
+        assert!(report.contains(&format!("│  {parted}\n")), "{report}");
+    }
+}
+
 // Two numbers apart by an equation of the ring are equal at every value and compute apart, so a mismatch that parted at them says what proves the two one and what carries a value across, beneath a constructor's index, a product or a call, and at the two sides themselves. Two that no law makes one are told apart by where they part.
 #[test]
 fn a_report_says_of_two_numbers_a_law_makes_one_that_a_law_does() {

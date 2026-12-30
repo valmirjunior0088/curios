@@ -21,12 +21,12 @@ use {
         stuck_on_metavar, takes_alone, unfolded_with, watched, writes_operation, written,
         written_monad, zonk_solved_term_metas,
     },
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Plicity, Qualifier, recurse},
     curios_core::{
         Advance, Apply, Bound, Build, Cases, Enter, Entry, Exhaustion, Field, Free, Func, FuncType,
-        Global, HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj,
-        Quality, ReduceError, Sort, Struct, Subterm, Term, Traverse, Universes, Var, Variant,
-        Visit, instantiate_universes,
+        Global, HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Nat, Proj,
+        Quality, ReduceError, Sequence, Sort, Struct, Subterm, Term, Traverse, Universes, Var,
+        Variant, Visit, instantiate_universes,
     },
     curios_rules::{By, Undescended},
     curios_surface::{
@@ -867,7 +867,7 @@ fn refused_again(
     parted(reporting, by, relation, this, that).ok()?
 }
 
-/// Where the comparison of `sides` that took `route` parted beneath what was written. The route is followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing, and no pair that shows one is stated ([`shows_a_body`]): a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Each side is read at its head ([`held_at_head`]). A side that was a definition's name is taken as what it is defined as too ([`defined_as`]), between the name and what that reduced to. Beneath a value its reader writes whole ([`is_whole`]) lies its representation, and a pair there is taken as the values it is read off, where it is ([`read_back`]). Of the pairs on the way, the deepest whose sides name no binder the comparison opened, neither of them a text or a character that comes to no literal, as one built over a variable, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where no pair on the way is one its reader writes: the report states what it has.
+/// Where the comparison of `sides` that took `route` parted beneath what was written. The route is followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing, and no pair that shows one is stated ([`shows_a_body`]): a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Each side is read at its head ([`held_at_head`]). A side that was a definition's name is taken as what it is defined as too ([`defined_as`]), between the name and what that reduced to. A call written by an operator is taken as it is written where computing it only moved its numbers, and beneath one no pair is stated that holds what it does not ([`left_of`]): `n < 2` comes to `n <= 1`, which nobody wrote. Beneath a value its reader writes whole ([`is_whole`]) lies its representation, and a pair there is taken as the values it is read off, where it is ([`read_back`]). Of the pairs on the way, the deepest whose sides name no binder the comparison opened, neither of them a text or a character that comes to no literal, as one built over a variable, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where no pair on the way is one its reader writes: the report states what it has.
 fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) -> Option<Parted> {
     let spelling = Spelling::new(&reporting.syntax());
     let mut candidates = Vec::new();
@@ -879,6 +879,8 @@ fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) ->
     let mut reduced_above = [false; 2];
     // The declaration of the outermost value written whole whose representation the pair lies in.
     let mut beneath = None;
+    // The call written by an operator, or the number written out, that each side was last computed from.
+    let mut calls: [Option<Term>; 2] = [None, None];
     for step in route {
         let posed = [&step.this, &step.that].map(|side| held_at_head(reporting, side));
         let reduced = match &step.reduced {
@@ -893,16 +895,21 @@ fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) ->
             None => reads_a_whole(reporting, &posed, &above),
             outermost => outermost,
         };
-        let states = |pair: &[Term; 2], wrote: [bool; 2]| {
+        let states = |pair: &[Term; 2], wrote: [bool; 2], calls: &[Option<Term>; 2]| {
             !pair.iter().any(|side| step.binders.names_one_in(side))
                 && (0..2).all(|side| wrote[side] || !shows_a_body(&spelling, &pair[side]))
+                && (0..2).all(|side| {
+                    calls[side]
+                        .as_ref()
+                        .is_none_or(|call| left_of(call, &pair[side]) == Left::Whole)
+                })
         };
         let stated = match &beneath {
             Some(whole) => read_back(reporting, whole, &posed),
             None => Some(posed.clone()),
         };
         if let Some(stated) = stated
-            && states(&stated, wrote)
+            && states(&stated, wrote, &calls)
         {
             candidates.push((stated, unfolded.clone()));
         }
@@ -911,6 +918,15 @@ fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) ->
             (reduced_above[side] && posed[side] == above[side])
                 || !same_former(&posed[side], &reduced[side])
         });
+        let left = [0, 1].map(|side| match came[side] {
+            true => left_computing(reporting, &spelling, [&posed[side], &reduced[side]]),
+            false => None,
+        });
+        for side in (0..2).filter(|&side| came[side]) {
+            calls[side] = left[side].map(|_| posed[side].clone());
+        }
+        // A call whose computing only moved its numbers is told as it is written.
+        let came = [0, 1].map(|side| came[side] && left[side] != Some(Left::Renumbered));
         let pair = [0, 1].map(|side| match came[side] {
             true => reduced[side].clone(),
             false => posed[side].clone(),
@@ -936,7 +952,7 @@ fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) ->
                 }
                 None => posed[side].clone(),
             });
-            if states(&pair, wrote) {
+            if states(&pair, wrote, &calls) {
                 candidates.push((pair, passed));
             }
         }
@@ -948,7 +964,7 @@ fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) ->
                 unfolded.push(name);
             }
         }
-        if beneath.is_none() && came != [false; 2] && states(&pair, wrote) {
+        if beneath.is_none() && came != [false; 2] && states(&pair, wrote, &calls) {
             candidates.push((pair.clone(), unfolded.clone()));
         }
         beneath = beneath.or_else(|| pair.iter().find_map(|side| whole_of(reporting, side)));
@@ -962,6 +978,13 @@ fn parting(reporting: &mut Reporting, sides: [&Term; 2], route: &[RouteStep]) ->
         }
         for side in 0..2 {
             wrote[side] &= shows_a_body(&spelling, &pair[side]);
+        }
+        for side in 0..2 {
+            if step.opened[side] {
+                calls[side] = None;
+            } else if beneath.is_none() && calls[side].is_none() && is_number(&pair[side]) {
+                calls[side] = Some(pair[side].clone());
+            }
         }
         above = pair;
         reduced_above = came;
@@ -1244,6 +1267,70 @@ fn holds_a_body(term: &Term, reads: impl Fn(&Term) -> bool) -> bool {
         |_, _, _| (),
     )
     .is_break()
+}
+
+/// What is left of a call written by an operator in a term that computing it led to, the least changed first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Left {
+    /// Its parts and its numbers, under operations of `/sys`.
+    Whole,
+    /// Its parts, and a number it does not hold, which arithmetic came to.
+    Renumbered,
+    /// Something it does not hold: computing it opened a definition, or built a value.
+    Nothing,
+}
+
+/// What of `call` is left in `term`.
+fn left_of(call: &Term, term: &Term) -> Left {
+    if call.mentions_term(term) {
+        return Left::Whole;
+    }
+    let Subterm::Intrinsic(operation) = &**term else {
+        return Left::Nothing;
+    };
+    // What a list or a run of bytes comes to is a value its reader reads.
+    if Sequence::of(operation).is_some() {
+        return Left::Nothing;
+    }
+    recurse(|| match operation {
+        Intrinsic::Nat(Nat::Succ(count, rest)) if !Nat::is_zero(rest) => {
+            let count = Term::intrinsic(Intrinsic::Nat(Nat::new(count.clone())));
+            left_of(call, &count).max(left_of(call, rest))
+        }
+        Intrinsic::Nat(_) => Left::Renumbered,
+        operation => operation
+            .operands()
+            .into_iter()
+            .map(|operand| left_of(call, operand))
+            .max()
+            .unwrap_or(Left::Renumbered),
+    })
+}
+
+/// Whether `term` is a `Nat` written out.
+fn is_number(term: &Term) -> bool {
+    matches!(&**term, Subterm::Intrinsic(Intrinsic::Nat(number)) if number.to_natural().is_some())
+}
+
+/// What is left of `posed`, a call written by an operator, in `reduced`, an operation it was computed to that is still to be computed. `None` where it came to a value, as `2 + 3` to `5`, or to anything the call does not hold.
+fn left_computing(
+    reporting: &mut Reporting,
+    spelling: &Spelling,
+    [posed, reduced]: [&Term; 2],
+) -> Option<Left> {
+    let Subterm::Intrinsic(operation) = &**reduced else {
+        return None;
+    };
+    if is_number(reduced)
+        || (operation.operands().is_empty())
+        || !matches!(&**posed, Subterm::Apply(_))
+    {
+        return None;
+    }
+    let left = left_of(posed, reduced);
+
+    (left != Left::Nothing && written_operator(&written(reporting, posed), spelling).is_some())
+        .then_some(left)
 }
 
 /// Whether reducing `posed` to `reduced` left it the former it was: a call or a projection that reduced is another term, an operation of `/sys` the operation it was, and any other node a node of its kind.
