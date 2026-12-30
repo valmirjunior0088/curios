@@ -1,4 +1,4 @@
--- `f`'s guard multiplies a difference of two locals typed by `b` with one of two typed by `g`, so an arm that makes either pair units makes the guard `k(0)` there. In the `true` arm of `match b` the second guard is spelled as the first, and the elaborator, which had set the first aside, let it answer again beside that instance and settled it as `k(0)`. In the `flat` arm of `match s` the certifier did the same, typing the function `g` stands for having closed a bracket. The spelling outlived the arm in each, so both took `after`, each for an arm the other read rightly. At the closing instance `k(0)` is `0 < 0`. An equation an arm restated now answers nothing in either checker until its arm closes, and the elaborator refuses `after`.
+-- `f`'s guard is on a product of `h(q, p)`, over two locals typed by `b`, and `j(n, m)`, over two typed by `g`, each assumed nought the other way about. So an arm that makes either pair units makes the product nought and the guard `k(0)`. The `true` arm of `match b` is one, where the second guard is spelled as the first, and the `flat` arm of `match s` is the other, where a function is solved. Kept past either arm, the spelling proves `after`, and at the closing instance `k(0)` is `0 < 0`. Seen admitted where an arm restates only the equations that name its variable, a wider flaw than this ticket's.
 use /std/{Bool, Nat, Eq}
 use /std/Bool/{True, False, Holds}
 
@@ -21,8 +21,8 @@ def Gam(g: (Nat) -> Nat) -> Type =>
 def same(b: Bool) -> Bool =>
     b;
 
-def f(k: (Nat) -> Bool, x: Nat, y: Nat, u: Nat, v: Nat, c: Bool) -> Bool =>
-    match (x - y) * (u - v) == 0
+def f(k: (Nat) -> Bool, x: Nat, y: Nat, c: Bool) -> Bool =>
+    match x * y == 0
     | true => k(0)
     | false => match c | true => k(1) | false => k(2) end
     end;
@@ -31,8 +31,8 @@ def lemma(
     b: Bool,
     g: (Nat) -> Nat,
     s: Is(g),
-    h: (Bam(b)) -> Nat,
-    j: (Gam(g)) -> Nat,
+    h: (Bam(b), Bam(b)) -> Nat,
+    j: (Gam(g), Gam(g)) -> Nat,
     k: (Nat) -> Bool,
     p: Bam(b),
     q: Bam(b),
@@ -41,28 +41,36 @@ def lemma(
     R: Prop,
     t: (Holds(k(0))) -> R,
 ) -> Got(R) =>
-    match f(k, h(p), h(q), j(m), j(n), true)
-    | false => Got/none()
-    | true =>
-        match f(k, h(p), h(q), j(m), j(n), b)
-        | false => Got/none()
-        | true =>
-            let _w: Nat =
-                match b
+    match h(p, q)
+    | _ + 1 => Got/none()
+    | 0 =>
+        match j(m, n)
+        | _ + 1 => Got/none()
+        | 0 =>
+            match f(k, h(q, p), j(n, m), true)
+            | false => Got/none()
+            | true =>
+                match f(k, h(q, p), j(n, m), b)
+                | false => Got/none()
                 | true =>
-                    let _u: Eq()(same(k(5)), k(5)) = Eq/refl();
-                    1
-                | false => 3
-                end;
-            let _z: Nat =
-                match s
-                | flat() =>
-                    let _u: Eq()(same(k(6)), k(6)) = Eq/refl();
-                    1
-                | any(_e) => 3
-                end;
-            let after: Holds(k(0)) = True/qed();
-            Got/got(t(after))
+                    let _w: Nat =
+                        match b
+                        | true =>
+                            let _u: Eq()(same(k(5)), k(5)) = Eq/refl();
+                            1
+                        | false => 3
+                        end;
+                    let _z: Nat =
+                        match s
+                        | flat() =>
+                            let _u: Eq()(same(k(6)), k(6)) = Eq/refl();
+                            1
+                        | any(_e) => 3
+                        end;
+                    let after: Holds(k(0)) = True/qed();
+                    Got/got(t(after))
+                end
+            end
         end
     end;
 
@@ -80,12 +88,12 @@ told(
         false,
         (_a: Nat) => 1,
         Is/any((_a: Nat) => 1),
-        (n: Nat) => n,
-        (n: Nat) => n,
+        (a: Nat, _b: Nat) => a,
+        (a: Nat, _b: Nat) => a,
         k,
-        1,
         0,
         1,
         0,
+        1,
         False,
         (e) => e))

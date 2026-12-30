@@ -1,4 +1,4 @@
--- `g` is a local function whose body captures `h`, `p` and `q`, and the guard's scrutinee compares `g(0)` with `g(1)`, naming none of them: the split on `c` restates no equation whose key names only `g` and `k`, yet a settlement of that key unfolds `g` and reads `p` and `q` at the type the split gives them.
+-- `g` is a member of an inline group whose body captures `h`, `p` and `q`, and the guard's scrutinee compares `g(0)` with `g(1)`, naming none of them: the split on `c` restates no equation whose key names only `g` and `k`, yet a settlement of that key unfolds `g` and reads `p` and `q` at the type the split gives them.
 ((
     c: #BoolType,
     h: (x: #{goal = Type} match c | false => #NatType | true => {} end) -> #NatType,
@@ -9,10 +9,11 @@
         #{goal = #BoolType}
         match #NatEql(h(p), h(q)) | false => k(1) | true => k(0) end),
 ) =>
-    let g: (i: #NatType) -> #NatType =
+    #{node = Rec, descends = true}
+    (let g: (i: #NatType) -> #NatType =
         (i2: #NatType) =>
-            #{goal = #NatType} match i2 | 0 => h(p) | j + 1 => h(q) end;
-    let f: (
+            #{goal = #NatType} match i2 | 0 => h(p) | j + 1 => h(q) end
+    and f: (
         gd: /sys/Bool/Holds(
             #{goal = #BoolType}
             match #NatEql(g(0), g(1)) | false => k(1) | true => k(0) end),
@@ -27,23 +28,23 @@
                 #{goal = #BoolType}
                 match #NatEql(g(0), g(1)) | false => k(1) | true => k(0) end
             | false =>
-                #{goal = /sys/Bool/Holds(k(0)), cases = {family = /sys/Eq}}
+                #{goal = /sys/Bool/Holds(k(0)), cases = {family = /sys/Bool/False}}
                 match gd2 end
             | true =>
-                let w: /sys/Bool/True =
-                    #{goal = /sys/Bool/True}
+                let w: #{node = InductType} /sys/Bool/True() =
+                    #{goal = #{node = InductType} /sys/Bool/True()}
                     match c
-                    | false => /sys/Bool/True/qed()
+                    | false => #{node = Variant} /sys/Bool/True/qed()
                     | true =>
-                        let u: /sys/Bool/Holds(k(0)) = /sys/Bool/True/qed();
-                        /sys/Bool/True/qed()
+                        let u: /sys/Bool/Holds(k(0)) = #{node = Variant} /sys/Bool/True/qed();
+                        #{node = Variant} /sys/Bool/True/qed()
                     end;
-                /sys/Bool/True/qed()
+                #{node = Variant} /sys/Bool/True/qed()
             end;
-    f(guard))(
+    f(guard)))(
     false,
     (n2: #NatType) => n2,
     (n3: #NatType) => #NatEql(n3, 1),
     0,
     1,
-    /sys/Bool/True/qed())
+    #{node = Variant} /sys/Bool/True/qed())

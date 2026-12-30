@@ -21,7 +21,7 @@ def /tri: (k: (#NatType) -> #BoolType, m: (#NatType) -> #BoolType) -> #BoolType 
         #{goal = #BoolType} match k(0) | false => m(1) | true => m(0) end;
 
 induct /Pack: Type
-| pack(c: #BoolType, h: (/F(c)) -> #NatType, p: /F(c), q: /F(c))
+| pack(c: #BoolType, h: (/F(c), /F(c)) -> #NatType, p: /F(c), q: /F(c))
 end
 
 def /Told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) -> Prop =
@@ -35,14 +35,7 @@ def /test: (k: (#NatType) -> #BoolType, e: #{node = InductType} /Pack()) -> #Boo
         match e
         | pack(c, h, p, q) =>
             #{goal = #BoolType}
-            match (#{field = Struct(/std/ops/Eql/Eql, 0)} /std/Nat/witness~/std/ops/Eql/Eql(Nat).0)(
-                (#{field = Struct(/std/ops/Sub, 0)} /std/Nat/witness~/std/ops/Sub(Nat).0)(
-                    h(p),
-                    h(q)),
-                0)
-            | false => k(1)
-            | true => k(0)
-            end
+            match #NatEql(h(q, p), 0) | false => k(1) | true => k(0) end
         end;
 
 #{proof = true}
@@ -72,42 +65,47 @@ def /lemma: (
         match g(y)
         | pack(c, h, p, q) =>
             #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R)}
-            match /test(k, g(y))
-            | false => (#{universes = {levels = [u]}} /Got/none)(@R)
-            | true =>
-                let _first:
-                    #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-                    /sys/Eq(#BoolType)(/same(k(5)), k(5)) =
-                    (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(
-                        @#BoolType,
-                        @/same(k(5)));
+            match h(p, q)
+            | 0 =>
                 #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R)}
-                match k(9)
+                match /test(k, g(y))
                 | false => (#{universes = {levels = [u]}} /Got/none)(@R)
                 | true =>
+                    let _first:
+                        #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+                        /sys/Eq(#BoolType)(/same(k(5)), k(5)) =
+                        (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(
+                            @#BoolType,
+                            @/same(k(5)));
                     #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R)}
-                    match /tri(k, m)
+                    match k(9)
                     | false => (#{universes = {levels = [u]}} /Got/none)(@R)
                     | true =>
-                        let _split: #NatType =
-                            #{goal = #NatType}
-                            match c
-                            | false => 3
-                            | true =>
-                                let _u:
-                                    #{
-                                        node = InductType,
-                                        universes = {levels = [0], qualities = [Type]}}
-                                    /sys/Eq(#BoolType)(/same(m(5)), m(5)) =
-                                    (
-                                        #{universes = {levels = [0], qualities = [Type]}}
-                                        /sys/Eq/refl)(@#BoolType, @/same(m(5)));
-                                1
-                            end;
-                        let after: /sys/Bool/Holds(m(0)) = /sys/Bool/True/qed();
-                        (#{universes = {levels = [u]}} /Got/got)(@R, t(after))
+                        #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R)}
+                        match /tri(k, m)
+                        | false => (#{universes = {levels = [u]}} /Got/none)(@R)
+                        | true =>
+                            let _split: #NatType =
+                                #{goal = #NatType}
+                                match c
+                                | false => 3
+                                | true =>
+                                    let _u:
+                                        #{
+                                            node = InductType,
+                                            universes = {levels = [0], qualities = [Type]}}
+                                        /sys/Eq(#BoolType)(/same(m(5)), m(5)) =
+                                        (
+                                            #{universes = {levels = [0], qualities = [Type]}}
+                                            /sys/Eq/refl)(@#BoolType, @/same(m(5)));
+                                    1
+                                end;
+                            let after: /sys/Bool/Holds(m(0)) = /sys/Bool/True/qed();
+                            (#{universes = {levels = [u]}} /Got/got)(@R, t(after))
+                        end
                     end
                 end
+            | j + 1 => (#{universes = {levels = [u]}} /Got/none)(@R)
             end
         end;
 
@@ -115,7 +113,7 @@ def /lemma: (
     (#{universes = {levels = [0]}} /lemma)(
         /k,
         /k,
-        (_y: #NatType) => /Pack/pack(false, (n: /F(false)) => n, 1, 0),
+        (_y: #NatType) => /Pack/pack(false, (n: /F(false), n2: /F(false)) => n, 0, 1),
         0,
         /sys/Bool/False,
         (e: /sys/Bool/Holds(/k(0))) => e))

@@ -1,4 +1,4 @@
--- `flat`'s index solves `g` to `(a) => 0`, a function that names no local, so nothing puts it to the guard's equation before the arm opens. The arm restates that equation, then types the solution, whose bracket closed at the depth the restatement was filed at and let the recorded equation answer again. `u` had it settled at the locals the arm re-types, where `h(p)` and `h(q)` are one and the guard is `k(0)`, and the equation outlives the arm with that spelling: `k(0)` is `true` after it. At the closing instance the guard is `k(1)`, `1 == 1`, and `k(0)` is `0 == 1`. A restated equation now answers nothing until its arm closes.
+-- `flat`'s index solves `g` to `(a) => 0`, where `p` and `q` are units and `h(q, p)` is the `h(p, q)` assumed nought. `u` claims that much and asks nothing of `k`, and the guard, asked as any equation in force is, is settled as `k(0)`. Kept past the arm, that spelling makes `k(0)` `true` after it. At the closing instance the guard is `k(1)`, `1 == 1`, and `k(0)` is `0 == 1`. Seen admitted where an arm restates only the equations that name its variable, a wider flaw than this ticket's.
 induct /Is: (f: (a: #NatType) -> #NatType) -> pub Type
 | flat(): ((a: #NatType) => 0)
 | any(e: (a: #NatType) -> #NatType): (e)
@@ -11,6 +11,9 @@ end
         x:
             #{goal = Type}
             match #NatEql(g(0), 0) | false => #NatType | true => {} end,
+        y:
+            #{goal = Type}
+            match #NatEql(g(0), 0) | false => #NatType | true => {} end,
     ) -> #NatType,
     k: (n: #NatType) -> #BoolType,
     p:
@@ -19,40 +22,41 @@ end
     q:
         #{goal = Type}
         match #NatEql(g(0), 0) | false => #NatType | true => {} end,
+    nought: /sys/Bool/Holds(#NatEql(h(p, q), 0)),
     guard: /sys/Bool/Holds(
         #{goal = #BoolType}
-        match #NatEql(#NatSub(h(p), h(q)), 0)
-        | false => k(1)
-        | true => k(0)
-        end),
+        match #NatEql(h(q, p), 0) | false => k(1) | true => k(0) end),
 ) =>
     #{goal = /sys/Bool/Holds(k(0))}
-    match
-        #{goal = #BoolType}
-        match #NatEql(#NatSub(h(p), h(q)), 0)
-        | false => k(1)
-        | true => k(0)
+    match h(p, q)
+    | 0 =>
+        #{goal = /sys/Bool/Holds(k(0))}
+        match
+            #{goal = #BoolType}
+            match #NatEql(h(q, p), 0) | false => k(1) | true => k(0) end
+        | false =>
+            #{goal = /sys/Bool/Holds(k(0)), cases = {family = /sys/Eq}}
+            match guard end
+        | true =>
+            let w: /sys/Bool/True =
+                #{goal = /sys/Bool/True, cases = {family = /Is}}
+                match s
+                | flat() =>
+                    let u: /sys/Bool/Holds(#NatEql(h(q, p), 0)) = /sys/Bool/True/qed();
+                    /sys/Bool/True/qed()
+                | any(e) => /sys/Bool/True/qed()
+                end;
+            /sys/Bool/True/qed()
         end
-    | false =>
+    | j + 1 =>
         #{goal = /sys/Bool/Holds(k(0)), cases = {family = /sys/Eq}}
-        match guard end
-    | true =>
-        let w: /sys/Bool/True =
-            #{goal = /sys/Bool/True, cases = {family = /Is}}
-            match s
-            | flat() =>
-                let u: /sys/Bool/Holds(
-                    #NatEql(#NatSub(#NatAdd(h(p), h(q)), #NatAdd(h(p), h(p))), 0)) =
-                    /sys/Bool/True/qed();
-                /sys/Bool/True/qed()
-            | any(e) => /sys/Bool/True/qed()
-            end;
-        /sys/Bool/True/qed()
+        match nought end
     end)(
     (a2: #NatType) => 1,
     /Is/any((a3: #NatType) => 1),
-    (n2: #NatType) => n2,
+    (n2: #NatType, n4: #NatType) => n2,
     (n3: #NatType) => #NatEql(n3, 1),
-    1,
     0,
+    1,
+    /sys/Bool/True/qed(),
     /sys/Bool/True/qed())

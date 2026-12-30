@@ -1,4 +1,4 @@
--- `g(y)` is taken apart into `c`, `h`, `p` and `q`, and the guard `test(k, g(y))` names none of them, though what it settles to compares `h(p)` with `h(q)`. The split on `c` therefore left the guard standing where it restated the equation on `g(y)`. Asked inside the `true` arm, by `_u`, the guard settled there, where `p` and `q` are units and `h(p) - h(q)` is `0`, as `k(0)`, and that spelling answered after the split with `c` open. At `c = false` the guard is `k(1)`, `true`, and what `lemma` proves is `Holds(k(0))`, `Holds(0 < 0)`. The certifier needed `_first`, which settled the guard before the split, and the elaborator did not. An arm that solves a variable now assumes every equation in force again, so none recorded outside it is settled there, and the elaborator refuses `after`.
+-- `g(y)` is taken apart into `c`, `h`, `p` and `q`, and the guard `test(k, g(y))` names none of them, though what it settles to asks for `h(q, p)`. In the `true` arm of the split on `c` `p` and `q` are units, `h(q, p)` is the `h(p, q)` assumed nought, and `_u` has the guard settled as `k(0)`. Kept past the split, that spelling proves `after`, and at `c = false` the guard is `k(1)` and `k(0)` is `0 < 0`. Seen admitted where an arm restates only the equations that name its variable, a wider flaw than this ticket's.
 use /std/{Bool, Nat, Eq}
 use /std/Bool/{True, False, Holds}
 
@@ -11,7 +11,7 @@ def F(c: Bool) -> Type =>
     match c | true => {} | false => Nat end;
 
 induct Pack: Type
-| pack(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c))
+| pack(c: Bool, h: (F(c), F(c)) -> Nat, p: F(c), q: F(c))
 end
 
 def same(b: Bool) -> Bool =>
@@ -22,29 +22,32 @@ def kept(e: Pack) -> Pack =>
 
 def test(k: (Nat) -> Bool, e: Pack) -> Bool =>
     match e
-    | pack(c, h, p, q) =>
-        match h(p) - h(q) == 0 | true => k(0) | false => k(1) end
+    | pack(c, h, p, q) => match h(q, p) | 0 => k(0) | _ + 1 => k(1) end
     end;
 
 def lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat, R: Prop, t: (Holds(k(0))) -> R) -> Got(R) =>
     match g(y)
     | pack(c, h, p, q) =>
-        match test(k, g(y))
-        | false => Got/none()
-        | true =>
-            let _first: Eq()(same(k(5)), k(5)) = Eq/refl();
-            match k(9)
+        match h(p, q)
+        | _ + 1 => Got/none()
+        | 0 =>
+            match test(k, g(y))
             | false => Got/none()
             | true =>
-                let _split: Nat =
-                    match c
-                    | true =>
-                        let _u: Eq()(kept(g(5)), g(5)) = Eq/refl();
-                        1
-                    | false => 3
-                    end;
-                let after: Holds(k(0)) = True/qed();
-                Got/got(t(after))
+                let _first: Eq()(same(k(5)), k(5)) = Eq/refl();
+                match k(9)
+                | false => Got/none()
+                | true =>
+                    let _split: Nat =
+                        match c
+                        | true =>
+                            let _u: Eq()(kept(g(5)), g(5)) = Eq/refl();
+                            1
+                        | false => 3
+                        end;
+                    let after: Holds(k(0)) = True/qed();
+                    Got/got(t(after))
+                end
             end
         end
     end;
@@ -58,4 +61,4 @@ def told(r: Got(False)) -> Told(r) =>
 def k(n: Nat) -> Bool =>
     0 < n;
 
-told(lemma(k, (_y: Nat) => Pack/pack(false, (n: Nat) => n, 1, 0), 0, False, (e) => e))
+told(lemma(k, (_y: Nat) => Pack/pack(false, (a: Nat, _b: Nat) => a, 0, 1), 0, False, (e) => e))
