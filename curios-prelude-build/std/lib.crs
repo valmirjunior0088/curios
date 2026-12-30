@@ -175,7 +175,7 @@ pub use Proc/{def Proc}
 ---
 --- Every operation is `Io`, and `Io/Try` over it where it can fail. Each waits until the disk, or whoever serves it, has answered, and what waits beside it runs meanwhile.
 ---
---- Nothing stops what the system has begun, so an operation that is cut, as by a `timeout`, is waited for and has then been done; a walk and a removal of a tree alone stop at the entry they are at. Where a disk may never answer, a program that is to hear by a deadline spawns the operation and times its join, `Io/timeout(d, Io/Task/join(task))`, which answers at `d` and leaves the operation to its scope.
+--- Nothing stops what the system has begun, so an operation that is cut, as by a `timeout`, is waited for and has then been done; a removal of a tree alone stops at the entry it is at, and a walk ends with the directory it is reading. Where a disk may never answer, a program that is to hear by a deadline spawns the operation and times its join, `Io/timeout(d, Io/Task/join(task))`, which answers at `d` and leaves the operation to its scope.
 pub mod fs
 
 --- A regular file the program opened.

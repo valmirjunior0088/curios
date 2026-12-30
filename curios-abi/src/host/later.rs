@@ -32,7 +32,7 @@ enum Ends {
     Come(Told),
 }
 
-/// Whether the call a piece of work answers was cut, which the work asks where it can stop short, as a walk of a tree does between two entries: what it would go on to do is wanted by nobody.
+/// Whether the call a piece of work answers was cut, which the work asks where it can stop short, as the removal of a tree does between two entries: what it would go on to do is wanted by nobody.
 #[derive(Clone, Default)]
 pub struct Told(Arc<AtomicBool>);
 
