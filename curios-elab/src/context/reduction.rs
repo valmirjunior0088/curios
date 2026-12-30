@@ -525,7 +525,7 @@ impl<'s> Context<'s> {
         self.typing.asking.note_question();
     }
 
-    /// A question asked with nothing committed was answered no because answering yes would have committed a solution or a level constraint, or a form was answered by no spelling in view while one rests on what a solution could move ([`Context::settled_key_moves`]). The answer can change once the solver moves, so no reduct taken across it is remembered (`reduce`'s `remember`).
+    /// A question asked with nothing committed was answered no because answering yes would have committed a solution or a level constraint, a form was answered by no spelling in view while one rests on what a solution could move ([`Context::settled_key_moves`]), or a type was read for no proposition while its sort was open ([`is_prop_under`](crate::is_prop_under)). The answer can change once the solver moves, so a reduct taken across it is remembered only until it does ([`Context::reduce_standing`]).
     pub(crate) fn note_declined(&mut self) {
         self.typing.asking.note_declined();
     }

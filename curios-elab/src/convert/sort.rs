@@ -22,6 +22,8 @@ pub fn is_prop_to(sort: &Sort, context: &Context, reader: SortReader) -> bool {
 }
 
 /// Whether `type_` is known to be a strict proposition, as `reader` asks it under the binders a problem is posed under and those a walk has opened: its sort is read ([`sort_of_under`]) and is `Prop`. A type no sort is read of is not known to be one, and its asker goes on as for a type: it compares, keeps or computes what a proposition would have spared it.
+///
+/// **A no read while the sort is open stands until a solver moves**, and is noted as a question declined for a commit is ([`Context::note_declined`]): a sort solved to `Prop` makes one of two proofs told apart before it was. The sort itself is remembered by nobody meanwhile ([`read_under`]).
 pub fn is_prop_under(
     context: &mut Context,
     binders: &Binders,
@@ -29,9 +31,14 @@ pub fn is_prop_under(
     type_: &Term,
     reader: SortReader,
 ) -> Result<bool, ReduceError> {
-    let sort = sort_of_under(context, binders, opened, type_)?;
+    let Some(sort) = sort_of_under(context, binders, opened, type_)? else {
+        return Ok(false);
+    };
+    if matches!(sort.quality, Quality::Meta(_)) {
+        context.note_declined();
+    }
 
-    Ok(sort.is_some_and(|sort| is_prop_to(&sort, context, reader)))
+    Ok(is_prop_to(&sort, context, reader))
 }
 
 /// The sort of `type_`, `None` where none is read: a type headed by a local whose type is not in hand, a binder a walk or a comparison opened that this reading was not handed, or by a declaration not found, a type only an arm's equation makes one, read where that equation is not in force, and any type built over one. Any two inhabitants of a `Prop` are definitionally equal (proof irrelevance), so a conversion problem at a prop type is discharged without comparing the sides. No sort is made up where none is read: each asker says what a miss is where it asks, and one that takes it for no proposition under-approximates prop-ness, which is sound; the reverse (a non-prop reported as a prop) is the unsound direction and never happens. An unsolved metavariable is classified by its own type rather than defaulted, at the quality and the level that type states, so one whose type is `Prop` is a proposition before it is solved — which is what makes `p` in `@P: Prop, @p: P` a bound at its insertion, parked and filled once `P` is known, where defaulting would read it as an ordinary implicit nothing retries. A quality still open is handed back as it stands, a metavariable or a declaration's parameter, and is no proposition's to [`Sort::is_prop`].

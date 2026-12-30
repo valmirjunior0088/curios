@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_core::{
         Build, Constructors, DefinitionKind, Free, GroundSort, InductDecl, Intrinsic, Level,
-        MetavarId, Quality, QualityParam, Telescope, Term, UniverseConstraint,
+        MetavarId, Quality, QualityParam, Sort, Subterm, Telescope, Term, UniverseConstraint,
         UniverseConstraintOrigin, UniverseContext, UniverseParam, UniverseRole, Universes,
         Variance,
     },
@@ -407,6 +407,81 @@ fn a_join_that_leaves_the_levels_no_model_is_no_join() {
             universes.may_be_one(&[(low, high)]),
             Ok(!apart),
             "apart: {apart}"
+        );
+    }
+}
+
+/// Two values of a type at a sort nothing has decided, assumed in `context`: the type, the two, and that sort's quality.
+fn at_an_open_sort(context: &mut Context) -> (Term, [Term; 2], Quality) {
+    let sort = context.universes_mut().fresh_sort();
+    let Subterm::Sort(Sort { quality: open, .. }) = &*sort else {
+        panic!("a sort is made a sort: {sort:?}");
+    };
+    let [claim, p, q] = ["P", "p", "q"].map(|hint| context.fresh(Some(hint)));
+    context.assume(&claim, &sort);
+    let claim = Term::free_var(&claim);
+    for value in [&p, &q] {
+        context.assume(value, &claim);
+    }
+
+    (claim, [p, q].map(|value| Term::free_var(&value)), *open)
+}
+
+/// Two values told apart while the sort of their type is open are one once it is `Prop`, wherever that is decided: with nothing around it, and inside a settlement, which hands back what was answered before it.
+#[test]
+fn two_values_at_an_open_sort_are_asked_about_again_once_it_is_decided() {
+    for settling in [false, true] {
+        let mut context = context();
+        let (claim, values, open) = at_an_open_sort(&mut context);
+        let (g, _) = reader(&mut context, claim);
+        let [this, that] = values.map(|value| Term::apply(g.clone(), [value]));
+        assert_eq!(same_uncommitted(&mut context, &this, &that), Ok(false));
+
+        let decide = |context: &mut Context| {
+            context
+                .universes_mut()
+                .unify_qualities(open, Quality::Prop, None)
+        };
+        let decided = match settling {
+            true => context.with_every_equation_withheld(decide),
+            false => decide(&mut context),
+        };
+        assert!(decided, "an open sort may be `Prop`");
+        assert_eq!(
+            same_uncommitted(&mut context, &this, &that),
+            Ok(true),
+            "settling: {settling}"
+        );
+    }
+}
+
+/// Two uses told apart once joined are asked about again where a sort in them was open: joining the levels between the two decides no sort of a type they hold values of. The two are one once that sort is `Prop`, whether or not they were asked about before.
+#[test]
+fn two_uses_told_apart_at_an_open_sort_are_not_apart_for_good() {
+    for asked in [false, true] {
+        let mut context = context();
+        declare_wrap(&mut context, Variance::Invariant);
+        let (claim, values, open) = at_an_open_sort(&mut context);
+        let [w, z, held] = ["w", "z", "held"].map(|hint| context.fresh(Some(hint)));
+        let domains = [(z, Term::type_at(Level::constant(1))), (held, claim)];
+        context.assume(&w, &Term::func_type(domains, nat_type()));
+        let [this, that] = values.map(|value| {
+            let nested = wrapped(&mut context, nat_type());
+
+            Term::apply(Term::free_var(&w), [nested, value])
+        });
+        if asked {
+            assert_eq!(once_joined(&mut context, &this, &that), ClassFound::Apart);
+        }
+
+        let decided = context
+            .universes_mut()
+            .unify_qualities(open, Quality::Prop, None);
+        assert!(decided, "an open sort may be `Prop`");
+        assert_eq!(
+            one_once_joined(&mut context, &this, &that, false),
+            Ok(true),
+            "asked: {asked}"
         );
     }
 }
