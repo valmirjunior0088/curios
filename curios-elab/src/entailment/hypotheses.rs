@@ -989,14 +989,12 @@ struct Hypotheses<'f> {
     taken: Vec<Taken>,
     /// Each fact a part of which no equation states, what stands there on either side being of two types.
     unstated: Vec<Stated>,
-    /// Each condition told of a hypothesis, each rest of one and each proof one of them holds, a local of the function's own as `rewritten`'s are, and ahead of them.
+    /// Each condition told of a hypothesis, each rest of one, each proof one of them holds and each fact rewritten: a local of the function's own, in the order they were met, each shown from those before it.
     told: Vec<Told>,
     /// The variable put for a proof a condition holds, by what the place it was met at states, as that is written ([`Hypotheses::put_past`]).
     held_at: HashMap<Term, Free>,
     /// What is left of a hypothesis past some of its conditions, written out, beside the local it is told of ([`Rest::Written`]).
     left: Vec<(Free, Condition)>,
-    /// Each fact rewritten, a local of the function's own: its binder, its statement and its proof over the parameters.
-    rewritten: Vec<(Free, Term, Term)>,
 }
 
 /// A proof met, the proposition the place it stands at states, and the variable put for it there.
@@ -1057,6 +1055,8 @@ enum Shown {
         cases: Vec<(Term, bool)>,
         proof: Term,
     },
+    /// The proof, of a fact as the others rewrite it, or of a part of one, which the search reads.
+    Rewritten(Term),
 }
 
 impl<'f> Hypotheses<'f> {
@@ -1074,7 +1074,6 @@ impl<'f> Hypotheses<'f> {
             told: Vec::new(),
             held_at: HashMap::new(),
             left: Vec::new(),
-            rewritten: Vec::new(),
         }
     }
 
@@ -1257,7 +1256,7 @@ impl<'f> Hypotheses<'f> {
         };
         let stated = self.told.iter().filter_map(|told| match &told.shown {
             Shown::Past { hypothesis, .. } => Some((local(hypothesis), told.statement.clone())),
-            Shown::Proof(_) | Shown::Within { .. } => None,
+            Shown::Proof(_) | Shown::Within { .. } | Shown::Rewritten(_) => None,
         });
 
         ToldConditions {
@@ -1270,7 +1269,7 @@ impl<'f> Hypotheses<'f> {
     fn aside(&self) -> impl Iterator<Item = (&Told, &Term)> {
         self.told.iter().filter_map(|told| match &told.shown {
             Shown::Proof(proof) | Shown::Within { proof, .. } => Some((told, proof)),
-            Shown::Past { .. } => None,
+            Shown::Past { .. } | Shown::Rewritten(_) => None,
         })
     }
 
@@ -1308,7 +1307,18 @@ impl<'f> Hypotheses<'f> {
             .iter()
             .filter(|parameter| unread.contains(&parameter.binder))
             .map(|parameter| (parameter.binder, parameter.type_.clone()))
-            .collect::<Vec<_>>();
+            .collect();
+
+        self.tell_each(context, hypotheses, whole)
+    }
+
+    /// Tell each of `hypotheses`, a local and what it states, a condition at a time where one of its conditions is asked under another ([`leans`]). Whether anything was told, `whole` given each of which everything was.
+    fn tell_each(
+        &mut self,
+        context: &mut Context,
+        hypotheses: Vec<(Free, Term)>,
+        whole: &mut HashSet<Free>,
+    ) -> Result<bool, Error> {
         let mut told = false;
         for (held, statement) in hypotheses {
             let Some((decision, holds)) = came_out(context, &statement)? else {
@@ -1544,7 +1554,7 @@ impl<'f> Hypotheses<'f> {
         if reading != Reading::Held
             || !self.take_held(context, &mut equations, &mut facts, &mut next)?
         {
-            return Ok(None);
+            return self.proved_once_told(context, &equations, &facts, bound);
         }
         if let Some(proof) = self.rewrite(context, &mut equations, &mut facts, bound)? {
             return Ok(Some(proof));
@@ -1559,7 +1569,11 @@ impl<'f> Hypotheses<'f> {
             return Ok(Some(proof));
         }
 
-        self.by_the_whole(context, bound)
+        if let Some(proof) = self.by_the_whole(context, bound)? {
+            return Ok(Some(proof));
+        }
+
+        self.proved_once_told(context, &equations, &facts, bound)
     }
 
     /// Add `taken`, parts of values `facts` equate, to them, each rewritten by the rest and the rest by it, and so on with the parts of what that comes to. A proof of `bound` where [`Hypotheses::rewrite`] ends at one.
@@ -1672,7 +1686,11 @@ impl<'f> Hypotheses<'f> {
                 context.assume(&binder, &statement);
                 fact.proof = Term::free_var(&binder);
                 fact.statement = statement.clone();
-                self.rewritten.push((binder, statement, proof));
+                self.told.push(Told {
+                    binder,
+                    statement,
+                    shown: Shown::Rewritten(proof),
+                });
                 if let Some(proof) = fact.coming_round(context, bound)? {
                     return Ok(Some(proof));
                 }
@@ -1685,8 +1703,13 @@ impl<'f> Hypotheses<'f> {
 
     /// Whether a fact rewritten says anything. One that comes to hold of itself tells the search nothing it was not told: `i < n` does, rewritten by the same guard under the other of its two spellings, and so does a condition an arm states already.
     fn says_anew(&self, context: &mut Context) -> Result<bool, Error> {
-        for (_, statement, _) in &self.rewritten {
-            if matches!(trivially_inhabited(context, statement)?, Trivial::Reduct(_)) {
+        for told in &self.told {
+            if matches!(told.shown, Shown::Rewritten(_))
+                && matches!(
+                    trivially_inhabited(context, &told.statement)?,
+                    Trivial::Reduct(_)
+                )
+            {
                 return Ok(true);
             }
         }
@@ -2068,7 +2091,11 @@ impl<'f> Hypotheses<'f> {
                 let proof = zonk_solved_term_metas(context, &proof);
                 let binder = context.fresh(None);
                 context.assume(&binder, &statement);
-                self.rewritten.push((binder, statement.clone(), proof));
+                self.told.push(Told {
+                    binder,
+                    statement: statement.clone(),
+                    shown: Shown::Rewritten(proof),
+                });
                 let told = Stated {
                     of: *next,
                     statement,
@@ -2097,6 +2124,32 @@ impl<'f> Hypotheses<'f> {
         }
 
         Ok(None)
+    }
+
+    /// A proof of `bound` once each of `facts` that was rewritten is told a condition at a time, as a hypothesis is as it is written ([`Hypotheses::tell_conditions`]): `fits(w)` joins nothing, and `fits(some(x))`, which it comes to where `w` is `some(x)`, joins what a match on that does. `None` where nothing is told so.
+    fn proved_once_told(
+        &mut self,
+        context: &mut Context,
+        equations: &[Equation],
+        facts: &[Stated],
+        bound: &Term,
+    ) -> Result<Option<Term>, Error> {
+        let rewritten = self
+            .told
+            .iter()
+            .filter(|told| matches!(told.shown, Shown::Rewritten(_)))
+            .filter(|told| {
+                facts
+                    .iter()
+                    .any(|fact| fact.proof == Term::free_var(&told.binder))
+            })
+            .map(|told| (told.binder, told.statement.clone()))
+            .collect();
+        if !self.tell_each(context, rewritten, &mut HashSet::new())? {
+            return Ok(None);
+        }
+
+        self.proved_once_rewritten(context, equations, facts, bound)
     }
 
     /// The equation each fact taken is, as its arm records it, and the statements to rewrite: the hypothesis, and for a test that failed, which is taken as its negation, the equation it is held again as.
@@ -2207,7 +2260,10 @@ impl<'f> Hypotheses<'f> {
                 {
                     term.substitute(&[(told.binder, proof.clone())])
                 }
-                Shown::Proof(_) | Shown::Within { .. } | Shown::Past { .. } => term,
+                Shown::Proof(_)
+                | Shown::Within { .. }
+                | Shown::Past { .. }
+                | Shown::Rewritten(_) => term,
             });
         let arguments = self
             .parameters
@@ -2232,18 +2288,13 @@ impl<'f> Hypotheses<'f> {
         let proof = zonk_solved_term_metas(context, &proof);
         let ended = context.fresh(None);
         let mut body = Term::let_(&ended, bound.clone(), proof, Term::free_var(&ended));
-        for (binder, stated, proof) in self.rewritten.into_iter().rev() {
-            if body.mentions_free(&binder) {
-                body = Term::let_(&binder, stated, proof, body);
-            }
-        }
         // The last told first, so that what the proof of one names of those before it is written too.
         for told in self.told.into_iter().rev() {
             if !body.mentions_free(&told.binder) {
                 continue;
             }
             let proof = match told.shown {
-                Shown::Proof(proof) => proof,
+                Shown::Proof(proof) | Shown::Rewritten(proof) => proof,
                 Shown::Within { of, cases, proof } => {
                     let held = Term::free_var(&of);
                     let proof = proved_past(context, &cases, &held, &proof, &told.statement)?;
@@ -2265,11 +2316,14 @@ impl<'f> Hypotheses<'f> {
             body = Term::let_(&told.binder, told.statement, proof, body);
         }
 
-        // Of the parameters, those the body names, and those their types do.
+        let outer = led_round(&self.parameters);
+        // Of the parameters, those the body names, and those their types do, but for the locals no function takes.
         let mut named = body.mentions().locals().copied().collect::<HashSet<_>>();
         let mut kept = Vec::new();
         for parameter in self.parameters.into_iter().rev() {
-            if named.contains(&parameter.binder) {
+            let stays =
+                outer.contains(&parameter.binder) && parameter.local() == Some(parameter.binder);
+            if !stays && named.contains(&parameter.binder) {
                 named.extend(parameter.type_.mentions().locals().copied());
                 kept.push(parameter);
             }
@@ -2310,6 +2364,39 @@ impl<'f> Hypotheses<'f> {
             kept.into_iter().map(|parameter| parameter.argument),
         )))
     }
+}
+
+/// What no function may take of `parameters`: each whose type names itself or one behind it, which no telescope states, and all that the type of one of those names. A local among them stays the scope's own, named in the function as it is around it.
+///
+/// A type comes to that where an arm solves a variable it names to a term over the value: that of `x: {n: Nat, ok: Holds(n < i)}` once `i` is `x.n + k`.
+fn led_round(parameters: &[Parameter]) -> HashSet<Free> {
+    let mut behind = parameters
+        .iter()
+        .map(|parameter| parameter.binder)
+        .collect::<HashSet<_>>();
+    let mut pending = Vec::new();
+    for parameter in parameters {
+        if parameter
+            .type_
+            .mentions()
+            .locals()
+            .any(|name| behind.contains(name))
+        {
+            pending.push(parameter.binder);
+        }
+        behind.remove(&parameter.binder);
+    }
+    let mut led = HashSet::new();
+    while let Some(name) = pending.pop() {
+        if !led.insert(name) {
+            continue;
+        }
+        if let Some(parameter) = parameters.iter().find(|known| known.binder == name) {
+            pending.extend(parameter.type_.mentions().locals().copied());
+        }
+    }
+
+    led
 }
 
 /// Join to `found` what `decision` came out as `holds` by: each condition of the matches it is ([`one_arm`]), in the order they are asked, and what the arm it came to answers, `of` being the rest it is found in and `cases` the ones it stands in there already. One that is no such match is all there is.

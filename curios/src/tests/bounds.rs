@@ -8447,6 +8447,77 @@ fn a_condition_told_is_rewritten_by_the_facts_beside_it() {
     );
 }
 
+/// A fact that joins no condition as it is written is told those it comes to once the facts beside it are read: `fits(w)` says nothing of `x` until `w` is known for `some(x)`, by the arms around or by an equation in scope.
+#[test]
+fn a_fact_rewritten_is_told_the_conditions_it_comes_to() {
+    let program = |parameters: &str, body: &str, claim: &str| {
+        let body = body.replace("ASKED", &format!("let _: Holds({claim}) = prove(); 1"));
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option, Eq, prove}
+            use /std/Bool/{Holds}
+            def wrap(b: Bool, o: Option(Nat)) -> Option(Option(Nat)) => match b | true => Option/some(o) | false => Option/none() end;
+            def fits(o: Option(Nat)) -> Bool => match o | none() => false | some(x) => match x != 0 | true => 10 / x > 1 | false => false end end;
+            def f(x: Nat, ${parameters}) -> Nat => ${body};
+            /std/print("")
+            "#,
+            parameters,
+            body
+        )
+    };
+
+    for (parameters, body) in [
+        (
+            "b: Bool",
+            "match wrap(b, Option/some(x)) | none() => 0 | some(w) => match b | false => 0 | true => match fits(w) | true => ASKED | false => 0 end end end",
+        ),
+        (
+            "w: Option(Nat), h: Holds(fits(w)), e: Eq()(w, Option/some(x))",
+            "ASKED",
+        ),
+    ] {
+        assert_eq!(
+            typecheck(&program(parameters, body, "x != 0")),
+            Ok(()),
+            "{body}"
+        );
+        let refused = error(&program(parameters, body, "x != 1"));
+        assert!(refused.contains("undischarged bound"), "{body}: {refused}");
+    }
+}
+
+/// So is a fact whose type names the value beside it: once `i` is `x.n + k`, `x.ok` speaks of `x` itself, and is carried along `t` and `u` being one all the same.
+#[test]
+fn a_field_whose_type_names_its_record_is_carried_along_an_equation() {
+    let within = |claim: &str, above: &str, below: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, prove}
+            use /std/Bool/{Holds}
+            def f(T: Type, s: (T) -> Nat, t: T, u: T, i: Nat, k: Nat, x: {n: Nat, ok: Holds(s(t) + n < i)}, r: Eq()(t, u), h: Eq()(i, x.n + k)) -> Nat =>
+                ${above}match h | refl() => let _: Holds(${claim}) = prove(); 0 end${below};
+            /std/print("")
+            "#,
+            above,
+            claim,
+            below
+        )
+    };
+    let program = |claim: &str| within(claim, "", "");
+
+    for claim in ["s(t) < x.n + k", "s(u) < x.n + k"] {
+        assert_eq!(typecheck(&program(claim)), Ok(()), "{claim}");
+    }
+    let guarded = within(
+        "s(u) < x.n + k",
+        "match s(t) < 9 | false => 0 | true => ",
+        " end",
+    );
+    assert_eq!(typecheck(&guarded), Ok(()));
+    let refused = error(&program("s(u) < x.n"));
+    assert!(refused.contains("undischarged bound"), "{refused}");
+}
+
 /// A function whose arm proves something of an index it solved, `n` being `k + 1` under `cons(k, r)`, holds a proof of nothing once it is opened at `y + z`, which no arm solves. Where the value's type writes the sum it is read over a name for it, as at a variable. Where a definition holds the sum, no name stands for it, and what the function is opened to is read as no fact: a conjunct, a case or a failing side of it, so a bound the other facts prove is proved by them, and one that needs it is refused as unread and not as a proof the compiler got wrong. It is read whole there too where the arm stands in a function of its own, whose call is what is read.
 #[test]
 fn a_fact_opened_at_an_expression_its_proofs_do_not_stand_at_is_not_read() {
