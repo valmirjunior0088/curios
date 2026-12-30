@@ -68,6 +68,15 @@ fn a_match_at_a_call_of_its_own_definition_is_typed_inside_a_small_budget() {
             "3",
         ),
         (
+            "struct R: Type { a: Nat }
+            induct View: (R) -> Type | view(k: Nat): (R { a = k }) end
+            def see(r: R) -> View(r) => View/view(r.a);
+            def g(n: Nat) -> R =>
+                R { a = match n | 0 => 0 | m + 1 => match see(g(m)) | view(k) => k + 1 end end };",
+            "g(3).a",
+            "3",
+        ),
+        (
             "induct Same: ((Nat) -> Nat) -> Type | same(k: (Nat) -> Nat): (k) end
             def f(n: Nat) -> (Nat) -> Nat =>
                 (x) => match n | 0 => x | m + 1 => match Same/same(f(m)) | same(k) => k(x) end end;",

@@ -2065,3 +2065,23 @@ fn a_match_on_a_proof_a_step_took_is_written_once() {
         assert_eq!(printed.matches("match e\n").count(), 1, "{printed}");
     }
 }
+
+/// What an arm says of a field through a condition built by `&&` of another record's is still read once the two records are made one, whichever of the two the condition is written over.
+#[test]
+fn a_condition_over_a_field_is_read_once_its_record_is_another() {
+    let program = |claimed: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq}
+            def f(p: {Bool, Nat}, q: {Bool, Nat}, b: Bool, a: Eq()(p.0, match q.0 && b | true => true | false => false end), c: Eq()(p, q)) -> Nat =>
+                match a | refl() => match q.0 && b | false => 0 | true => match c | refl() => let _p: Eq()(p.0, ${claimed}) = Eq/refl(); 1 end end end;
+            /std/print("")
+            "#,
+            claimed
+        )
+    };
+
+    assert_eq!(typecheck(&program("true")), Ok(()));
+    let refused = error(&program("false"));
+    assert!(refused.starts_with("type mismatch"), "{refused}");
+}
