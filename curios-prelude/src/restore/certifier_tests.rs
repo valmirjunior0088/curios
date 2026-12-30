@@ -363,8 +363,7 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
 }
 
 /// Each operand of a function of `/sys` that the type of its application states, by the function and the parameter: two applications apart in one are of two types, so nothing compares them and the sweep below asks nothing of it.
-const STATED_BY_THE_TYPE: [&str; 15] = [
-    "/sys/Bool/known_of_holds(b)",
+const STATED_BY_THE_TYPE: [&str; 14] = [
     "/sys/Box/get(T)",
     "/sys/Box/new(T)",
     "/sys/Byte/below(a)",
@@ -382,8 +381,7 @@ const STATED_BY_THE_TYPE: [&str; 15] = [
 ];
 
 /// Each operand two applications of a function of `/sys` may be apart in and still be one, by the function, the parameter and the sorts it leaves to its caller: the proof of a bound at every sort, and at `Prop` an element, a function into a proposition, and every operand of an application that is a proof itself.
-const PASSED_OVER: [&str; 35] = [
-    "/sys/Bool/known_of_holds(h)",
+const PASSED_OVER: [&str; 34] = [
     "/sys/Box/new(v) at [Prop]",
     "/sys/Box/set(v) at [Prop]",
     "/sys/Byte/of_nat(ok)",

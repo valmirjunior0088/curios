@@ -2,7 +2,7 @@ mod tests
 
 pub use /sys/{def Flt}
 pub use /sys/Flt/{add, sub, mul, div, rem, min, max, eql, lt, gt, le, ge, neg, abs, sqrt, floor,
-    ceil, trunc, nearest, copysign, of_nat, of_int, to_nat, to_int, to_le_bytes, of_le_bytes}
+    ceil, trunc, nearest, copysign, of_nat, of_int, to_le_bytes}
 
 --- The exact layer, by which this library rounds a number to a float.
 mod exact
@@ -19,6 +19,7 @@ use /std/{Nat, Byte, Int, Str, Char, Bool, Option, Bytes, List, Ordering, Show, 
     Eq, prove}
 use /std/ops/{Add, Sub, Mul, Div, Rem, Eql, Cmp}
 use /std/Bool/{True, Holds}
+use /std/internal/{known_of_holds}
 
 --- Whether `f` is a number: neither infinity nor a NaN.
 pub def is_finite(f: Flt) -> Bool =>
@@ -31,6 +32,18 @@ pub def Finite(f: Flt) -> Prop =>
 --- That `f` is zero or above and a number, decided: the domain `to_nat` states. `-0.0` qualifies.
 pub def NonNeg(f: Flt) -> Prop =>
     Holds(le(+0.0, f) && lt(f, +inf.0));
+
+--- The whole part of `a` as a `Nat`, under the evidence that it is not negative.
+pub def to_nat(a: Flt, @ok: Holds(+0.0 <= a && a < +inf.0)) -> Nat =>
+    /sys/Flt/to_nat(a, known_of_holds(ok));
+
+--- The whole part of `a` as an `Int`, under the evidence that it is finite.
+pub def to_int(a: Flt, @ok: Holds(-inf.0 < a && a < +inf.0)) -> Int =>
+    /sys/Flt/to_int(a, known_of_holds(ok));
+
+--- The number those eight bytes spell, least significant first.
+pub def of_le_bytes(a: Bytes, @ok: Holds(Bytes/length(a) == 8)) -> Flt =>
+    /sys/Flt/of_le_bytes(a, known_of_holds(ok));
 
 --- Whether `f` is a NaN, of either sign and kind.
 pub def is_nan(f: Flt) -> Bool =>

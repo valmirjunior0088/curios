@@ -1,7 +1,10 @@
-pub use /sys/List/{get}
-
 use /std/{List, Nat, Eq, prove}
 use /std/Bool/{Holds}
+use /std/internal/{known_of_holds}
+
+--- The element at `i`, under the evidence that `i` is within the length.
+pub def get(@T: Sort, a: List(T), i: Nat, @ok: Holds(i < List/length(a))) -> T =>
+    /sys/List/get(a, i, known_of_holds(ok));
 
 -- `get` recurses on the list and the index together, so `head` and `tail` are its definition: both checkers take each as a step, and the build certifying them holds both to it.
 --- The first element: `get([h, ..t], 0)` is `h`.

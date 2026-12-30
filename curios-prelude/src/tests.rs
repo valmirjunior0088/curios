@@ -5,15 +5,17 @@
 use {
     crate::*,
     curios_abi::HostOp,
-    curios_common::{Qualifier, Report, Source},
+    curios_common::{Plicity, Qualifier, Report, Source},
     curios_core::{
-        Bound, Build, Declarations, Free, Global, Item, Level, Nominal, Term, UniverseParam,
+        Apply, Bound, Build, Declarations, Free, Func, Global, Instance, Item, Level, Nominal,
+        Subterm, Term, UniverseParam, Var,
     },
     curios_lower::prepare_prelude,
     curios_prelude_build::{std_directory, std_source, sys_module, sys_source},
     curios_surface::{
         CoreFile, FormScope, Format, Formatted, GroupItem, Module, ReadError, SYNTAX, Spellable,
-        TopItem, UseGroup, WrittenIn, foreign_declared, intrinsic_former, to_core,
+        TopItem, UseGroup, WrittenIn, foreign_declared, intrinsic_former, intrinsic_global,
+        to_core,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -369,6 +371,103 @@ fn every_reader_a_row_names_spells_its_part() {
         .collect::<Vec<_>>();
 
     assert!(stale.is_empty(), "{stale:#?}");
+}
+
+/// Each declaration a program calls a bounded operation by (`BoundedSyntax`) takes its parameters and hands them to the operation of `/sys` its slot names, in the order they stand in, the last being the claim that the bound holds and crossing by the step (`ProofSyntax::known_of_holds`).
+///
+/// Two readers rest on this form. The operation asks its bound of any family of propositions, so a claim handed on as it was taken is the operation's own bound and neither a weaker nor a stronger one, which a claim the body proved another way might be. And a law of the declaration is read as a law of the operation, handed the same in the same order (`curios-elab/src/law.rs`), with no body looked at: so the declaration of `/sys` hands its node what it takes in the node's order too, and a call hides the types and the proof, as a report writes one.
+#[test]
+fn a_bounded_operation_is_called_by_a_declaration_that_hands_on_what_it_takes() {
+    with_prelude(|prelude| {
+        let named = |term: &Term| match &**term {
+            Subterm::Instance(Instance { name, .. }) => Some(*name),
+            _ => None,
+        };
+        let called = |term: &Term| match &**term {
+            Subterm::Apply(Apply { head, arguments }) => Some((
+                named(head)?,
+                arguments
+                    .iter()
+                    .map(|argument| argument.term.clone())
+                    .collect::<Vec<_>>(),
+            )),
+            _ => None,
+        };
+        let step = Global::Authored(SYNTAX.proof.known_of_holds.authored());
+        let claim = Global::Authored(SYNTAX.proof.holds.authored());
+
+        for (operation, declared) in SYNTAX.bounded.rows() {
+            let name = Global::Authored(declared.authored());
+            let spelled = name.faithful();
+            let definition = prelude
+                .iter()
+                .flat_map(|unit| unit.core().items.iter())
+                .find_map(|item| item.definition(&name))
+                .unwrap_or_else(|| panic!("the prelude declares no {spelled}"));
+            let Subterm::Func(Func { telescope }) = &*definition.body else {
+                panic!("{spelled} is no function");
+            };
+            let mut taken = Vec::new();
+            let mut claimed = None;
+            let mut cursor = telescope.cursor();
+            while let Some(entry) = cursor.entry() {
+                claimed = called(&entry.domain).map(|(family, _)| family);
+                let parameter = Term::var(Var::free(Free::local(taken.len() as u64, entry.hint)));
+                taken.push(parameter.clone());
+                cursor.advance(parameter);
+            }
+            let body = cursor.body().expect("every parameter is passed");
+            let (operated, mut handed) =
+                called(&body).unwrap_or_else(|| panic!("{spelled} is no call"));
+            let proof = handed.pop().expect("an operation is handed its proof");
+            let (crossed, across) =
+                called(&proof).unwrap_or_else(|| panic!("{spelled} hands on no step"));
+
+            assert_eq!(claimed, Some(claim), "{spelled}'s last parameter");
+            assert_eq!(
+                operated,
+                intrinsic_global(SYNTAX.roots.sys, operation.path()),
+                "what {spelled} calls"
+            );
+            assert_eq!(crossed, step, "what {spelled} hands its proof to");
+            let own = taken
+                .last()
+                .cloned()
+                .expect("a bounded operation takes a proof");
+            let supplied = prelude
+                .iter()
+                .flat_map(|unit| unit.core().items.iter())
+                .find_map(|item| item.definition(&operated))
+                .expect("`/sys` declares what `/std` calls");
+            let Subterm::Func(Func { telescope: node }) = &*supplied.body else {
+                panic!("what {spelled} calls is no function");
+            };
+            let node = node.open(&taken.iter().collect::<Vec<_>>());
+            let Subterm::Intrinsic(node) = &*node else {
+                panic!("what {spelled} calls is no operation");
+            };
+            assert_eq!(
+                node.operands(),
+                taken.iter().collect::<Vec<_>>(),
+                "what the operation {spelled} calls holds"
+            );
+            let hidden = node
+                .types_at()
+                .into_iter()
+                .enumerate()
+                .map(
+                    |(at, is_type)| match is_type || node.bound_slot() == Some(at) {
+                        true => Plicity::Implicit,
+                        false => Plicity::Explicit,
+                    },
+                )
+                .collect::<Vec<_>>();
+            assert_eq!(telescope.marks(), hidden, "what a call of {spelled} hides");
+            taken.pop();
+            assert_eq!(across.last(), Some(&own), "the proof {spelled} hands on");
+            assert_eq!(handed, taken, "what {spelled} hands on");
+        }
+    });
 }
 
 /// No term the prelude holds names a type former: elaboration spells a former applied in full as its node and one short of its application as its η-form, wherever a program writes it, so a former written and a former inferred are one term (`documentation/design/theory/a-type-former-applied-in-full-is-its-node.md`). Every former either root declares is checked, nominal or intrinsic, in every definition's type and body and every nominal entry's telescopes.

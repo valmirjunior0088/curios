@@ -10,8 +10,8 @@
 
 use {
     super::{
-        ELIDED_LITERAL_CHARACTERS, IntrinsicForm, IntrinsicOperand, LiteralEntry, Minting,
-        Spelling, intrinsic_form, intrinsic_global, is_literal_one,
+        BoundedOperation, ELIDED_LITERAL_CHARACTERS, IntrinsicForm, IntrinsicOperand, LiteralEntry,
+        Minting, OperationPath, Spelling, intrinsic_form, is_literal_one,
     },
     crate::{
         Alternative, Apply, Argument, Arm, Blank, BytesSegment, DefSignature, Dialect, Elements,
@@ -87,7 +87,7 @@ impl<'a> Frame<'a> {
     }
 }
 
-/// How a form of core's one table of intrinsics ([`intrinsic_form`]) has its pieces written, as a tree of the dialect `D`: each term it holds, and each declaration of `/sys` it names. A report writes a Core term's for its reader ([`Frame`]); the printer writes the surface tree `/sys` is built as, each piece as it stands.
+/// How a form of core's one table of intrinsics ([`intrinsic_form`]) has its pieces written, as a tree of the dialect `D`: each term it holds, and each declaration it names. A report writes a Core term's for its reader ([`Frame`]); the printer writes the surface tree `/sys` is built as, each piece as it stands.
 pub trait Writer<T, D: Dialect = Program> {
     fn operand(&self, operand: T) -> Option<Term<D>>;
 
@@ -96,8 +96,8 @@ pub trait Writer<T, D: Dialect = Program> {
         None
     }
 
-    /// The declaration of `/sys` at `path` ([`intrinsic_global`]), as a name.
-    fn sys(&self, path: &str) -> Option<Term<D>>;
+    /// The declaration the type former, the constant or the operation at `path` is written by, as a name.
+    fn operation(&self, path: &OperationPath) -> Option<Term<D>>;
 }
 
 impl Writer<Lowered> for Frame<'_> {
@@ -109,8 +109,8 @@ impl Writer<Lowered> for Frame<'_> {
         restorable(mark, operand).then_some(())
     }
 
-    fn sys(&self, path: &str) -> Option<Term> {
-        global(&intrinsic_global(self.spelling.sys(), path), *self)
+    fn operation(&self, path: &OperationPath) -> Option<Term> {
+        global(&self.spelling.operation(path), *self)
     }
 }
 
@@ -1053,7 +1053,7 @@ fn writable_former(former: &curios_core::FormerEta<Lowered>, terminal: &Lowered)
 fn written_former(former: curios_core::FormerEta<Lowered>, frame: Frame) -> Option<Term> {
     match former {
         curios_core::FormerEta::Intrinsic(path) => {
-            global(&intrinsic_global(frame.spelling.sys(), path), frame)
+            global(&frame.spelling.operation(&path.into()), frame)
         }
         curios_core::FormerEta::Nominal(name, prefix, arity) => {
             let marks = frame.spelling.nominal_marks(&name, arity);
@@ -1103,14 +1103,14 @@ fn written_field(field: &curios_core::Field, frame: Frame) -> Option<Field> {
     }
 }
 
-/// An intrinsic as its one table writes it ([`intrinsic_form`]): a declaration of `/sys` named as `writer` names it, a literal as the grammar spells it, an operator and a list under `leave`.
+/// An intrinsic as its one table writes it ([`intrinsic_form`]): a declaration named as `writer` names it, a literal as the grammar spells it, an operator and a list under `leave`.
 pub fn written_intrinsic<T, D: Dialect>(
     leave: D::Leave,
     form: IntrinsicForm<T>,
     writer: &impl Writer<T, D>,
 ) -> Option<Term<D>> {
     Some(match form {
-        IntrinsicForm::Named(path) => writer.sys(path)?,
+        IntrinsicForm::Named(path) => writer.operation(&path.into())?,
         IntrinsicForm::Call {
             path,
             implicits,
@@ -1119,8 +1119,8 @@ pub fn written_intrinsic<T, D: Dialect>(
             let arguments = marked(implicits, explicits, writer)?;
             // A row with no parameters is a constant in `/sys`, named the way a constant is.
             match arguments.is_empty() {
-                true => writer.sys(&path)?,
-                false => apply(writer.sys(&path)?, arguments),
+                true => writer.operation(&path)?,
+                false => apply(writer.operation(&path)?, arguments),
             }
         }
         IntrinsicForm::Proved {
@@ -1132,7 +1132,7 @@ pub fn written_intrinsic<T, D: Dialect>(
             let mut arguments = marked(implicits, explicits, writer)?;
             arguments.push(argument(Plicity::Implicit, writer.operand(proof)?));
 
-            apply(writer.sys(&path)?, arguments)
+            apply(writer.operation(&path)?, arguments)
         }
         IntrinsicForm::Infix(op, left, right) => {
             infix(leave, op, writer.operand(left)?, writer.operand(right)?)
@@ -1222,7 +1222,7 @@ fn written_flt<T, D: Dialect>(value: Floating, writer: &impl Writer<T, D>) -> Op
         .collect();
 
     Some(apply(
-        writer.sys("Flt/of_le_bytes")?,
+        writer.operation(&OperationPath::Bounded(BoundedOperation::FltOfLeBytes))?,
         vec![argument(
             Plicity::Explicit,
             Subterm::Literal(Literal::Bytes(bytes)).into(),

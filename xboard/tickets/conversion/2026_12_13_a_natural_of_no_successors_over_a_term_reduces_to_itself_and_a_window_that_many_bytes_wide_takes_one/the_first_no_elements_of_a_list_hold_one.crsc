@@ -26,8 +26,8 @@ def /Cut: (
             #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t]),
             0,
             n,
-            (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(
-                #NatLe(
+            (#{universes = {levels = [0]}} /std/internal/known_of_holds)(
+                @#NatLe(
                     #NatAdd(0, n),
                     #ListLen(
                         #NatType,

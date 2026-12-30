@@ -1,8 +1,8 @@
 //! The roster of `/sys`: every intrinsic type and operation the language provides, built directly as `text` AST and compiled as the prelude's `/sys` unit, so intrinsics participate in the module system like any other binding.
 //!
-//! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — but for `Eq`, the proposition a declaration states its bound in, `/sys/Bool`'s `Holds`, the proof of `True`, and `known_of_holds`, the step to the bound the node asks for, each named absolutely so a declaration resolves wherever the roster puts it.
+//! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — but for `Eq` and the propositions of `/sys/Bool` over it, each named absolutely so a declaration resolves wherever the roster puts it.
 //!
-//! `Eq` and `known_of_holds` are parsed from declarations so a repeated lowering of each written `Type` or `Prop` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
+//! `Eq` is parsed from its declaration so a repeated lowering of each written `Type` or `Prop` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
 //!
 //! **An entry states its name, its parameters' names and its node; its types are `Intrinsic::signature`'s.** The table is `curios-core`'s and both checkers type a node by it, and a declaration here is that row read into a signature (`projected.rs`), so the roster cannot disagree with the checkers and there is no second statement to keep in step. What is the roster's own is which node a name builds: `gt` is `lt` with its operands the other way round, and `Flt/of_nat` rounds ties to even.
 //!
@@ -27,9 +27,11 @@ mod tests;
 
 use {
     curios_abi::{Failure, StdioCodes, code_sets},
-    curios_common::RootKind,
+    curios_common::{Authored, RootKind},
     curios_num::{Natural, Whole},
-    curios_surface::{Intrinsic, Module, RootSource, SYNTAX, SyntaxRegistry, Term, TopItem},
+    curios_surface::{
+        Intrinsic, Module, Name, RootSource, SYNTAX, Subterm, SyntaxRegistry, Term, TopItem,
+    },
     curios_unicode::{
         PACKED_COMPOSITE, PACKED_CONJUNCT, PACKED_ENTRY, PACKED_PAGE, PACKED_PICTOGRAPHIC,
         PACKED_RECORD, PACKED_RUN, class_codes, packed_mappings, packed_normalization,
@@ -37,7 +39,7 @@ use {
     },
 };
 
-// For a declaration of `/sys` to state a claim by: `/sys` is compiled before `/std` and names nothing of it. Parsed, as an ordinary declaration is, for the parser's source identities: every repeated lowering of a written `Type` must share its universe seed, including the family and constructor signatures synthesized from it.
+// What the propositions of `/sys/Bool` are made of. Parsed, as an ordinary declaration is, for the parser's source identities: every repeated lowering of a written `Type` must share its universe seed, including the family and constructor signatures synthesized from it.
 fn eq_decl() -> TopItem {
     let module: Module = r#"
         --- Propositional equality: `x` and `y` are one value.
@@ -49,6 +51,10 @@ fn eq_decl() -> TopItem {
     .parse()
     .expect("the ordinary Eq declaration parses");
     module.items.into_iter().next().expect("one declaration")
+}
+
+fn absolute(name: &Authored) -> Term {
+    Subterm::Name(Name::naming(name)).into()
 }
 
 /// `Eq()(b, true)`: that the decision `b` holds.
@@ -97,7 +103,7 @@ fn propositions(syntax: &SyntaxRegistry) -> Vec<TopItem> {
             &[
                 "That `b` is `true`, as a proposition: the equation `Eq()(b, true)`, which is `True` where it is and `False` where it is not.",
                 "",
-                "The claim a decision makes, which is what every decided bound is made of. A literal operand discharges what an intrinsic demands because the decision reduces, and the equation then has one side twice.",
+                "The claim a decision makes, which is what every decided bound is made of. A literal operand discharges the bound of an operation because the decision reduces, and the equation then has one side twice.",
             ],
             pub_fn(
                 "Holds",
@@ -110,91 +116,69 @@ fn propositions(syntax: &SyntaxRegistry) -> Vec<TopItem> {
     ]
 }
 
-// The step from `Holds(b)`, which a declaration states its bound in, to the bound a node asks for of `b` (`Intrinsic::signature`): every operation that holds a proof crosses by it, so the two are met in one place. No syntax writes a level, so it is generic in that of the `Prop` it writes, and each use settles at the `Prop 0` a node asks at.
-fn known_of_holds() -> TopItem {
-    let module: Module = r#"
-        --- What is so of `true` is so of `b`, where `b` holds: the bound an operation of the language asks for, from the claim a declaration states: the value carried along the equation the claim is.
-        pub def known_of_holds(b: Bool, h: Holds(b)) -> (family: (Bool) -> Prop, value: family(true)) -> family(b) =>
-            (_, value) =>
-                let refl() = h;
-                value;
-    "#
-    .parse()
-    .expect("the step between the two bounds parses");
-    module.items.into_iter().next().expect("one declaration")
-}
-
-fn nat_succ(syntax: &SyntaxRegistry) -> Decl {
+fn nat_succ() -> Decl {
     operation(
         "succ",
         &["a"],
-        syntax,
         Intrinsic::Nat(curios_core::Nat::Succ(Natural::from(1usize), name("a"))),
     )
 }
 
-fn nat_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn nat_ops() -> Vec<Decl> {
     vec![
-        documented(&["One more than `a`."], nat_succ(syntax)),
+        documented(&["One more than `a`."], nat_succ()),
         documented(
             &["Whether the two are equal."],
-            binary("eql", syntax, Intrinsic::NatEql),
+            binary("eql", Intrinsic::NatEql),
         ),
-        documented(&["Their sum."], binary("add", syntax, Intrinsic::NatAdd)),
+        documented(&["Their sum."], binary("add", Intrinsic::NatAdd)),
         documented(
             &[
                 "`b` taken from `a`, and zero where `b` is the larger — a natural is never negative.",
             ],
-            binary("sub", syntax, Intrinsic::NatSub),
+            binary("sub", Intrinsic::NatSub),
         ),
-        documented(
-            &["Their product."],
-            binary("mul", syntax, Intrinsic::NatMul),
-        ),
+        documented(&["Their product."], binary("mul", Intrinsic::NatMul)),
         documented(
             &["`a` divided by `b`, rounded down, under the evidence that `b` is not zero."],
-            guarded_binary("div", syntax, |dividend, divisor, non_zero| {
-                Intrinsic::NatDiv {
-                    dividend,
-                    divisor,
-                    non_zero,
-                }
+            guarded_binary("div", |dividend, divisor, non_zero| Intrinsic::NatDiv {
+                dividend,
+                divisor,
+                non_zero,
             }),
         ),
         documented(
             &["What `a` leaves after dividing by `b`, under the evidence that `b` is not zero."],
-            guarded_binary("rem", syntax, |dividend, divisor, non_zero| {
-                Intrinsic::NatRem {
-                    dividend,
-                    divisor,
-                    non_zero,
-                }
+            guarded_binary("rem", |dividend, divisor, non_zero| Intrinsic::NatRem {
+                dividend,
+                divisor,
+                non_zero,
             }),
         ),
         // **A mirror is built as the comparison it mirrors, on every carrier: `ge` as `le`, and `Flt`'s `gt` as its `lt`.** A comparison is spelled one way from the moment it enters Core, so a case equation recorded on a guard as written and the same guard met reduced inside a proposition are one term — the reducer's own mirror covers an intrinsic built by hand, but a spelling that never exists cannot be keyed on. See `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`.
         documented(
             &["Whether `a` is below `b` or equal to it."],
-            binary("le", syntax, Intrinsic::NatLe),
+            binary("le", Intrinsic::NatLe),
         ),
         documented(
             &["Whether `a` is above `b` or equal to it."],
-            binary("ge", syntax, |a, b| Intrinsic::NatLe(b, a)),
+            binary("ge", |a, b| Intrinsic::NatLe(b, a)),
         ),
         documented(
             &["Their bits, kept where both have one."],
-            binary("and", syntax, Intrinsic::NatAnd),
+            binary("and", Intrinsic::NatAnd),
         ),
         documented(
             &["Their bits, kept where either has one."],
-            binary("or", syntax, Intrinsic::NatOr),
+            binary("or", Intrinsic::NatOr),
         ),
         documented(
             &["Their bits, kept where exactly one has one."],
-            binary("xor", syntax, Intrinsic::NatXor),
+            binary("xor", Intrinsic::NatXor),
         ),
         documented(
             &["`a` doubled `b` times."],
-            binary("shl", syntax, Intrinsic::NatShl),
+            binary("shl", Intrinsic::NatShl),
         ),
         documented(
             &[
@@ -205,126 +189,102 @@ fn nat_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "pow",
                 &["base", "exp"],
-                syntax,
                 Intrinsic::NatPow(name("base"), name("exp")),
             ),
         ),
         documented(
             &["`a` halved `b` times, rounded down each time."],
-            binary("shr", syntax, Intrinsic::NatShr),
+            binary("shr", Intrinsic::NatShr),
         ),
     ]
 }
 
-fn byte_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn byte_ops() -> Vec<Decl> {
     vec![
         documented(
             &["The same number as a `Byte`, under the evidence that it is below `256`."],
-            guarded_unary("of_nat", syntax, |nat, below| Intrinsic::NatToByte {
-                nat,
-                below,
-            }),
+            guarded_unary("of_nat", |nat, below| Intrinsic::NatToByte { nat, below }),
         ),
         documented(
             &["The same number as a `Nat`."],
-            unary("to_nat", syntax, Intrinsic::ByteToNat),
+            unary("to_nat", Intrinsic::ByteToNat),
         ),
         documented(
             &["That a byte's number is below `256`: the evidence `of_nat` takes, of any byte."],
-            unary("below", syntax, Intrinsic::ByteBelow),
+            unary("below", Intrinsic::ByteBelow),
         ),
     ]
 }
 
-fn int_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn int_ops() -> Vec<Decl> {
     vec![
         documented(
             &["Whether the two are equal."],
-            binary("eql", syntax, Intrinsic::IntEql),
+            binary("eql", Intrinsic::IntEql),
         ),
-        documented(&["Their sum."], binary("add", syntax, Intrinsic::IntAdd)),
-        documented(
-            &["`b` taken from `a`."],
-            binary("sub", syntax, Intrinsic::IntSub),
-        ),
-        documented(
-            &["Their product."],
-            binary("mul", syntax, Intrinsic::IntMul),
-        ),
+        documented(&["Their sum."], binary("add", Intrinsic::IntAdd)),
+        documented(&["`b` taken from `a`."], binary("sub", Intrinsic::IntSub)),
+        documented(&["Their product."], binary("mul", Intrinsic::IntMul)),
         documented(
             &[
                 "`a` divided by `b`, Euclid's quotient: the one whose remainder `rem(a, b)` lies in `[0, |b|)`, which rounds down where `b` is positive and up where it is negative, under the evidence that `b` is not zero.",
             ],
-            guarded_binary("div", syntax, |dividend, divisor, non_zero| {
-                Intrinsic::IntDiv {
-                    dividend,
-                    divisor,
-                    non_zero,
-                }
+            guarded_binary("div", |dividend, divisor, non_zero| Intrinsic::IntDiv {
+                dividend,
+                divisor,
+                non_zero,
             }),
         ),
         documented(
             &[
                 "What `a` leaves after dividing by `b`, Euclid's remainder: a natural below `b`'s magnitude whatever either sign, under the evidence that `b` is not zero.",
             ],
-            guarded_binary("rem", syntax, |dividend, divisor, non_zero| {
-                Intrinsic::IntRem {
-                    dividend,
-                    divisor,
-                    non_zero,
-                }
+            guarded_binary("rem", |dividend, divisor, non_zero| Intrinsic::IntRem {
+                dividend,
+                divisor,
+                non_zero,
             }),
         ),
         documented(
             &["Whether `a` is below `b` or equal to it."],
-            binary("le", syntax, Intrinsic::IntLe),
+            binary("le", Intrinsic::IntLe),
         ),
         documented(
             &["Whether `a` is above `b` or equal to it."],
-            binary("ge", syntax, |a, b| Intrinsic::IntLe(b, a)),
+            binary("ge", |a, b| Intrinsic::IntLe(b, a)),
         ),
         // Bitwise ops on unbounded two's complement. `and`/`or`/`xor` are exact bit ops; `shl` is `· 2ⁿ` like `Nat/shl`; `shr` is arithmetic (sign-preserving). Both shifts count in `Nat`, as `Nat/shl` does, so a negative count — which the theory never defined — cannot be written. `not` is `/std/Int`'s `xor(x, -1)`.
         documented(
             &["Their bits, kept where both have one."],
-            binary("and", syntax, Intrinsic::IntAnd),
+            binary("and", Intrinsic::IntAnd),
         ),
         documented(
             &["Their bits, kept where either has one."],
-            binary("or", syntax, Intrinsic::IntOr),
+            binary("or", Intrinsic::IntOr),
         ),
         documented(
             &["Their bits, kept where exactly one has one."],
-            binary("xor", syntax, Intrinsic::IntXor),
+            binary("xor", Intrinsic::IntXor),
         ),
         documented(
             &["The magnitude, as a `Nat`."],
-            unary("abs", syntax, Intrinsic::IntAbs),
+            unary("abs", Intrinsic::IntAbs),
         ),
         documented(
             &["`a` doubled `b` times."],
-            operation(
-                "shl",
-                &["a", "b"],
-                syntax,
-                Intrinsic::IntShl(name("a"), name("b")),
-            ),
+            operation("shl", &["a", "b"], Intrinsic::IntShl(name("a"), name("b"))),
         ),
         documented(
             &["`a` halved `b` times, rounded toward negative — the sign is kept."],
-            operation(
-                "shr",
-                &["a", "b"],
-                syntax,
-                Intrinsic::IntShr(name("a"), name("b")),
-            ),
+            operation("shr", &["a", "b"], Intrinsic::IntShr(name("a"), name("b"))),
         ),
         documented(
             &["The same number as an `Int`."],
-            unary("of_nat", syntax, Intrinsic::NatToInt),
+            unary("of_nat", Intrinsic::NatToInt),
         ),
         documented(
             &["The same number as a `Nat`, under the evidence that it is not negative."],
-            guarded_unary("to_nat", syntax, |int, non_neg| Intrinsic::IntToNat {
+            guarded_unary("to_nat", |int, non_neg| Intrinsic::IntToNat {
                 int,
                 non_neg,
             }),
@@ -332,140 +292,118 @@ fn int_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     ]
 }
 
-fn flt_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn flt_ops() -> Vec<Decl> {
     vec![
-        documented(&["Their sum."], binary("add", syntax, Intrinsic::FltAdd)),
-        documented(
-            &["`b` taken from `a`."],
-            binary("sub", syntax, Intrinsic::FltSub),
-        ),
-        documented(
-            &["Their product."],
-            binary("mul", syntax, Intrinsic::FltMul),
-        ),
-        documented(
-            &["`a` divided by `b`."],
-            binary("div", syntax, Intrinsic::FltDiv),
-        ),
+        documented(&["Their sum."], binary("add", Intrinsic::FltAdd)),
+        documented(&["`b` taken from `a`."], binary("sub", Intrinsic::FltSub)),
+        documented(&["Their product."], binary("mul", Intrinsic::FltMul)),
+        documented(&["`a` divided by `b`."], binary("div", Intrinsic::FltDiv)),
         documented(
             &["The square root of `a`."],
-            unary("sqrt", syntax, Intrinsic::FltSqrt),
+            unary("sqrt", Intrinsic::FltSqrt),
         ),
         documented(
             &["The `Flt` a `Nat` rounds to."],
-            unary("of_nat", syntax, Intrinsic::NatToFlt),
+            unary("of_nat", Intrinsic::NatToFlt),
         ),
         documented(
             &["The `Flt` an `Int` rounds to."],
-            unary("of_int", syntax, Intrinsic::IntToFlt),
+            unary("of_int", Intrinsic::IntToFlt),
         ),
         documented(
             &["What `a` leaves after dividing by `b`."],
-            binary("rem", syntax, Intrinsic::FltRem),
+            binary("rem", Intrinsic::FltRem),
         ),
         documented(
             &["The smaller of the two."],
-            binary("min", syntax, Intrinsic::FltMin),
+            binary("min", Intrinsic::FltMin),
         ),
         documented(
             &["The larger of the two."],
-            binary("max", syntax, Intrinsic::FltMax),
+            binary("max", Intrinsic::FltMax),
         ),
         documented(
             &["Whether the two are equal."],
-            binary("eql", syntax, Intrinsic::FltEql),
+            binary("eql", Intrinsic::FltEql),
         ),
         documented(
             &["Whether `a` is below `b`."],
-            binary("lt", syntax, Intrinsic::FltLt),
+            binary("lt", Intrinsic::FltLt),
         ),
         documented(
             &["Whether `a` is above `b`."],
-            binary("gt", syntax, |a, b| Intrinsic::FltLt(b, a)),
+            binary("gt", |a, b| Intrinsic::FltLt(b, a)),
         ),
         documented(
             &["Whether `a` is below `b` or equal to it."],
-            binary("le", syntax, Intrinsic::FltLe),
+            binary("le", Intrinsic::FltLe),
         ),
         documented(
             &["Whether `a` is above `b` or equal to it."],
-            binary("ge", syntax, |a, b| Intrinsic::FltLe(b, a)),
+            binary("ge", |a, b| Intrinsic::FltLe(b, a)),
         ),
         documented(
             &["`a` with its sign flipped."],
-            unary("neg", syntax, Intrinsic::FltNeg),
+            unary("neg", Intrinsic::FltNeg),
         ),
-        documented(
-            &["`a` without its sign."],
-            unary("abs", syntax, Intrinsic::FltAbs),
-        ),
+        documented(&["`a` without its sign."], unary("abs", Intrinsic::FltAbs)),
         documented(
             &["The greatest whole number at or below `a`."],
-            unary("floor", syntax, |a| {
-                Intrinsic::FltRoundIntegral(Whole::Floor, a)
-            }),
+            unary("floor", |a| Intrinsic::FltRoundIntegral(Whole::Floor, a)),
         ),
         documented(
             &["The least whole number at or above `a`."],
-            unary("ceil", syntax, |a| {
-                Intrinsic::FltRoundIntegral(Whole::Ceil, a)
-            }),
+            unary("ceil", |a| Intrinsic::FltRoundIntegral(Whole::Ceil, a)),
         ),
         documented(
             &["`a` with its fraction dropped, toward zero."],
-            unary("trunc", syntax, |a| {
-                Intrinsic::FltRoundIntegral(Whole::Trunc, a)
-            }),
+            unary("trunc", |a| Intrinsic::FltRoundIntegral(Whole::Trunc, a)),
         ),
         documented(
             &["The whole number nearest `a`, and the even one where it falls halfway."],
-            unary("nearest", syntax, |a| {
+            unary("nearest", |a| {
                 Intrinsic::FltRoundIntegral(Whole::Nearest, a)
             }),
         ),
         documented(
             &["`a` carrying `b`'s sign."],
-            binary("copysign", syntax, Intrinsic::FltCopysign),
+            binary("copysign", Intrinsic::FltCopysign),
         ),
         documented(
             &["The whole part of `a` as a `Nat`, under the evidence that it is not negative."],
-            guarded_unary("to_nat", syntax, |flt, non_neg| Intrinsic::FltToNat {
+            guarded_unary("to_nat", |flt, non_neg| Intrinsic::FltToNat {
                 flt,
                 non_neg,
             }),
         ),
         documented(
             &["The whole part of `a` as an `Int`, under the evidence that it is finite."],
-            guarded_unary("to_int", syntax, |flt, finite| Intrinsic::FltToInt {
-                flt,
-                finite,
-            }),
+            guarded_unary("to_int", |flt, finite| Intrinsic::FltToInt { flt, finite }),
         ),
         documented(
             &["Its eight bytes, least significant first."],
-            unary("to_le_bytes", syntax, Intrinsic::FltToLeBytes),
+            unary("to_le_bytes", Intrinsic::FltToLeBytes),
         ),
         documented(
             &["The number those eight bytes spell, least significant first."],
-            guarded_unary("of_le_bytes", syntax, |bytes, eight_bytes| {
+            guarded_unary("of_le_bytes", |bytes, eight_bytes| {
                 Intrinsic::FltOfLeBytes { bytes, eight_bytes }
             }),
         ),
     ]
 }
 
-fn bytes_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn bytes_ops() -> Vec<Decl> {
     vec![
         documented(
             &["How many it holds."],
-            operation("length", &["b"], syntax, Intrinsic::BytesLen(name("b"))),
+            operation("length", &["b"], Intrinsic::BytesLen(name("b"))),
         ),
         documented(
             &["Whether the two hold the same, in the same order."],
             operation(
                 "eql",
                 &["a", "b"],
-                syntax,
                 Intrinsic::BytesEql(name("a"), name("b")),
             ),
         ),
@@ -474,7 +412,6 @@ fn bytes_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "get",
                 &["b", "i", "ok"],
-                syntax,
                 Intrinsic::BytesGet {
                     bytes: name("b"),
                     index: name("i"),
@@ -488,7 +425,6 @@ fn bytes_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "slice",
                 &["b", "s", "l", "within"],
-                syntax,
                 Intrinsic::BytesSlice {
                     bytes: name("b"),
                     start: name("s"),
@@ -502,7 +438,6 @@ fn bytes_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "replicate",
                 &["count", "x"],
-                syntax,
                 Intrinsic::BytesReplicate {
                     count: name("count"),
                     atom: name("x"),
@@ -514,7 +449,6 @@ fn bytes_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "append",
                 &["b", "x"],
-                syntax,
                 Intrinsic::BytesAppend {
                     bytes: name("b"),
                     element: name("x"),
@@ -526,7 +460,6 @@ fn bytes_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "concat",
                 &["a", "b"],
-                syntax,
                 Intrinsic::BytesConcat {
                     operands: vec![name("a"), name("b")],
                 },
@@ -535,14 +468,13 @@ fn bytes_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     ]
 }
 
-fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn list_ops() -> Vec<Decl> {
     vec![
         documented(
             &["How many it holds."],
             operation(
                 "length",
                 &["T", "a"],
-                syntax,
                 Intrinsic::ListLen {
                     element: name("T"),
                     list: name("a"),
@@ -554,7 +486,6 @@ fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "get",
                 &["T", "a", "i", "ok"],
-                syntax,
                 Intrinsic::ListGet {
                     element: name("T"),
                     list: name("a"),
@@ -569,7 +500,6 @@ fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "slice",
                 &["T", "a", "s", "l", "within"],
-                syntax,
                 Intrinsic::ListSlice {
                     element: name("T"),
                     list: name("a"),
@@ -584,7 +514,6 @@ fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "set",
                 &["T", "a", "i", "x", "ok"],
-                syntax,
                 Intrinsic::ListSet {
                     element: name("T"),
                     list: name("a"),
@@ -599,7 +528,6 @@ fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "append",
                 &["T", "a", "x"],
-                syntax,
                 Intrinsic::ListAppend {
                     element: name("T"),
                     list: name("a"),
@@ -612,7 +540,6 @@ fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "concat",
                 &["T", "a", "b"],
-                syntax,
                 Intrinsic::ListConcat {
                     element: name("T"),
                     operands: vec![name("a"), name("b")],
@@ -624,7 +551,6 @@ fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "map",
                 &["A", "B", "a", "f"],
-                syntax,
                 Intrinsic::ListMap {
                     from: name("A"),
                     to: name("B"),
@@ -642,7 +568,6 @@ fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "fold",
                 &["T", "A", "l", "init", "f"],
-                syntax,
                 Intrinsic::ListFold {
                     element: name("T"),
                     result: name("A"),
@@ -656,27 +581,21 @@ fn list_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
 }
 
 // A latch is made untripped, tripped once and asked whether it is: it holds no value. The cell that holds one, a knot's memo, is introduced only below erasure.
-fn latch_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn latch_ops() -> Vec<Decl> {
     vec![
         documented(
             &["A new latch, not yet tripped."],
-            operation("new", &[], syntax, Intrinsic::Latch),
+            operation("new", &[], Intrinsic::Latch),
         ),
         documented(
             &["Trip `l`: it is tripped from then on, and tripping it again changes nothing."],
-            operation(
-                "trip",
-                &["l"],
-                syntax,
-                Intrinsic::LatchTrip { latch: name("l") },
-            ),
+            operation("trip", &["l"], Intrinsic::LatchTrip { latch: name("l") }),
         ),
         documented(
             &["Whether `l` is tripped."],
             operation(
                 "tripped",
                 &["l"],
-                syntax,
                 Intrinsic::LatchTripped { latch: name("l") },
             ),
         ),
@@ -684,14 +603,13 @@ fn latch_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
 }
 
 // A box always holds one value. `/std/Box` re-exports the three, and writes its `change` and its `update` over `get` and `set` with no wait between.
-fn box_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn box_ops() -> Vec<Decl> {
     vec![
         documented(
             &["A new box holding `v`."],
             operation(
                 "new",
                 &["T", "v"],
-                syntax,
                 Intrinsic::Box {
                     element: name("T"),
                     value: name("v"),
@@ -705,7 +623,6 @@ fn box_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "get",
                 &["T", "b"],
-                syntax,
                 Intrinsic::BoxGet {
                     element: name("T"),
                     target: name("b"),
@@ -719,7 +636,6 @@ fn box_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "set",
                 &["T", "b", "v"],
-                syntax,
                 Intrinsic::BoxSet {
                     element: name("T"),
                     target: name("b"),
@@ -731,14 +647,13 @@ fn box_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
 }
 
 // The monad of the `/sys/Io` type, and nothing else: `Io` owns the sequencing, never the operations. An operation belongs with its subject, not with the type its result wears: what the host performs is a `foreign` declaration of `/std`.
-fn io_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn io_ops() -> Vec<Decl> {
     vec![
         documented(
             &["The description that performs nothing and yields `x`."],
             operation(
                 "pure",
                 &["T", "x"],
-                syntax,
                 Intrinsic::IoPure {
                     result: name("T"),
                     value: name("x"),
@@ -750,7 +665,6 @@ fn io_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "bind",
                 &["A", "B", "m", "f"],
-                syntax,
                 Intrinsic::IoBind {
                     from: name("A"),
                     to: name("B"),
@@ -768,7 +682,6 @@ fn io_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "suspend",
                 &["T", "on", "tripped", "cancel", "rest"],
-                syntax,
                 Intrinsic::IoSuspend {
                     result: name("T"),
                     on: name("on"),
@@ -785,7 +698,6 @@ fn io_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             operation(
                 "advance",
                 &["A", "R", "m", "done", "suspended"],
-                syntax,
                 Intrinsic::IoAdvance {
                     from: name("A"),
                     to: name("R"),
@@ -799,19 +711,19 @@ fn io_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
 }
 
 // The values of the `/sys/Handle` type: the three standard streams.
-fn handle_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+fn handle_ops() -> Vec<Decl> {
     vec![
         documented(
             &["The stream the host feeds the program."],
-            constant("stdin", syntax, Intrinsic::Handle(StdioCodes::STDIN)),
+            constant("stdin", Intrinsic::Handle(StdioCodes::STDIN)),
         ),
         documented(
             &["The stream the program writes its output to."],
-            constant("stdout", syntax, Intrinsic::Handle(StdioCodes::STDOUT)),
+            constant("stdout", Intrinsic::Handle(StdioCodes::STDOUT)),
         ),
         documented(
             &["The stream the program writes its diagnostics to."],
-            constant("stderr", syntax, Intrinsic::Handle(StdioCodes::STDERR)),
+            constant("stderr", Intrinsic::Handle(StdioCodes::STDERR)),
         ),
     ]
 }
@@ -905,57 +817,53 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
         SysModule::carrier(
             "Nat",
             &["The whole numbers from zero up, with no highest."],
-            constant("Nat", syntax, Intrinsic::NatType),
-            items(nat_ops(syntax)),
+            constant("Nat", Intrinsic::NatType),
+            items(nat_ops()),
         ),
         SysModule::carrier(
             "Byte",
             &["A single byte, from zero through 255."],
-            constant("Byte", syntax, Intrinsic::ByteType),
-            items(byte_ops(syntax)),
+            constant("Byte", Intrinsic::ByteType),
+            items(byte_ops()),
         ),
         SysModule::carrier(
             "Int",
             &["The whole numbers, negative and not, with no least and no greatest."],
-            constant("Int", syntax, Intrinsic::IntType),
-            items(int_ops(syntax)),
+            constant("Int", Intrinsic::IntType),
+            items(int_ops()),
         ),
         SysModule::carrier(
             "Flt",
             &["A binary64 floating-point number."],
-            constant("Flt", syntax, Intrinsic::FltType),
-            items(flt_ops(syntax)),
+            constant("Flt", Intrinsic::FltType),
+            items(flt_ops()),
         ),
         SysModule::carrier(
             "Bytes",
             &["A packed run of bytes, written `0x[…]`."],
-            constant("Bytes", syntax, Intrinsic::BytesType),
-            items(bytes_ops(syntax)),
+            constant("Bytes", Intrinsic::BytesType),
+            items(bytes_ops()),
         ),
-        // The propositions `/sys`'s own operations state their preconditions in sit beside the decision they reflect: `Holds` is written beside every bound in the roster, `True` and `False` are it at each decision, and `known_of_holds` takes a proof of it to the bound a node asks for.
+        // The propositions sit beside the decision they reflect: `Holds` at whatever it is handed, and `True` and `False` at each decision.
         SysModule::carrier(
             "Bool",
             &["The two truth values, `true` and `false`."],
-            constant("Bool", syntax, Intrinsic::BoolType),
-            [
-                propositions(syntax),
-                vec![known_of_holds()],
-            ]
-            .concat(),
+            constant("Bool", Intrinsic::BoolType),
+            propositions(syntax),
         ),
         SysModule::carrier(
             "Handle",
             &[
                 "Something the host opened for the program and holds: a file, a socket, a listener, a child process or another of its resources, or one of the three standard streams.",
             ],
-            constant("Handle", syntax, Intrinsic::HandleType),
-            items(handle_ops(syntax)),
+            constant("Handle", Intrinsic::HandleType),
+            items(handle_ops()),
         ),
         SysModule::carrier(
             "List",
             &["A run of values of one type, written `[…]`."],
-            operation("List", &["T"], syntax, Intrinsic::ListType(name("T"))),
-            items(list_ops(syntax)),
+            operation("List", &["T"], Intrinsic::ListType(name("T"))),
+            items(list_ops()),
         ),
         SysModule::carrier(
             "Box",
@@ -964,8 +872,8 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
                 "",
                 "A box is shared, not copied: every copy of a value holding it holds the one box. A change is one box's: two boxes are two places, and changes to them one after the other are seen apart by any branch that runs between them. A value read with `get` and kept across a wait may be stale by the time it is used; a change computed from the value `change` hands its function is not.",
             ],
-            operation("Box", &["T"], syntax, Intrinsic::BoxType(name("T"))),
-            items(box_ops(syntax)),
+            operation("Box", &["T"], Intrinsic::BoxType(name("T"))),
+            items(box_ops()),
         ),
         SysModule::carrier(
             "Io",
@@ -974,17 +882,17 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
                 "",
                 "Holding one performs nothing: a description runs by being the program's tail, so forcing the same one twice does the work twice, and there is no operation taking an `Io(T)` back to a `T`.",
             ],
-            operation("Io", &["T"], syntax, Intrinsic::IoType(name("T"))),
+            operation("Io", &["T"], Intrinsic::IoType(name("T"))),
             // The latch is declared here in place, its type beside the module of its operations, as `True` and `False` are in `Bool`: what a wait waits on that the program itself moves is `Io`'s.
             [
-                items(io_ops(syntax)),
+                items(io_ops()),
                 vec![
                     documented(
                         &["A mark tripped once that stays tripped: what a wait waits on that the program itself moves."],
-                        constant("Latch", syntax, Intrinsic::LatchType),
+                        constant("Latch", Intrinsic::LatchType),
                     )
                     .into_item(),
-                    pub_mod("Latch", items(latch_ops(syntax))),
+                    pub_mod("Latch", items(latch_ops())),
                 ],
             ]
             .concat(),

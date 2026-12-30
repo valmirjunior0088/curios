@@ -1,11 +1,12 @@
 //! The names the compiler knows, each a declaration of `/sys` or of `/std`: the one fill of the [`SyntaxRegistry`], which the prelude's build holds to the declarations.
 
 use crate::{
-    BoundLaws, CharacterSyntax, CmpDerivation, ConceptMethod, ConjunctionSyntax, DerivationSyntax,
-    EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NaturalSyntax, NumberSyntax,
-    OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, ProgramSyntax, ProofSyntax, ReportSyntax,
-    RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+    BoundLaws, BoundedSyntax, CharacterSyntax, CmpDerivation, ConceptMethod, ConjunctionSyntax,
+    DerivationSyntax, EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation,
+    IntegerSyntax, KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NaturalSyntax,
+    NumberSyntax, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, ProgramSyntax, ProofSyntax,
+    ReportSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry,
+    TestSyntax,
 };
 
 /// Each target is stated as its module segments, so no stage has to split a path back apart to learn where the name lives.
@@ -71,7 +72,23 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         true_type: name(&[SYS, "Bool", "True"]),
         false_type: name(&[SYS, "Bool", "False"]),
         holds: name(&[SYS, "Bool", "Holds"]),
-        known_of_holds: name(&[SYS, "Bool", "known_of_holds"]),
+        known_of_holds: name(&[STD, "internal", "known_of_holds"]),
+    },
+    bounded: BoundedSyntax {
+        nat_div: name(&[STD, "Nat", "div"]),
+        nat_rem: name(&[STD, "Nat", "rem"]),
+        nat_to_byte: name(&[STD, "Byte", "of_nat"]),
+        int_div: name(&[STD, "Int", "div"]),
+        int_rem: name(&[STD, "Int", "rem"]),
+        int_to_nat: name(&[STD, "Int", "to_nat"]),
+        flt_to_nat: name(&[STD, "Flt", "to_nat"]),
+        flt_to_int: name(&[STD, "Flt", "to_int"]),
+        flt_of_le_bytes: name(&[STD, "Flt", "of_le_bytes"]),
+        bytes_get: name(&[STD, "Bytes", "get", "get"]),
+        bytes_slice: name(&[STD, "Bytes", "slice", "slice"]),
+        list_get: name(&[STD, "List", "get", "get"]),
+        list_set: name(&[STD, "List", "set", "set"]),
+        list_slice: name(&[STD, "List", "slice", "slice"]),
     },
     equality: EqualitySyntax {
         family: name(&[SYS, "Eq"]),

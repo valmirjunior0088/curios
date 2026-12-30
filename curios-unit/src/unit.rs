@@ -14,7 +14,7 @@ use {
     },
     curios_erase::ErasedUnit,
     curios_lower::PreparedText,
-    curios_surface::{Anchors, Lint, PackageRoot},
+    curios_surface::{Anchors, Lint, PackageRoot, SYNTAX},
     std::{borrow::Cow, cell::OnceCell, collections::BTreeSet, rc::Rc},
 };
 
@@ -529,7 +529,11 @@ impl Unit {
             .and_then(|_| self.places().place(name))
             .and_then(|place| self.core().items[place.item()].definition(name));
 
-        Called::by(name, supplied.as_ref().map(|definition| &definition.body))
+        Called::by(
+            &SYNTAX,
+            name,
+            supplied.as_ref().map(|definition| &definition.body),
+        )
     }
 
     /// This unit as the scope of a unit compiled after it reads one (`curios_elab::Established::placed`): its elaborated module beside the places it keeps for it, the prefixes it claims, what its elaboration concluded of its definitions and what its lowering recorded of each declaration, where a program wrote it.

@@ -1,7 +1,16 @@
-pub use /sys/List/{slice}
-
 use /std/{List, Nat, Eq, prove}
 use /std/Bool/{Holds}
+use /std/internal/{known_of_holds}
+
+--- The `l` elements from `s` on, under the evidence that they end within the length.
+pub def slice(
+    @T: Sort,
+    a: List(T),
+    s: Nat,
+    l: Nat,
+    @within: Holds(s + l <= List/length(a)),
+) -> List(T) =>
+    /sys/List/slice(a, s, l, known_of_holds(within));
 
 -- `slice` recurses on the list, its start and its count together, so `none`, `cons` and `skip` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the list.
 --- A window of nothing: `slice(l, s, 0)` is `[]`.

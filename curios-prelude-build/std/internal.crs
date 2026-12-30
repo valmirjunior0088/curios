@@ -12,7 +12,18 @@ pub mod digits
 --- A number's low bytes, the lowest first or last, a byte at a time, which is what a law reads, and by halves, which is how a long number is written.
 pub mod low_bytes
 
-use /std/{Bytes, Str, List, Option, Io, Path, Proc, Show, rand}
+use /std/{Bool, Bytes, Str, List, Option, Io, Path, Proc, Show, rand}
+use /std/Bool/{Holds}
+
+-- The step every operation that holds a proof crosses by, so the two statements of its bound are met in one place: the operation asks its bound of any family of propositions over `Bool`, and names no declaration to say it. No syntax writes a level, so this is generic in that of the `Prop` it writes, and each use settles at the `Prop` the operation asks at.
+--- What is so of `true` is so of `b`, where `b` holds: the bound an operation of `/sys` asks for, from the claim a declaration of `/std` states, the value carried along the equation the claim is.
+pub def known_of_holds(
+    @b: Bool,
+    h: Holds(b),
+) -> (family: (Bool) -> Prop, value: family(true)) -> family(b) =>
+    (_, value) =>
+        let refl() = h;
+        value;
 
 --- `attempt`, whose failure names `subject`: what an operation handed a path, a program or an address answers, whichever of its steps fails. One on what is open already names nothing.
 pub def naming(

@@ -10,7 +10,7 @@ use {
     },
     crate::{
         BytesSegment, CoreForm, CoreIntrinsic, CoreText, CoreValue, Frame, IntrinsicForm, Literal,
-        NumLit, Numeral, Printable, Rendered, Writer, intrinsic_form, states, sub,
+        NumLit, Numeral, OperationPath, Printable, Rendered, Writer, intrinsic_form, states, sub,
         written_intrinsic,
     },
     curios_common::Span,
@@ -542,13 +542,13 @@ fn called<D: Rendered>(name: &str, operands: Vec<CoreValue<D>>) -> crate::Term<D
     }))
 }
 
-/// How the reader's spelling writes an intrinsic's pieces: each operand as its tree, and each declaration of `/sys` by the path the reader reaches it by.
+/// How the reader's spelling writes an intrinsic's pieces: each operand as its tree, and each declaration by the path the reader reaches it by.
 impl<T: Printable, D: Rendered> Writer<T, D> for Frame<'_, D> {
     fn operand(&self, operand: T) -> Option<crate::Term<D>> {
         Some(sub(operand, *self))
     }
 
-    fn sys(&self, path: &str) -> Option<crate::Term<D>> {
+    fn operation(&self, path: &OperationPath) -> Option<crate::Term<D>> {
         Some(word(self.spelling.intrinsic_symbol(path)))
     }
 }

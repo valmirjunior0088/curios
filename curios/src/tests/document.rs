@@ -385,17 +385,25 @@ fn shown(
     )
 }
 
-/// **An adopted declaration links its carriers and its operations as an authored one does.** `/sys` is typed by core's table, so its types and preconditions hold intrinsic nodes rather than names. The printer writes each node through core's one table of how an intrinsic is written, naming every declaration it builds on by its path, so the card marks each one and the page links it.
+/// **An adopted declaration links its carriers as an authored one does.** `/sys` is typed by core's table, so its types hold intrinsic nodes rather than names. The printer writes each node through core's one table of how an intrinsic is written, naming every declaration it builds on by its path, so the card marks each one and the page links it.
 #[test]
-fn an_adopted_signature_marks_its_carriers_and_operations() {
+fn an_adopted_signature_marks_its_carriers() {
     let documentation = standard_library();
 
     let (_, tripped) = shown(&documentation, "/std/Io/Latch", "tripped");
     assert_eq!(tripped, ["/std/Io/Latch", "/std/Io", "/std/Bool"]);
+}
 
-    // A precondition reads as a report reads it: an operator where the surface writes one, a call of the declaration where it does not.
+/// The page of an operation that holds a proof shows the claim a program meets, by the operator it is written with and each name linked, and nothing of the bound core states: the declaration is the library's, so no page calls it the compiler's own.
+#[test]
+fn a_bounded_operation_shows_the_claim_a_program_meets() {
+    let documentation = standard_library();
+
     let (text, get) = shown(&documentation, "/std/Bytes", "get");
-    assert!(text.contains("(i < "), "{text}");
+    assert_eq!(
+        text,
+        "pub def get(b: Bytes, i: Nat, @ok: Holds(i < Bytes/length(b))) -> Byte"
+    );
     assert_eq!(
         get,
         [
@@ -407,7 +415,6 @@ fn an_adopted_signature_marks_its_carriers_and_operations() {
         ]
     );
 
-    // Core states a decision no comparison is by the match `!=` or `&&` unfolds to, and a page writes the operator.
     let (text, _) = shown(&documentation, "/std/Nat", "div");
     assert!(text.contains("(b != 0)"), "{text}");
     let (text, _) = shown(&documentation, "/std/Flt", "to_nat");
@@ -575,11 +582,6 @@ fn an_adopted_signature_spells_its_names_below_their_root() {
     assert_eq!(trip, "pub def trip(l: Io/Latch) -> Io({})");
     let (tripped, _) = shown(&documentation, "/std/Io/Latch", "tripped");
     assert_eq!(tripped, "pub def tripped(l: Io/Latch) -> Io(Bool)");
-    let (get, _) = shown(&documentation, "/std/Bytes", "get");
-    assert_eq!(
-        get,
-        "pub def get(b: Bytes, i: Nat, @ok: Bool/Holds(i < Bytes/length(b))) -> Byte"
-    );
 
     let in_full = documentation
         .modules

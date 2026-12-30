@@ -1,9 +1,18 @@
 pub use /sys/{def Byte}
-pub use /sys/Byte/{of_nat, to_nat, below}
+pub use /sys/Byte/{to_nat}
 
 use /std/{Ordering, Nat, Bool, Char, Str, Show, Spell, Hash, Eq, prove}
 use /std/ops/{Cmp, Ord, Eql, And, Or}
-use /std/Bool/{Holds}
+use /std/Bool/{True, Holds}
+use /std/internal/{known_of_holds}
+
+--- The same number as a `Byte`, under the evidence that it is below `256`.
+pub def of_nat(a: Nat, @ok: Holds(a < 256)) -> Byte =>
+    /sys/Byte/of_nat(a, known_of_holds(ok));
+
+--- That a byte's number is below `256`: the evidence `of_nat` takes, of any byte.
+pub def below(a: Byte) -> Holds(to_nat(a) < 256) =>
+    /sys/Byte/below(a)(Holds, True/qed());
 
 --- Whether the two are equal.
 pub def eql(a: Byte, b: Byte) -> Bool =>

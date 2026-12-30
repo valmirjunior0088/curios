@@ -1,7 +1,7 @@
 mod tests
 
 pub use /sys/{def Nat}
-pub use /sys/Nat/{succ, div, rem, ge}
+pub use /sys/Nat/{succ, ge}
 
 --- A sum, which brings a successor out of either operand, and its laws.
 pub mod add
@@ -126,12 +126,21 @@ mod linear
 use /std/{Str, Option, Char, Bool, Show, Spell, Hash, Eq, Byte, Bytes, prove}
 use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
 use /std/Bool/{True, Holds}
+use /std/internal/{known_of_holds}
 
 --- That `n` is not zero, decided — what `/` and `%` on `Nat` ask of a divisor, as `Int`'s do of theirs.
 ---
 --- A law that states a quotient or a remainder asks this of its divisor too, so each division it states holds the proof it was handed. Handed `0 < n`, each would hold one written from it.
 pub def NonZero(n: Nat) -> Prop =>
     Holds(n != 0);
+
+--- `a` divided by `b`, rounded down, under the evidence that `b` is not zero.
+pub def div(a: Nat, b: Nat, @ok: Holds(b != 0)) -> Nat =>
+    /sys/Nat/div(a, b, known_of_holds(ok));
+
+--- What `a` leaves after dividing by `b`, under the evidence that `b` is not zero.
+pub def rem(a: Nat, b: Nat, @ok: Holds(b != 0)) -> Nat =>
+    /sys/Nat/rem(a, b, known_of_holds(ok));
 
 satisfy Eql(Nat) {
     eql = eql,

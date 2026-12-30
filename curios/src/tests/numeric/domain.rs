@@ -1,6 +1,6 @@
 //! A bounded operation's domain, pinned at its edge: the nearest operand inside compiles, and the nearest outside is refused where it is written, for its bound.
 //!
-//! **A pair per bound, because `/sys` states none of its own.** Each `/sys` declaration's bound is read off `Intrinsic::signature`, so a row that drew its edge one off — `<=` where `<` was meant — would be copied into the declaration faithfully and admit the operand. A second spelling of the row could only say that two spellings agree; a program on each side of the edge says what the bound means.
+//! **A pair per bound, because two spellings that agree may both be wrong.** `/sys` reads each bound off `Intrinsic::signature`, and `/std` states the claim a program meets, which the build holds to the row by certifying the function that hands it on. A row that drew its edge one off — `<=` where `<` was meant — would be refused only until the claim followed it; a program on each side of the edge says what the bound means.
 
 use {crate::test_support::*, curios_common::fill};
 

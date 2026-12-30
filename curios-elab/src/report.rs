@@ -30,8 +30,8 @@ use {
     },
     curios_rules::{By, Undescended},
     curios_surface::{
-        InModule, Lowered, Method, Node, Spelling, Transient, carrier_former, embed,
-        operation_declared, syn_call, written_operator,
+        InModule, Lowered, Method, Node, Spelling, SyntaxRegistry, Transient, carrier_former,
+        embed, operation_declared, syn_call, written_operator,
     },
     std::{
         collections::{BTreeMap, HashMap, HashSet},
@@ -344,7 +344,7 @@ fn given_instead(
         return None;
     }
     let pure = Intrinsic::io_pure(inferred.clone(), inferred.clone());
-    let pure = operation_declared(&pure, reporting.syntax().roots.sys)
+    let pure = operation_declared(&pure, &reporting.syntax())
         .filter(|pure| reporting.reader_writes(pure))?;
 
     answers(reporting, expected, inferred).then_some(Given::Answer(pure))
@@ -670,7 +670,7 @@ fn constructs(context: &Context, head: &HeadKey, function: &Global) -> bool {
 fn beside_type(context: &mut Context, head: &HeadKey) -> InModule {
     let former = match head {
         HeadKey::Nominal(name) => Some(*name),
-        carrier => carrier_former(context.syntax().roots.sys, carrier),
+        carrier => carrier_former(&context.syntax(), carrier),
     };
     let Some(former) = former else {
         return InModule::default();
@@ -1352,7 +1352,7 @@ fn negates_by_operator(reporting: &mut Reporting, spelling: &Spelling, call: &Te
         && written_operator(&written(reporting, call), spelling).is_some()
 }
 
-/// The definition `call` is a call of, where reaching `reached` from it unfolded that definition — `reached` being `None` where a step opened it — named as a report writes it: a local definition by its variable, and a declaration by its instance where it is one a program defines: no family, structure or constructor, whose unfolding is what it names, no operation of `/sys`, and no witness, which no path its reader writes names, nor what a report writes by an operator, as it does the `Bool/not` of an `a != b`. A call `reached` still is a call of was not unfolded.
+/// The definition `call` is a call of, where reaching `reached` from it unfolded that definition — `reached` being `None` where a step opened it — named as a report writes it: a local definition by its variable, and a declaration by its instance where it is one a program defines: no family, structure or constructor, whose unfolding is what it names, no operation of the language, by its declaration in `/sys` or by the one that stands for it ([`BoundedSyntax`](curios_surface::BoundedSyntax)), and no witness, which no path its reader writes names, nor what a report writes by an operator, as it does the `Bool/not` of an `a != b`. A call `reached` still is a call of was not unfolded.
 fn unfolded_name(
     context: &mut Reporting,
     spelling: &Spelling,
@@ -1389,10 +1389,11 @@ fn unfolded_name(
     let made = context.constructed(&instance.name).is_some()
         || context.induct_decl(&instance.name).is_some()
         || context.struct_decl(&instance.name).is_some();
-    let sys = Qualifier::from([context.syntax().roots.sys]);
+    let SyntaxRegistry { roots, bounded, .. } = context.syntax();
+    let operation = name.scope().is_within(&Qualifier::from([roots.sys]))
+        || bounded.operation(&instance.name).is_some();
 
-    (!made && !name.scope().is_within(&sys))
-        .then(|| Term::instance(instance.name, Universes::default()))
+    (!made && !operation).then(|| Term::instance(instance.name, Universes::default()))
 }
 
 /// The member `name` of the group being elaborated as a report names it: a witness, which has no name a reader knows, by the type its declaration states.

@@ -3,13 +3,12 @@
 //! Split from the roster itself so that `sys_module.rs` reads as *what `/sys` declares* and this reads as *how a declaration is built*. Nothing here knows what is in the roster; everything here is a shape. Its sibling `helpers.rs` sits one rung below: that builds terms, this builds declarations out of them.
 
 use {
-    super::{Projection, absolute, applied, intrinsic, name, projection},
+    super::{Projection, intrinsic, name, projection},
     curios_common::Plicity,
     curios_surface::{
         DefSignature, Doc, FuncSignature, FuncSugarParam, GroupItem, Intrinsic, Module, Name,
-        Pattern, SyntaxRegistry, Term, TopDef, TopItem, TopMod, TopUse, UseGroup,
+        Pattern, Term, TopDef, TopItem, TopMod, TopUse, UseGroup,
     },
-    std::convert::Infallible,
 };
 
 /// Whether a `/sys` declaration is a constant or a function: stated where the declaration is written, and never read off how many parameters it has.
@@ -179,41 +178,16 @@ pub fn pub_fn_marked(
 ///
 /// **An entry states what is its own, and nothing the table gives.** Its label, the names its parameters take and the node are the roster's, and which node a name builds is a decision: `gt` is `lt` mirrored, and `Flt/of_nat` rounds ties to even. Each parameter's type and plicity, every bound and the result are `Intrinsic::signature`'s, read by [`projection`], so an entry cannot state a type the table does not.
 ///
-/// A proof parameter is an operand like any other, which is what carries its bound into Core: the node holds what `known_of_holds` makes of the proof, and the certifier re-checks it against the same row this declaration's type was read from. An operation that hands its bound back is that bound at `Holds`, from the proof of `True`.
-pub fn operation(label: &str, params: &[&str], syntax: &SyntaxRegistry, node: Intrinsic) -> Decl {
+/// A proof parameter is an operand like any other, which is what carries its bound into Core: the node holds the proof as it was handed, and the certifier re-checks it against the same row this declaration's type was read from.
+pub fn operation(label: &str, params: &[&str], node: Intrinsic) -> Decl {
     let Some(Projection {
         params: telescope,
         output,
-        bound,
-    }) = projection(params, &node, syntax)
+    }) = projection(params, &node)
     else {
         panic!(
             "core's table types no declaration for `{label}`: an operand is not one of its parameters, or a type it states has no surface reading"
         );
-    };
-    let body = match bound {
-        Some((decision, Some(index))) => {
-            let proof = name(params[index]);
-            let known = applied(
-                absolute(&syntax.proof.known_of_holds.authored()),
-                vec![decision, proof.clone()],
-            );
-            let Ok(node) = node.try_map(&mut |operand: &Term| {
-                Ok::<_, Infallible>(match *operand == proof {
-                    true => known.clone(),
-                    false => operand.clone(),
-                })
-            });
-
-            intrinsic(node)
-        }
-        Some((_, None)) => {
-            let family = absolute(&syntax.proof.holds.authored());
-            let value = applied(absolute(&syntax.proof.true_qed.authored()), Vec::new());
-
-            applied(intrinsic(node), vec![family, value])
-        }
-        None => intrinsic(node),
     };
 
     Decl {
@@ -232,13 +206,13 @@ pub fn operation(label: &str, params: &[&str], syntax: &SyntaxRegistry, node: In
                 .collect(),
         ),
         output,
-        body,
+        body: intrinsic(node),
     }
 }
 
 /// A constant that is one intrinsic node of no operands, typed by what core's table says of that node: a type the calculus builds in, or a value it names.
-pub fn constant(label: &str, syntax: &SyntaxRegistry, node: Intrinsic) -> Decl {
-    let Some(Projection { output, .. }) = projection(&[], &node, syntax) else {
+pub fn constant(label: &str, node: Intrinsic) -> Decl {
+    let Some(Projection { output, .. }) = projection(&[], &node) else {
         panic!(
             "core's table types no declaration for `{label}`: a type it states has no surface reading"
         );
@@ -247,36 +221,23 @@ pub fn constant(label: &str, syntax: &SyntaxRegistry, node: Intrinsic) -> Decl {
     pub_def(label, output, intrinsic(node))
 }
 
-pub fn unary(label: &str, syntax: &SyntaxRegistry, ctor: impl FnOnce(Term) -> Intrinsic) -> Decl {
-    operation(label, &["a"], syntax, ctor(name("a")))
+pub fn unary(label: &str, ctor: impl FnOnce(Term) -> Intrinsic) -> Decl {
+    operation(label, &["a"], ctor(name("a")))
 }
 
-pub fn binary(
-    label: &str,
-    syntax: &SyntaxRegistry,
-    ctor: impl FnOnce(Term, Term) -> Intrinsic,
-) -> Decl {
-    operation(label, &["a", "b"], syntax, ctor(name("a"), name("b")))
+pub fn binary(label: &str, ctor: impl FnOnce(Term, Term) -> Intrinsic) -> Decl {
+    operation(label, &["a", "b"], ctor(name("a"), name("b")))
 }
 
 // An operation whose last operand is the proof of its bound.
-pub fn guarded_unary(
-    label: &str,
-    syntax: &SyntaxRegistry,
-    ctor: fn(Term, Term) -> Intrinsic,
-) -> Decl {
-    operation(label, &["a", "ok"], syntax, ctor(name("a"), name("ok")))
+pub fn guarded_unary(label: &str, ctor: fn(Term, Term) -> Intrinsic) -> Decl {
+    operation(label, &["a", "ok"], ctor(name("a"), name("ok")))
 }
 
-pub fn guarded_binary(
-    label: &str,
-    syntax: &SyntaxRegistry,
-    ctor: fn(Term, Term, Term) -> Intrinsic,
-) -> Decl {
+pub fn guarded_binary(label: &str, ctor: fn(Term, Term, Term) -> Intrinsic) -> Decl {
     operation(
         label,
         &["a", "b", "ok"],
-        syntax,
         ctor(name("a"), name("b"), name("ok")),
     )
 }

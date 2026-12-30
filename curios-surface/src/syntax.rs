@@ -6,7 +6,11 @@
 //!
 //! What a slot may name is the language, by its kind: a syntax form's concept and its method; a concept that holds the forms' laws and a field of it, which the elaborator cites through the witness at the carrier, so no law of `Nat`'s or `Int`'s operators is a slot; a constant of the logic; and a declaration a literal, a test, a report or a derived witness is built of. No slot's type forbids a path, the logic's constants and the types a literal denotes being paths themselves: `curios-prelude`'s build holds each field slot to a field of its concept, as it holds every other slot to a declaration. The theorems named by path are the cases of `Int`'s `abs` ([`IntegerSyntax`]) and the lemmas a derived witness's body applies.
 
-use curios_common::{Authored, InfixOp, Qualifier};
+use {
+    crate::BoundedOperation,
+    curios_common::{Authored, InfixOp, Qualifier},
+    curios_core::Global,
+};
 
 /// One compiler-known name, stated as its module segments.
 ///
@@ -62,6 +66,7 @@ pub struct SyntaxRegistry {
     pub character: CharacterSyntax,
     pub string: StringSyntax,
     pub proof: ProofSyntax,
+    pub bounded: BoundedSyntax,
     pub equality: EqualitySyntax,
     pub conjunction: ConjunctionSyntax,
     pub test: TestSyntax,
@@ -92,6 +97,7 @@ impl SyntaxRegistry {
             character,
             string,
             proof,
+            bounded,
             equality,
             conjunction,
             test,
@@ -111,6 +117,7 @@ impl SyntaxRegistry {
             .chain(character.targets())
             .chain(string.targets())
             .chain(proof.targets())
+            .chain(bounded.targets())
             .chain(equality.targets())
             .chain(conjunction.targets())
             .chain(test.targets())
@@ -122,7 +129,7 @@ impl SyntaxRegistry {
 
     /// Every registered concept method, for the prelude build's field check. A concept can exist under the registered name and still not declare the field the compiler projects, which is the drift a presence check alone cannot see.
     ///
-    /// Only seven groups hold concept methods; the other ten are bound and discarded rather than elided with `..`, so a group added with methods of its own cannot quietly miss this check.
+    /// Only seven groups hold concept methods; the other eleven are bound and discarded rather than elided with `..`, so a group added with methods of its own cannot quietly miss this check.
     pub fn concept_methods(self) -> impl Iterator<Item = ConceptMethod> {
         let rows = self
             .derivation_rows()
@@ -139,6 +146,7 @@ impl SyntaxRegistry {
             character: _,
             string: _,
             proof: _,
+            bounded: _,
             equality: _,
             conjunction: _,
             test: _,
@@ -396,7 +404,101 @@ impl StringSyntax {
     }
 }
 
-/// The proof vocabulary the compiler writes into terms it builds itself: the inhabitant it supplies for a discharged obligation, and the propositions it states as preconditions on `/sys`'s partial-looking operations.
+/// The declaration a program calls each operation that holds the proof of its bound by: `/sys` declares the operation at the bound core's table states, in function types and of no declaration, and `/std` declares over it the function that states the bound as a program reads it, `Holds` of the decision, and hands the operation the proof across [`ProofSyntax::known_of_holds`].
+///
+/// A report writes the operation by it, and a law of one is a law of the other: a call of either is handed the operation's operands in their order, the proof last.
+#[derive(Debug, Clone, Copy)]
+pub struct BoundedSyntax {
+    pub nat_div: SyntaxName,
+    pub nat_rem: SyntaxName,
+    pub nat_to_byte: SyntaxName,
+    pub int_div: SyntaxName,
+    pub int_rem: SyntaxName,
+    pub int_to_nat: SyntaxName,
+    pub flt_to_nat: SyntaxName,
+    pub flt_to_int: SyntaxName,
+    pub flt_of_le_bytes: SyntaxName,
+    pub bytes_get: SyntaxName,
+    pub bytes_slice: SyntaxName,
+    pub list_get: SyntaxName,
+    pub list_set: SyntaxName,
+    pub list_slice: SyntaxName,
+}
+
+impl BoundedSyntax {
+    fn targets(self) -> impl Iterator<Item = SyntaxName> {
+        self.rows().into_iter().map(|(_, declared)| declared)
+    }
+
+    /// Each of the operations beside the declaration it is called by.
+    pub fn rows(self) -> [(BoundedOperation, SyntaxName); 14] {
+        let Self {
+            nat_div,
+            nat_rem,
+            nat_to_byte,
+            int_div,
+            int_rem,
+            int_to_nat,
+            flt_to_nat,
+            flt_to_int,
+            flt_of_le_bytes,
+            bytes_get,
+            bytes_slice,
+            list_get,
+            list_set,
+            list_slice,
+        } = self;
+
+        [
+            (BoundedOperation::NatDiv, nat_div),
+            (BoundedOperation::NatRem, nat_rem),
+            (BoundedOperation::NatToByte, nat_to_byte),
+            (BoundedOperation::IntDiv, int_div),
+            (BoundedOperation::IntRem, int_rem),
+            (BoundedOperation::IntToNat, int_to_nat),
+            (BoundedOperation::FltToNat, flt_to_nat),
+            (BoundedOperation::FltToInt, flt_to_int),
+            (BoundedOperation::FltOfLeBytes, flt_of_le_bytes),
+            (BoundedOperation::BytesGet, bytes_get),
+            (BoundedOperation::BytesSlice, bytes_slice),
+            (BoundedOperation::ListGet, list_get),
+            (BoundedOperation::ListSet, list_set),
+            (BoundedOperation::ListSlice, list_slice),
+        ]
+    }
+
+    /// The declaration `operation` is called by.
+    pub fn declared(&self, operation: BoundedOperation) -> SyntaxName {
+        match operation {
+            BoundedOperation::NatDiv => self.nat_div,
+            BoundedOperation::NatRem => self.nat_rem,
+            BoundedOperation::NatToByte => self.nat_to_byte,
+            BoundedOperation::IntDiv => self.int_div,
+            BoundedOperation::IntRem => self.int_rem,
+            BoundedOperation::IntToNat => self.int_to_nat,
+            BoundedOperation::FltToNat => self.flt_to_nat,
+            BoundedOperation::FltToInt => self.flt_to_int,
+            BoundedOperation::FltOfLeBytes => self.flt_of_le_bytes,
+            BoundedOperation::BytesGet => self.bytes_get,
+            BoundedOperation::BytesSlice => self.bytes_slice,
+            BoundedOperation::ListGet => self.list_get,
+            BoundedOperation::ListSet => self.list_set,
+            BoundedOperation::ListSlice => self.list_slice,
+        }
+    }
+
+    /// The operation `name` is called for, where it is one of these.
+    pub fn operation(&self, name: &Global) -> Option<BoundedOperation> {
+        let segments = name.authored()?.segments();
+
+        self.rows()
+            .into_iter()
+            .find(|(_, declared)| declared.segments.iter().eq(segments))
+            .map(|(operation, _)| operation)
+    }
+}
+
+/// The proof vocabulary the compiler writes into terms it builds itself: the inhabitant it supplies for a discharged obligation, and the propositions it states the bound of an operation by.
 #[derive(Debug, Clone, Copy)]
 pub struct ProofSyntax {
     pub true_qed: SyntaxName,
@@ -406,9 +508,9 @@ pub struct ProofSyntax {
     pub false_type: SyntaxName,
     /// The reflection of a decided comparison into a proposition — `Holds(b)`, the equation of `b` with `true`, whose two sides are one on a refined scrutinee, and that is what lets an obligation be discharged without a written proof.
     ///
-    /// **Every bound a declaration of `/sys` states is this one of a decision, rather than a proposition of its own.** The decision is a term core's table already builds (`Signature::decision`), so naming four separate propositions — `Lt`, `Le`, `NonZero`, `NonNeg` — would make the roster reach into a root above it for what it can spell itself.
+    /// **Every declaration that stands for an operation states its bound as this one of a decision** ([`BoundedSyntax`]), the decision core's table builds (`Signature::decision`).
     pub holds: SyntaxName,
-    /// The step from a proof of `Holds(b)` to the bound an intrinsic operation asks for of `b`, which core states in its own function types and by no declaration: what a declaration of `/sys` makes of the proof its call hands it, and what a report reads that proof back through.
+    /// The step from a proof of `Holds(b)` to the bound an intrinsic operation asks for of `b`, which core states in its own function types and by no declaration: what a declaration that stands for one ([`BoundedSyntax`]) makes of the proof its call hands it, and what a report reads that proof back through.
     pub known_of_holds: SyntaxName,
 }
 

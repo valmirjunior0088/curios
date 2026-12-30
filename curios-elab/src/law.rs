@@ -13,7 +13,7 @@ use {
         Apply, Build, Field, Free, Func, FuncType, Global, HeadKey, Instance, Intrinsic, Nat, Proj,
         Sequence, Subterm, Term,
     },
-    curios_surface::{Lowered, embed},
+    curios_surface::{BoundedOperation, Lowered, SyntaxRegistry, embed},
     std::{collections::HashSet, ops::Range},
 };
 
@@ -52,6 +52,26 @@ impl RunOperation {
             Intrinsic::BytesReplicate { .. } => Self::BytesReplicate,
             Intrinsic::BytesConcat { .. } => Self::BytesConcat,
             _ => return None,
+        })
+    }
+
+    /// The operation over runs `operation` is, where it is one.
+    fn of_bounded(operation: BoundedOperation) -> Option<Self> {
+        Some(match operation {
+            BoundedOperation::BytesGet => Self::BytesGet,
+            BoundedOperation::BytesSlice => Self::BytesSlice,
+            BoundedOperation::ListGet => Self::ListGet,
+            BoundedOperation::ListSet => Self::ListSet,
+            BoundedOperation::ListSlice => Self::ListSlice,
+            BoundedOperation::NatDiv
+            | BoundedOperation::NatRem
+            | BoundedOperation::NatToByte
+            | BoundedOperation::IntDiv
+            | BoundedOperation::IntRem
+            | BoundedOperation::IntToNat
+            | BoundedOperation::FltToNat
+            | BoundedOperation::FltToInt
+            | BoundedOperation::FltOfLeBytes => return None,
         })
     }
 
@@ -99,15 +119,22 @@ pub enum Called {
 }
 
 impl Called {
-    /// What a call of `name` calls, `supplied` being the body of its declaration where a root the compiler supplies holds it, which is the operation it is of, and none where an author wrote it.
-    pub fn by(name: &Global, supplied: Option<&Term>) -> Self {
-        let operation = supplied.and_then(|body| match &**body {
+    /// What a call of `name` calls, `supplied` being the body of its declaration where a root the compiler supplies holds it, which is the operation it is of, and none where an author wrote it: the function `name` is then, unless it stands for an operation that holds a proof ([`BoundedSyntax`](curios_surface::BoundedSyntax)).
+    pub fn by(syntax: &SyntaxRegistry, name: &Global, supplied: Option<&Term>) -> Self {
+        let of_body = |body: &Term| match &**body {
             Subterm::Func(Func { telescope }) => match &**telescope.terminal() {
                 Subterm::Intrinsic(node) => RunOperation::of(node),
                 _ => None,
             },
             _ => None,
-        });
+        };
+        let operation = match supplied {
+            Some(body) => of_body(body),
+            None => syntax
+                .bounded
+                .operation(name)
+                .and_then(RunOperation::of_bounded),
+        };
 
         operation.map_or(Self::Declared(*name), Self::Operation)
     }
@@ -122,7 +149,7 @@ struct Call {
 }
 
 impl Call {
-    /// The call `term` is. An operation is one whether it stands as its node or as the declaration of it a program calls.
+    /// The call `term` is. An operation is one whether it stands as its node or as the declaration of it a program calls, which is handed what the node holds in the order the node holds it ([`BoundedSyntax`](curios_surface::BoundedSyntax)).
     fn of(context: &Context, term: &Term) -> Option<Self> {
         let (head, arguments) = match &**term {
             Subterm::Intrinsic(node) => return Self::of_node(context, node),
@@ -143,6 +170,20 @@ impl Call {
                 Subterm::Intrinsic(node) => Self::of_node(context, node),
                 _ => None,
             };
+        }
+
+        if let Some(operation) = context.syntax().bounded.operation(name) {
+            let operation = RunOperation::of_bounded(operation)?;
+            // The proof stands after the values. A call handed anything else is of a declaration being rewritten, and typing refuses one of the two.
+            if handed.len() != operation.values().end + 1 {
+                return None;
+            }
+
+            return Some(Self {
+                called: Called::Operation(operation),
+                handed,
+                values: operation.values().collect(),
+            });
         }
 
         Some(Self {

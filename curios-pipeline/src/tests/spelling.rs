@@ -253,7 +253,7 @@ fn a_re_export_of_the_readers_own_module_is_spelled_bare_only_below_its_use() {
     });
 }
 
-/// Every declaration of `/sys` the intrinsic table writes a node by ([`intrinsic_form`]) that a reader at a program's root reaches by no name, read off the nodes `/sys`'s own declarations are built of, each as a report prints it with its proof left out, with its proof stated, and by its call where a premise answers its operator. A program names `/sys` by no path, so it reaches one through what `/std` re-exports of it, and a report showing a node whose declaration it reaches by none declines its term.
+/// Every declaration the intrinsic table writes a node by ([`intrinsic_form`]), one of `/sys` or one of `/std` that stands for it, that a reader at a program's root reaches by no name, read off the nodes `/sys`'s own declarations are built of, each as a report prints it with its proof left out, with its proof stated, and by its call where a premise answers its operator. A program names `/sys` by no path, so it reaches one through what `/std` re-exports of it, and a report showing a node whose declaration it reaches by none declines its term.
 fn intrinsics_unreached_from_the_root() -> Vec<String> {
     with_prelude(|prelude| {
         let system = prelude.first().expect("`/sys` is the prelude's first root");
@@ -275,7 +275,9 @@ fn intrinsics_unreached_from_the_root() -> Vec<String> {
                                     }
                                     IntrinsicForm::Call { path, .. }
                                     | IntrinsicForm::Proved { path, .. } => {
-                                        written.insert(intrinsic_global(SYNTAX.roots.sys, &path));
+                                        written.insert(
+                                            path.declared(SYNTAX.roots.sys, &SYNTAX.bounded),
+                                        );
                                     }
                                     _ => {}
                                 }
@@ -306,7 +308,8 @@ fn intrinsics_unreached_from_the_root() -> Vec<String> {
 }
 
 /// The declarations of `/sys` a report writes an intrinsic by and a reader at a program's root reaches by no name: `/std` calls each only inside a declaration of its own that does more than name it.
-const UNREACHED_INTRINSICS: [&str; 6] = [
+const UNREACHED_INTRINSICS: [&str; 7] = [
+    "/sys/Byte/below",
     "/sys/Handle/Handle",
     "/sys/Handle/stderr",
     "/sys/Handle/stdin",

@@ -183,6 +183,37 @@ fn a_law_is_read_with_the_facts_in_scope() {
     refused(&pushed("q.served + 2"));
 }
 
+/// A law of an operation that holds a proof is found wherever a call of it stands: where a program writes one, and where a function answers one, which the search opens to the operation itself. What is asked of an index past what the law states is refused either way.
+#[test]
+fn a_law_of_a_bounded_operation_is_found_where_a_function_answers_it() {
+    for (run, answer, length, get, slice) in [
+        ("List(Nat)", "Nat", "List/length", "List/get", "List/slice"),
+        ("Bytes", "Byte", "Bytes/length", "Bytes/get", "Bytes/slice"),
+    ] {
+        for window in [slice, "part"] {
+            let read = |at: &str| {
+                fill!(
+                    r#"
+                    def part(l: ${run}, s: Nat, n: Nat, @w: Holds(s + n <= ${length}(l))) -> ${run} => ${slice}(l, s, n);
+                    def f(l: ${run}, s: Nat, n: Nat, j: Nat, @w: Holds(s + n <= ${length}(l)), @at: Holds(j < n)) -> ${answer} =>
+                        ${get}(${window}(l, s, n), ${at});
+                    "#,
+                    run,
+                    answer,
+                    length,
+                    get,
+                    slice,
+                    window,
+                    at
+                )
+            };
+
+            proved(&read("j"));
+            refused(&read("j + 1"));
+        }
+    }
+}
+
 /// A refusal names the law it read, once, as the equation it states, and an unknown that is a call over a call it applied none to, whether or not a law of the two is published. A law of the program's own is none it applies until a line names it.
 #[test]
 fn a_refusal_says_which_law_it_read_and_which_call_it_applied_none_to() {

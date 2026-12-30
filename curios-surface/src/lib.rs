@@ -9,12 +9,12 @@
 
 mod syntax;
 pub use syntax::{
-    BoundLaws, CharacterSyntax, CmpDerivation, ConceptMethod, ConjunctionSyntax, Derivation,
-    DerivationSyntax, EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation,
-    IntegerSyntax, KeyDerivation, LiftSyntax, LinearSyntax, MethodForm, MonadSyntax, NaturalSyntax,
-    NumberSyntax, OperatorMethod, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws,
-    ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation, StringSyntax,
-    SyntaxName, SyntaxRegistry, TestSyntax,
+    BoundLaws, BoundedSyntax, CharacterSyntax, CmpDerivation, ConceptMethod, ConjunctionSyntax,
+    Derivation, DerivationSyntax, EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax,
+    HashDerivation, IntegerSyntax, KeyDerivation, LiftSyntax, LinearSyntax, MethodForm,
+    MonadSyntax, NaturalSyntax, NumberSyntax, OperatorMethod, OperatorSyntax, OptionSyntax,
+    OrdDerivation, OrdLaws, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation,
+    StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 mod registry;
@@ -97,10 +97,11 @@ pub use from_core::{left_to_elaboration, written_operator, written_pattern};
 mod spelling;
 use spelling::*;
 pub use spelling::{
-    DisplayNames, Faithful, FaithfulUniverse, FormScope, IntrinsicForm, IntrinsicOperand,
-    LiteralEntry, Minting, ReaderNames, ReaderPosition, Rename, Shorten, Spellable, Spelled,
-    Spelling, build_rename, carrier_former, display_names, intrinsic_call, intrinsic_form,
-    intrinsic_former, intrinsic_global, is_literal_one, operation_declared,
+    BoundedOperation, DisplayNames, Faithful, FaithfulUniverse, FormScope, IntrinsicForm,
+    IntrinsicOperand, LiteralEntry, Minting, OperationPath, ReaderNames, ReaderPosition, Rename,
+    Shorten, Spellable, Spelled, Spelling, build_rename, carrier_former, display_names,
+    intrinsic_call, intrinsic_form, intrinsic_former, intrinsic_global, is_literal_one,
+    operation_declared,
 };
 
 mod wire;

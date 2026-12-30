@@ -17,8 +17,8 @@ def /Cut: (
             #BytesConcat([0x[0], #BytesAppend(0x[], k), t]),
             n,
             1,
-            (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(
-                #NatLe(#NatAdd(n, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t]))),
+            (#{universes = {levels = [0]}} /std/internal/known_of_holds)(
+                @#NatLe(#NatAdd(n, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t]))),
                 w));
 
 def /Claim: (v: #BytesType) -> Prop =

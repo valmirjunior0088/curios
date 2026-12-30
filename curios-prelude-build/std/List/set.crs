@@ -1,7 +1,10 @@
-pub use /sys/List/{set}
-
 use /std/{List, Nat, Eq, prove}
 use /std/Bool/{Holds}
+use /std/internal/{known_of_holds}
+
+--- `a` with `x` at `i`, under the evidence that `i` is within the length.
+pub def set(@T: Sort, a: List(T), i: Nat, x: T, @ok: Holds(i < List/length(a))) -> List(T) =>
+    /sys/List/set(a, i, x, known_of_holds(ok));
 
 -- `set` recurses on the list and the index, so `head` and `tail` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the list.
 --- An update of the first element: `set([h, ..t], 0, x)` is `[x, ..t]`.

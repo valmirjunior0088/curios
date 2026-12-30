@@ -4,7 +4,7 @@
 //!
 //! This is the one statement. The certifier walks it to check, elaboration walks it to elaborate, and congruence walks it to compare each operand *at its own type* rather than at a flat `Type` — which is what lets proof irrelevance fire on a bound through the ordinary gate instead of through a rule about bounds.
 //!
-//! **`/sys` reads it too.** The declarations a program actually calls take each parameter's type and plicity, every bound and the result from the row of the node their body builds (`curios-prelude`'s `sys_module`), so the roster states no type of its own and has none to drift. A row is therefore what everything above it believes, and nothing spells it a second time to catch a slip in it: what a bound *means* is held by a program on each side of its edge, `curios/src/tests/numeric/domain.rs`, where a new bounded row takes a pair.
+//! **`/sys` reads it too.** Each of its declarations takes its parameters' types and plicities, its bound and its result from the row of the node its body builds (`curios-prelude-build`'s `sys_module`), so the roster states no type of its own and has none to drift. An operation that holds a proof is called by a declaration of `/std`, which states the claim by hand: one that is not the row's is a mismatch where `/std` is judged. What a bound *means* is held by a program on each side of its edge, `curios/src/tests/numeric/domain.rs`, where a new bounded row takes a pair.
 //!
 //! **Preconditions belong here.** An operation whose domain is less than its operands' types carries the proof that it is met as an operand, and a window states a start and a *count*, so its one bound is `start + count <= len`.
 //!
@@ -49,7 +49,7 @@ pub enum Produced {
 pub struct Signature {
     pub operands: Vec<Operand>,
     pub produced: Produced,
-    /// The decision the operation's bound says is `true`: the bound its last operand proves ([`Intrinsic::bound`]), or the one `ByteBelow` hands back. `None` where it states none. A checker reads the bound; what reads this states the bound in the library's own words, a declaration of `/sys` and a report.
+    /// The decision the operation's bound says is `true`: the bound its last operand proves ([`Intrinsic::bound`]), or the one `ByteBelow` hands back. `None` where it states none. A checker reads the bound; what reads this states the bound in the library's own words, as a report does.
     pub decision: Option<Term>,
 }
 
@@ -58,7 +58,10 @@ pub struct Signature {
 /// One closed function of a `Bool`, applied, so the binders it is written over are captured before `decision` is met and hold nothing of it.
 fn known(decision: Term) -> Term {
     let bool_type = || Term::intrinsic(Intrinsic::BoolType);
-    let [decided, family, value, any] = [0, 1, 2, 3].map(|index| Free::local(index, None));
+    let decided = Free::local(0, None);
+    let family = Free::local(1, Some("family"));
+    let value = Free::local(2, Some("value"));
+    let any = Free::local(3, None);
     let at = |value: Term| Term::apply(Term::free_var(&family), [value]);
     let over_bool = Term::func_type([(any, bool_type())], Term::prop());
     let stated = Term::func_type(

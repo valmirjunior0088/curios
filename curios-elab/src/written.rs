@@ -25,9 +25,9 @@ use {
     },
     curios_num::{Binary, Natural},
     curios_surface::{
-        FieldLabel, IntrinsicForm, Lowered, Method, Node, Numeral, Transient, WrittenAt,
-        WrittenField, WrittenPlace, WrittenProj, embed, intrinsic_call, intrinsic_form,
-        intrinsic_global, left_to_elaboration,
+        FieldLabel, IntrinsicForm, Lowered, Method, Node, Numeral, SyntaxRegistry, Transient,
+        WrittenAt, WrittenField, WrittenPlace, WrittenProj, embed, intrinsic_call, intrinsic_form,
+        left_to_elaboration,
     },
     std::{
         collections::{BTreeSet, HashMap},
@@ -1560,7 +1560,8 @@ fn operation_there(
     else {
         return written;
     };
-    let head = Transient::Name(intrinsic_global(context.syntax().roots.sys, &path));
+    let SyntaxRegistry { roots, bounded, .. } = context.syntax();
+    let head = Transient::Name(path.declared(roots.sys, &bounded));
     let arguments = explicits
         .into_iter()
         .map(|term| Argument {
@@ -1629,7 +1630,7 @@ fn local_root(term: &Term) -> Option<&Free> {
     }
 }
 
-/// The proof a call of the operation `intrinsic` is handed for its bound, by the place of the operand it stands for, where the operation holds one. The node holds what `/sys` makes of that proof ([`known_of_holds`](curios_surface::ProofSyntax::known_of_holds)), which no program writes; an operand that is not so made is handed as it stands.
+/// The proof a call of the operation `intrinsic` is handed for its bound, by the place of the operand it stands for, where the operation holds one. The node holds what the declaration that stands for the operation makes of that proof ([`known_of_holds`](curios_surface::ProofSyntax::known_of_holds)), which no program writes; an operand that is not so made is handed as it stands.
 pub fn handed(context: &Context, intrinsic: &Intrinsic) -> Option<(usize, Term)> {
     let known = Global::Authored(context.syntax().proof.known_of_holds.authored());
     let held = intrinsic.bound()?;

@@ -2,13 +2,13 @@
 
 use {
     crate::{
-        CoreEntry, CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, Decoration,
-        DecoratorField, DefSignature, FlatMatch, Frame, Islands, Lowered, Node, Printable,
-        ProofLiteral, Rendered, Shown, ShownOptions, Spellings, StrLit, SyntaxRegistry, TopDef,
-        TopTest, WordAt, bracketed, core_written, decoration_fields, escaped, family_declared,
-        from_core, level_spelled, named, nested, print_core_entry, print_core_item,
-        print_core_term, print_shown, print_shown_entry, print_shown_item, print_term,
-        reader_level, record_declared, signature_written, spellings_reaching, tree,
+        BoundedSyntax, CoreEntry, CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue,
+        Decoration, DecoratorField, DefSignature, FlatMatch, Frame, Islands, Lowered, Node,
+        Printable, ProofLiteral, Rendered, Shown, ShownOptions, Spellings, StrLit, SyntaxRegistry,
+        TopDef, TopTest, WordAt, bracketed, core_written, decoration_fields, escaped,
+        family_declared, from_core, level_spelled, named, nested, print_core_entry,
+        print_core_item, print_core_term, print_shown, print_shown_entry, print_shown_item,
+        print_term, reader_level, record_declared, signature_written, spellings_reaching, tree,
         universe_context_written, value, word_value,
     },
     curios_abi::StdioCodes,
@@ -67,6 +67,8 @@ struct Certified {
 pub struct Spelling {
     /// The root every intrinsic is written under, read off the registry the spelling is made with ([`RootSyntax::sys`](crate::RootSyntax)).
     sys: &'static str,
+    /// What each operation that holds a proof is called by, read off the registry as `sys` is ([`BoundedSyntax`]).
+    bounded: BoundedSyntax,
     /// The function `a != b` is a call of, read off the registry as `sys` is ([`OperatorSyntax::not`](crate::OperatorSyntax::not)).
     not: Global,
     /// axis (a) — local binders to their source-style names.
@@ -205,19 +207,21 @@ impl Spelling {
     pub fn new(syntax: &SyntaxRegistry) -> Self {
         Self::rooted(
             syntax.roots.sys,
+            syntax.bounded,
             Global::Authored(syntax.operator.not.authored()),
         )
     }
 
     /// The faithful spelling under this one's root: core's own names, nothing abbreviated, every universe shown — what a report falls back to where its reader's spelling would write two different terms alike.
     pub fn unabbreviated(&self) -> Self {
-        Self::rooted(self.sys, self.not)
+        Self::rooted(self.sys, self.bounded, self.not)
     }
 
-    /// The faithful spelling writing each intrinsic under `sys`, and a call of `not` over an equality as `!=`.
-    fn rooted(sys: &'static str, not: Global) -> Self {
+    /// The faithful spelling writing each intrinsic under `sys` or by what `bounded` calls it by, and a call of `not` over an equality as `!=`.
+    fn rooted(sys: &'static str, bounded: BoundedSyntax, not: Global) -> Self {
         Self {
             sys,
+            bounded,
             not,
             pretty: None,
             shorten: None,
@@ -243,6 +247,11 @@ impl Spelling {
     /// The root every intrinsic is written under.
     pub fn sys(&self) -> &'static str {
         self.sys
+    }
+
+    /// The declaration the operation at `path` is called by.
+    pub fn operation(&self, path: &OperationPath) -> Global {
+        path.declared(self.sys, &self.bounded)
     }
 
     /// The function `a != b` is a call of.
@@ -417,11 +426,11 @@ impl Spelling {
             .map(|(_, marks)| marks.as_slice())
     }
 
-    /// A built-in type or operation, named by the path under `/sys` a reader's spelling writes it by — a carrier's type `X` at `X/X`, an operation at its own path — spelled for the reader where one is set and the declaration reaches them, and by that path otherwise.
-    pub(crate) fn intrinsic_symbol(&self, path: &str) -> String {
-        self.read(&intrinsic_global(self.sys, path))
+    /// A built-in type or operation, named by the declaration it is called by — a carrier's type `X` at `X/X` under `/sys`, an operation by its own ([`Spelling::operation`]) — spelled for the reader where one is set and the declaration reaches them, and by its path under `/sys` otherwise.
+    pub(crate) fn intrinsic_symbol(&self, path: &OperationPath) -> String {
+        self.read(&self.operation(path))
             .flatten()
-            .unwrap_or_else(|| path.to_string())
+            .unwrap_or_else(|| path.below_sys().to_string())
     }
 
     /// The word `name` is written by where it binds: its spelling, and none for a hintless binder nothing reads, to which the rename gave no word, which is written `_`.
@@ -1233,20 +1242,92 @@ fn packed_run<T: IntrinsicOperand>(operand: &T) -> Option<Vec<LiteralEntry<T>>> 
     }
 }
 
+/// An operation of the language that holds the proof of its bound. `/sys` declares it at the bound core's table states of it, and a program calls it by the declaration that stands for it ([`BoundedSyntax`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoundedOperation {
+    NatDiv,
+    NatRem,
+    NatToByte,
+    IntDiv,
+    IntRem,
+    IntToNat,
+    FltToNat,
+    FltToInt,
+    FltOfLeBytes,
+    BytesGet,
+    BytesSlice,
+    ListGet,
+    ListSet,
+    ListSlice,
+}
+
+impl BoundedOperation {
+    /// The path its declaration stands at under `/sys`.
+    pub fn path(self) -> &'static str {
+        match self {
+            Self::NatDiv => "Nat/div",
+            Self::NatRem => "Nat/rem",
+            Self::NatToByte => "Byte/of_nat",
+            Self::IntDiv => "Int/div",
+            Self::IntRem => "Int/rem",
+            Self::IntToNat => "Int/to_nat",
+            Self::FltToNat => "Flt/to_nat",
+            Self::FltToInt => "Flt/to_int",
+            Self::FltOfLeBytes => "Flt/of_le_bytes",
+            Self::BytesGet => "Bytes/get",
+            Self::BytesSlice => "Bytes/slice",
+            Self::ListGet => "List/get",
+            Self::ListSet => "List/set",
+            Self::ListSlice => "List/slice",
+        }
+    }
+}
+
+/// The declaration an operation is called by: one of `/sys`, at a path under it, or the one that stands for an operation that holds a proof.
+#[derive(Debug, Clone)]
+pub enum OperationPath {
+    Sys(String),
+    Bounded(BoundedOperation),
+}
+
+impl From<&str> for OperationPath {
+    fn from(path: &str) -> Self {
+        Self::Sys(path.into())
+    }
+}
+
+impl OperationPath {
+    /// The path the operation's own declaration stands at under `/sys`.
+    pub fn below_sys(&self) -> &str {
+        match self {
+            Self::Sys(path) => path,
+            Self::Bounded(operation) => operation.path(),
+        }
+    }
+
+    /// The declaration a program calls, `sys` being the word `/sys` is mounted at and `bounded` the declarations that stand for the operations that hold a proof.
+    pub fn declared(&self, sys: &str, bounded: &BoundedSyntax) -> Global {
+        match self {
+            Self::Sys(path) => intrinsic_global(sys, path),
+            Self::Bounded(operation) => Global::Authored(bounded.declared(*operation).authored()),
+        }
+    }
+}
+
 /// How a reader writes an intrinsic. The one table of it ([`intrinsic_form`]): a report prints from it under what its reader writes, and the translation a report's term is printed through builds the surface form it names. It is written over either stage's term ([`IntrinsicOperand`]), so the surface printer writes `/sys`'s own declarations through that same translation.
 #[derive(Debug, Clone)]
 pub enum IntrinsicForm<T = Term> {
     /// A type former or a constant, by the path under `/sys` its declaration stands at ([`intrinsic_global`]).
     Named(&'static str),
-    /// An operation called by its path under `/sys`: the type arguments it takes under `@`, then the written ones. The proof an operation carries — a bound on an index, a nonzero divisor — is no argument here: the reader never wrote one, the operator or the elaborator inserted it, and it is erased.
+    /// An operation called by its declaration ([`OperationPath::declared`]): the type arguments it takes under `@`, then the written ones. The proof an operation carries — a bound on an index, a nonzero divisor — is no argument here: the reader never wrote one, the operator or the elaborator inserted it, and it is erased.
     Call {
-        path: String,
+        path: OperationPath,
         implicits: Vec<T>,
         explicits: Vec<T>,
     },
-    /// An operation called with the proof of its bound: its type arguments under `@`, the written ones, then the proof under `@`, where its `/sys` declaration takes it. What an operation that holds a proof is written as where its reader must write the proof too ([`intrinsic_form`]'s `states`), an operator's among them, by the function the operator stands for.
+    /// An operation called with the proof of its bound: its type arguments under `@`, the written ones, then the proof under `@`, where the declaration that stands for it takes it. What an operation that holds a proof is written as where its reader must write the proof too ([`intrinsic_form`]'s `states`), an operator's among them, by the function the operator stands for.
     Proved {
-        path: String,
+        path: OperationPath,
         implicits: Vec<T>,
         explicits: Vec<T>,
         proof: T,
@@ -1289,8 +1370,8 @@ pub fn intrinsic_global(sys: &str, path: &str) -> Global {
     Global::Authored(Qualifier::from(iter::once(sys).chain(scope.split('/'))).declaring(label))
 }
 
-/// The declaration under `/sys` that forms the carrier `head` keys on, `/sys/Nat/Nat` for `Nat`, `sys` being the word `/sys` is mounted at, read off the path its former is written at. None for a head no intrinsic former keys: a nominal one, or a tuple's shape.
-pub fn carrier_former(sys: &str, head: &HeadKey) -> Option<Global> {
+/// The declaration under `/sys` that forms the carrier `head` keys on, `/sys/Nat/Nat` for `Nat`, by the names `syntax` holds, read off the path its former is written at. None for a head no intrinsic former keys: a nominal one, or a tuple's shape.
+pub fn carrier_former(syntax: &SyntaxRegistry, head: &HeadKey) -> Option<Global> {
     let former = match head {
         HeadKey::Nat => Intrinsic::NatType,
         HeadKey::Byte => Intrinsic::ByteType,
@@ -1306,18 +1387,18 @@ pub fn carrier_former(sys: &str, head: &HeadKey) -> Option<Global> {
         HeadKey::Nominal(_) | HeadKey::TupleType(_) => return None,
     };
 
-    operation_declared(&former, sys)
+    operation_declared(&former, syntax)
 }
 
-/// The declaration under `/sys` a reader writes `operation` by, `sys` being the word `/sys` is mounted at: `/sys/Io/pure` for `IoPure`. None for one a form of the grammar writes, and for a handle, which nothing does.
+/// The declaration a reader writes `operation` by, by the names `syntax` holds: `/sys/Io/pure` for `IoPure`. None for one a form of the grammar writes, and for a handle, which nothing does.
 pub fn operation_declared<T: IntrinsicOperand>(
     operation: &Intrinsic<T>,
-    sys: &str,
+    syntax: &SyntaxRegistry,
 ) -> Option<Global> {
     match intrinsic_form(operation.clone(), |_| false) {
-        IntrinsicForm::Named(path) => Some(intrinsic_global(sys, path)),
+        IntrinsicForm::Named(path) => Some(intrinsic_global(syntax.roots.sys, path)),
         IntrinsicForm::Call { path, .. } | IntrinsicForm::Proved { path, .. } => {
-            Some(intrinsic_global(sys, &path))
+            Some(path.declared(syntax.roots.sys, &syntax.bounded))
         }
         _ => None,
     }
@@ -1365,7 +1446,7 @@ pub fn intrinsic_former<T: Clone>(
                     };
                     let path = match intrinsic_form(spelled, |_| false) {
                         IntrinsicForm::Named(path) => path.to_owned(),
-                        IntrinsicForm::Call { path, .. } => path,
+                        IntrinsicForm::Call { path, .. } => path.below_sys().to_owned(),
                         _ => unreachable!("a type former is written by its name"),
                     };
                     let (scope, label) = declared_below(&path);
@@ -1437,20 +1518,34 @@ fn operated_form<T: IntrinsicOperand>(
         },
     };
     // An operation that holds the proof of its bound, as its call: with the proof where its reader must write it, and as any other call where they need not.
-    let bounded = |path: &str, implicits: Vec<T>, explicits: Vec<T>, proof: T| match states(&proof)
-    {
-        true => IntrinsicForm::Proved {
-            path: path.into(),
-            implicits,
-            explicits,
-            proof,
-        },
-        false => IntrinsicForm::Call {
-            path: path.into(),
-            implicits,
-            explicits,
-        },
-    };
+    let bounded =
+        |operation: BoundedOperation, implicits: Vec<T>, explicits: Vec<T>, proof: T| match states(
+            &proof,
+        ) {
+            true => IntrinsicForm::Proved {
+                path: OperationPath::Bounded(operation),
+                implicits,
+                explicits,
+                proof,
+            },
+            false => IntrinsicForm::Call {
+                path: OperationPath::Bounded(operation),
+                implicits,
+                explicits,
+            },
+        };
+    // One of these that has an operator: by it where the proof is left to elaboration, and as its call otherwise.
+    let divided =
+        |symbol: &str, operation: BoundedOperation, left: T, right: T, proof: T| match operators
+            && !states(&proof)
+        {
+            true => IntrinsicForm::Infix(
+                InfixOp::from_symbol(symbol).expect("an operator's symbol"),
+                left,
+                right,
+            ),
+            false => bounded(operation, vec![], vec![left, right], proof),
+        };
 
     match intrinsic {
         Intrinsic::BoolType => IntrinsicForm::Named("Bool"),
@@ -1472,18 +1567,12 @@ fn operated_form<T: IntrinsicOperand>(
             dividend: l,
             divisor: r,
             non_zero,
-        } => match states(&non_zero) {
-            true => bounded("Nat/div", vec![], vec![l, r], non_zero),
-            false => operated("/", "Nat/div", l, r),
-        },
+        } => divided("/", BoundedOperation::NatDiv, l, r, non_zero),
         Intrinsic::NatRem {
             dividend: l,
             divisor: r,
             non_zero,
-        } => match states(&non_zero) {
-            true => bounded("Nat/rem", vec![], vec![l, r], non_zero),
-            false => operated("%", "Nat/rem", l, r),
-        },
+        } => divided("%", BoundedOperation::NatRem, l, r, non_zero),
         Intrinsic::NatLe(l, r) => match successor_of(&l).filter(|_| operators) {
             Some(below) => IntrinsicForm::Infix(InfixOp::Lt, below, r),
             None => operated("<=", "Nat/le", l, r),
@@ -1530,7 +1619,9 @@ fn operated_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![i],
         },
-        Intrinsic::NatToByte { nat, below } => bounded("Byte/of_nat", vec![], vec![nat], below),
+        Intrinsic::NatToByte { nat, below } => {
+            bounded(BoundedOperation::NatToByte, vec![], vec![nat], below)
+        }
         Intrinsic::IntType => IntrinsicForm::Named("Int"),
         Intrinsic::Int(value) => IntrinsicForm::Int(value),
         Intrinsic::IntEql(l, r) => operated("==", "Int/eql", l, r),
@@ -1541,16 +1632,13 @@ fn operated_form<T: IntrinsicOperand>(
             dividend: l,
             divisor: r,
             non_zero,
-        } => match states(&non_zero) {
-            true => bounded("Int/div", vec![], vec![l, r], non_zero),
-            false => operated("/", "Int/div", l, r),
-        },
+        } => divided("/", BoundedOperation::IntDiv, l, r, non_zero),
         // A natural, which `%` at `Int` widens: the operator spells the widening, and the remainder alone its `/sys` function.
         Intrinsic::IntRem {
             dividend: l,
             divisor: r,
             non_zero,
-        } => bounded("Int/rem", vec![], vec![l, r], non_zero),
+        } => bounded(BoundedOperation::IntRem, vec![], vec![l, r], non_zero),
         Intrinsic::IntLe(l, r) => match successor_of(&l).filter(|_| operators) {
             Some(below) => IntrinsicForm::Infix(InfixOp::Lt, below, r),
             None => operated("<=", "Int/le", l, r),
@@ -1621,7 +1709,7 @@ fn operated_form<T: IntrinsicOperand>(
             explicits: vec![i],
         },
         Intrinsic::FltRoundIntegral(whole, i) => IntrinsicForm::Call {
-            path: format!("Flt/{}", whole.label()),
+            path: OperationPath::Sys(format!("Flt/{}", whole.label())),
             implicits: vec![],
             explicits: vec![i],
         },
@@ -1633,7 +1721,7 @@ fn operated_form<T: IntrinsicOperand>(
         Intrinsic::FltOfLeBytes {
             bytes: i,
             eight_bytes,
-        } => bounded("Flt/of_le_bytes", vec![], vec![i], eight_bytes),
+        } => bounded(BoundedOperation::FltOfLeBytes, vec![], vec![i], eight_bytes),
         // `%` at `Int` is the widening of Euclid's remainder, a natural, and is written as the operator where the remainder's proof is left to elaboration: where its reader must write the proof, the widening is a call over the remainder's.
         Intrinsic::NatToInt(i) => match i.as_intrinsic() {
             Some(Intrinsic::IntRem {
@@ -1659,14 +1747,20 @@ fn operated_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![i],
         },
-        Intrinsic::IntToNat { int: i, non_neg } => bounded("Int/to_nat", vec![], vec![i], non_neg),
+        Intrinsic::IntToNat { int: i, non_neg } => {
+            bounded(BoundedOperation::IntToNat, vec![], vec![i], non_neg)
+        }
         Intrinsic::IntToFlt(i) => IntrinsicForm::Call {
             path: "Flt/of_int".into(),
             implicits: vec![],
             explicits: vec![i],
         },
-        Intrinsic::FltToNat { flt: i, non_neg } => bounded("Flt/to_nat", vec![], vec![i], non_neg),
-        Intrinsic::FltToInt { flt: i, finite } => bounded("Flt/to_int", vec![], vec![i], finite),
+        Intrinsic::FltToNat { flt: i, non_neg } => {
+            bounded(BoundedOperation::FltToNat, vec![], vec![i], non_neg)
+        }
+        Intrinsic::FltToInt { flt: i, finite } => {
+            bounded(BoundedOperation::FltToInt, vec![], vec![i], finite)
+        }
         Intrinsic::BytesType => IntrinsicForm::Named("Bytes"),
         Intrinsic::Bytes(bytes) => IntrinsicForm::Bytes(packed_atoms(&bytes)),
         Intrinsic::BytesLen(b) => IntrinsicForm::Call {
@@ -1679,13 +1773,18 @@ fn operated_form<T: IntrinsicOperand>(
             bytes: b,
             index: i,
             in_range,
-        } => bounded("Bytes/get", vec![], vec![b, i], in_range),
+        } => bounded(BoundedOperation::BytesGet, vec![], vec![b, i], in_range),
         Intrinsic::BytesSlice {
             bytes,
             start,
             length,
             within,
-        } => bounded("Bytes/slice", vec![], vec![bytes, start, length], within),
+        } => bounded(
+            BoundedOperation::BytesSlice,
+            vec![],
+            vec![bytes, start, length],
+            within,
+        ),
         // An append has no named form in the surface: `0x[..acc, b]` is how a program writes one, and so how a report does.
         Intrinsic::BytesAppend { bytes, element } => {
             // An atom appended to a run whose atoms are all written is that run and the atom, `0x[b]` over the empty one; to any other value, that value spread before it.
@@ -1724,21 +1823,36 @@ fn operated_form<T: IntrinsicOperand>(
             list,
             index,
             in_range,
-        } => bounded("List/get", vec![ty], vec![list, index], in_range),
+        } => bounded(
+            BoundedOperation::ListGet,
+            vec![ty],
+            vec![list, index],
+            in_range,
+        ),
         Intrinsic::ListSlice {
             element: ty,
             list,
             start,
             length,
             within,
-        } => bounded("List/slice", vec![ty], vec![list, start, length], within),
+        } => bounded(
+            BoundedOperation::ListSlice,
+            vec![ty],
+            vec![list, start, length],
+            within,
+        ),
         Intrinsic::ListSet {
             element: ty,
             list,
             index,
             item,
             in_range,
-        } => bounded("List/set", vec![ty], vec![list, index, item], in_range),
+        } => bounded(
+            BoundedOperation::ListSet,
+            vec![ty],
+            vec![list, index, item],
+            in_range,
+        ),
         Intrinsic::ListAppend {
             element: _,
             list,

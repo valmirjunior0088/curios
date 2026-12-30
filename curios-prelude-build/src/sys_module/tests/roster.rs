@@ -6,8 +6,8 @@ use {
     super::*,
     curios_common::Plicity,
     curios_surface::{
-        DefSignature, FuncSignature, FuncSugarParam, Match, MatchPattern, MatrixArm, Name, Pattern,
-        SYNTAX, Subterm,
+        DefSignature, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, Match, MatchPattern,
+        MatrixArm, Pattern, Slot, Subterm,
     },
 };
 
@@ -40,10 +40,10 @@ fn a_declaration_is_a_constant_or_a_function_by_what_states_it() {
 // The same of a row that is one intrinsic node: an operation is a function whatever it is handed, and a row that is a value says so, the kind of neither following from how many operands the node takes.
 #[test]
 fn an_operation_of_no_parameters_is_a_function_and_a_value_row_a_constant() {
-    let performed = operation("handle", &[], &SYNTAX, Intrinsic::HandleType)
+    let performed = operation("handle", &[], Intrinsic::HandleType)
         .into_def()
         .signature;
-    let named = constant("Handle", &SYNTAX, Intrinsic::HandleType)
+    let named = constant("Handle", Intrinsic::HandleType)
         .into_def()
         .signature;
 
@@ -86,10 +86,7 @@ fn a_telescope_lowers_to_the_function_sugar_carrying_every_plicity_mark() {
 // What `documented` attaches, read back off the declaration it built.
 #[test]
 fn a_gloss_lands_on_the_declaration_it_is_written_above() {
-    let declaration = documented(
-        &["Their sum.", "", "A second paragraph."],
-        nat_succ(&SYNTAX),
-    );
+    let declaration = documented(&["Their sum.", "", "A second paragraph."], nat_succ());
 
     let doc = declaration
         .doc
@@ -103,7 +100,6 @@ fn a_parameter_takes_the_type_of_the_operand_it_stands_as() {
     let declaration = operation(
         "shifted",
         &["count", "value"],
-        &SYNTAX,
         Intrinsic::IntShl(name("value"), name("count")),
     );
 
@@ -118,11 +114,10 @@ fn a_parameter_takes_the_type_of_the_operand_it_stands_as() {
 }
 
 #[test]
-fn a_type_and_a_proof_are_implicit_and_every_other_operand_is_written() {
+fn a_type_is_implicit_and_every_other_operand_is_written() {
     let declaration = operation(
         "get",
         &["T", "list", "index", "ok"],
-        &SYNTAX,
         Intrinsic::ListGet {
             element: name("T"),
             list: name("list"),
@@ -141,7 +136,7 @@ fn a_type_and_a_proof_are_implicit_and_every_other_operand_is_written() {
             Plicity::Implicit,
             Plicity::Explicit,
             Plicity::Explicit,
-            Plicity::Implicit
+            Plicity::Explicit
         ]
     );
 }
@@ -149,45 +144,50 @@ fn a_type_and_a_proof_are_implicit_and_every_other_operand_is_written() {
 // A former's operand is the type a reader writes, `List(Nat)`, where an operation's is the one a call leaves to be inferred.
 #[test]
 fn a_formers_type_operand_is_written() {
-    let declaration = operation("List", &["T"], &SYNTAX, Intrinsic::ListType(name("T")));
+    let declaration = operation("List", &["T"], Intrinsic::ListType(name("T")));
 
     assert_eq!(parameters(&declaration)[0].plicity, Plicity::Explicit);
     assert_eq!(declaration.output, type_());
 }
 
-// The bound is the row's own proposition over the entry's parameters: `Holds` applied to the decision, which names the divisor by the name the entry gave it.
+// The bound is the row's own, in core's function types: for any family of propositions over `Bool`, its value at the decision from its value at `true`. The decision names the divisor by the name the entry gave it, and the binders have the words the row gives them.
 #[test]
-fn a_bound_is_the_tables_proposition_over_the_parameters_it_names() {
+fn a_bound_is_the_tables_own_type_over_the_parameters_it_names() {
     let declaration = operation(
         "div",
         &["a", "b", "ok"],
-        &SYNTAX,
         Intrinsic::NatDiv {
             dividend: name("a"),
             divisor: name("b"),
             non_zero: name("ok"),
         },
     );
+    let decision = Subterm::Match(Match {
+        head: intrinsic(Intrinsic::NatEql(name("b"), nat_lit(0))),
+        arms: [true, false]
+            .map(|case| MatrixArm::of(MatchPattern::Bool(case), intrinsic(Intrinsic::Bool(!case))))
+            .into(),
+    })
+    .into();
+    let at = |decided: Term| applied(name("family"), vec![decided]);
+    let binder = |label: &str, type_: Term| FuncTypeParam {
+        plicity: Plicity::Explicit,
+        binder: Some(Slot::of((), Some(label.into()))),
+        type_,
+    };
 
+    let stated = &parameters(&declaration)[2];
+    assert_eq!(stated.plicity, Plicity::Explicit);
     assert_eq!(
-        parameters(&declaration)[2].type_,
-        applied(
-            Subterm::Name(Name::naming(&SYNTAX.proof.holds.authored())).into(),
-            vec![
-                Subterm::Match(Match {
-                    head: intrinsic(Intrinsic::NatEql(name("b"), nat_lit(0))),
-                    arms: [true, false]
-                        .map(|case| {
-                            MatrixArm::of(
-                                MatchPattern::Bool(case),
-                                intrinsic(Intrinsic::Bool(!case)),
-                            )
-                        })
-                        .into(),
-                })
-                .into()
-            ]
-        )
+        stated.type_,
+        Subterm::FuncType(FuncType {
+            params: vec![
+                binder("family", fn_over(vec![bool_()], prop())),
+                binder("value", at(intrinsic(Intrinsic::Bool(true)))),
+            ],
+            output: at(decision),
+        })
+        .into()
     );
 }
 
@@ -196,5 +196,5 @@ fn a_bound_is_the_tables_proposition_over_the_parameters_it_names() {
 fn an_operand_that_is_no_parameter_is_refused() {
     let node = Intrinsic::NatAdd(name("a"), name("stray"));
 
-    assert!(projection(&["a"], &node, &SYNTAX).is_none());
+    assert!(projection(&["a"], &node).is_none());
 }

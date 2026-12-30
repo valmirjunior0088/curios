@@ -1,7 +1,7 @@
 mod tests
 
 pub use /sys/{def Int}
-pub use /sys/Int/{div, rem, ge, or, xor, of_nat, to_nat}
+pub use /sys/Int/{ge, or, xor, of_nat}
 
 --- A difference, defined on the two forms [`view`] names, with the integers' induction over differences of two widened naturals.
 pub mod sub
@@ -80,6 +80,7 @@ mod linear
 use /std/{Nat, Bool, Str, Option, Show, Spell, Hash, Eq}
 use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
 use /std/Bool/{Holds}
+use /std/internal/{known_of_holds}
 
 --- That `a` is not zero, decided — what `/` and `%` on `Int` ask of a divisor.
 pub def NonZero(a: Int) -> Prop =>
@@ -88,6 +89,18 @@ pub def NonZero(a: Int) -> Prop =>
 --- That `a` is zero or above, decided.
 pub def NonNeg(a: Int) -> Prop =>
     Holds(a >= +0);
+
+--- `a` divided by `b`, Euclid's quotient: the one whose remainder `rem(a, b)` lies in `[0, |b|)`, which rounds down where `b` is positive and up where it is negative, under the evidence that `b` is not zero.
+pub def div(a: Int, b: Int, @ok: Holds(b != +0)) -> Int =>
+    /sys/Int/div(a, b, known_of_holds(ok));
+
+--- What `a` leaves after dividing by `b`, Euclid's remainder: a natural below `b`'s magnitude whatever either sign, under the evidence that `b` is not zero.
+pub def rem(a: Int, b: Int, @ok: Holds(b != +0)) -> Nat =>
+    /sys/Int/rem(a, b, known_of_holds(ok));
+
+--- The same number as a `Nat`, under the evidence that it is not negative.
+pub def to_nat(a: Int, @ok: Holds(+0 <= a)) -> Nat =>
+    /sys/Int/to_nat(a, known_of_holds(ok));
 
 --- An integer is a widened natural, or one below the negation of one: its two canonical forms, as the family's indices.
 ---

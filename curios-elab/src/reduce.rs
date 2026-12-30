@@ -48,7 +48,8 @@ use {
         widens_the_filter,
     },
     curios_surface::{
-        IntrinsicForm, IntrinsicOperand, Spellable, Spelling, intrinsic_form, intrinsic_global,
+        IntrinsicForm, IntrinsicOperand, Spellable, Spelling, SyntaxRegistry, intrinsic_form,
+        intrinsic_global,
     },
     curios_tracing::{profile, sample},
     std::{
@@ -2028,14 +2029,16 @@ fn stalled_unfolding(written: &Term, reduced: &Term) -> bool {
         )
 }
 
-/// Whether the report's reader writes `operation` where they stand: by the grammar's own form — an operator, a literal — or by the declaration of `/sys` a printer names it by ([`intrinsic_form`]), where some path the reader may write leads there ([`Context::reader_writes`]). A handle the host minted at run time no source spells.
+/// Whether the report's reader writes `operation` where they stand: by the grammar's own form — an operator, a literal — or by the declaration a printer names it by ([`intrinsic_form`]), where some path the reader may write leads there ([`Context::reader_writes`]). A handle the host minted at run time no source spells.
 pub fn writes_operation<T: IntrinsicOperand>(context: &Context, operation: &Intrinsic<T>) -> bool {
     match intrinsic_form(operation.clone(), |_| false) {
         IntrinsicForm::Named(path) => {
             context.reader_writes(&intrinsic_global(context.syntax().roots.sys, path))
         }
         IntrinsicForm::Call { path, .. } | IntrinsicForm::Proved { path, .. } => {
-            context.reader_writes(&intrinsic_global(context.syntax().roots.sys, &path))
+            let SyntaxRegistry { roots, bounded, .. } = context.syntax();
+
+            context.reader_writes(&path.declared(roots.sys, &bounded))
         }
         IntrinsicForm::Infix(..)
         | IntrinsicForm::Bool(_)

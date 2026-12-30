@@ -60,7 +60,7 @@ fn spellings_settled(source: &str) -> usize {
     capture.timeline().named("reduce::settle").count()
 }
 
-/// A bound a hypothesis proves costs a condition no more left out than written out: over sixteen conditions on one read joined by `&&`, the elaborator settles fewer than twice the spellings it settles where each read is handed the proof, where undoing what each proof joined settles some four times as many. At `!=`, whose form is a match, and at `<=`, which is of one kind with the bound.
+/// A bound a hypothesis proves costs a condition no more left out than written out: over sixteen conditions on one read joined by `&&`, the elaborator settles fewer than twice the spellings it settles where each read is handed the proof, where undoing what each proof joined settles some four times as many. At `!=`, whose form is a match, and at `<=`, which is of one kind with the bound. The hypothesis is spelled otherwise than the bound `List/get` states, by the function and not the operator, since two of one spelling are compared with nothing reduced.
 #[test]
 fn a_proof_from_outside_a_condition_keeps_what_it_joined() {
     for operator in ["!=", "<="] {
@@ -80,7 +80,7 @@ fn a_proof_from_outside_a_condition_keeps_what_it_joined() {
                 r#"use /std/{Io, List, Nat}
 use /std/Bool/{Holds}
 
-def _row(xs: List(Nat), i: Nat, g: Holds(i < List/length(xs)), h: Holds(i < List/length(xs)${conditions})) -> Nat => 0;
+def _row(xs: List(Nat), i: Nat, g: Holds(Nat/lt(i, List/length(xs))), h: Holds(Nat/lt(i, List/length(xs))${conditions})) -> Nat => 0;
 
 Io/pure(())
 "#,

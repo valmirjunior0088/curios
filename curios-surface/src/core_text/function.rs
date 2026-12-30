@@ -61,7 +61,7 @@ fn former_written<T: Printable, D: Rendered>(
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     match former {
-        FormerEta::Intrinsic(name) => word(frame.spelling.intrinsic_symbol(name)),
+        FormerEta::Intrinsic(name) => word(frame.spelling.intrinsic_symbol(&name.into())),
         FormerEta::Nominal(name, prefix, arity) => {
             let marks = frame.spelling.nominal_marks(&name, arity);
             let reference = T::instance(name, Universes::default());

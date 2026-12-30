@@ -16,8 +16,8 @@ def /Cut: (
         #BytesGet(
             #BytesConcat([0x[0], #BytesAppend(0x[], k), t]),
             n,
-            (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(
-                #NatLe(
+            (#{universes = {levels = [0]}} /std/internal/known_of_holds)(
+                @#NatLe(
                     #Nat(Succ(1, n)),
                     #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t]))),
                 w));

@@ -106,7 +106,7 @@ def /std/Bool/eql : (a: #BoolType, b: #BoolType) -> #BoolType =
         #{goal = #BoolType} match a | false => /std/Bool/not(b) | true => b end;
 "#;
 
-/// The step from a proof of `Holds(b)` to the bound an operation's row states of `b`, by a match on `b`, where `/sys/Bool/known_of_holds` matches on the proof: what a fixture hands an operation its proof through, as every declaration of `/sys` does. It stands over [`PROPOSITIONS`].
+/// The step from a proof of `Holds(b)` to the bound an operation's row states of `b`, by a match on `b`, where `/std/internal/known_of_holds` matches on the proof: what a fixture hands an operation its proof through, as every declaration of `/std` that stands for one does. It stands over [`PROPOSITIONS`].
 pub const KNOWN_OF_HOLDS: &str = r#"
 #{proof = true}
 def /known : (b: #BoolType, h: /sys/Bool/Holds(b)) -> (family: (any: #BoolType) -> Prop, value: family(true)) -> family(b) =

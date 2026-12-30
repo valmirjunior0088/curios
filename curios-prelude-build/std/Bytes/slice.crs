@@ -1,7 +1,10 @@
-pub use /sys/Bytes/{slice}
-
 use /std/{Bytes, Byte, Nat, Eq, prove}
 use /std/Bool/{Holds}
+use /std/internal/{known_of_holds}
+
+--- The `l` bytes from `s` on, under the evidence that they end within the length.
+pub def slice(b: Bytes, s: Nat, l: Nat, @within: Holds(s + l <= Bytes/length(b))) -> Bytes =>
+    /sys/Bytes/slice(b, s, l, known_of_holds(within));
 
 -- `slice` recurses on the run, its start and its count together, so `none`, `cons` and `skip` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the run.
 --- A window of nothing: `slice(b, s, 0)` is `0x[]`.

@@ -18,8 +18,8 @@ use {
         Field, FltLit, Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam,
         GroupItem, Guard, HeadlessArm, HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm,
         IntrinsicOperand, Label, Let, LetSignature, ListEntry, Literal, Match, MatchPattern,
-        MatchPatternField, MatrixArm, Name, NatLiteral, Nested, NumLit, Operand, Pattern,
-        PatternField, Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit,
+        MatchPatternField, MatrixArm, Name, NatLiteral, Nested, NumLit, Operand, OperationPath,
+        Pattern, PatternField, Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit,
         StructField, StructLit, StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term,
         TopCase, TopConcept, TopDef, TopForeign, TopInduct, TopItem, TopMod, TopStruct, TopTest,
         TopUse, TopWitness, Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup,
@@ -654,8 +654,8 @@ impl<D: Dialect> Writer<Term<D>, D> for Quoted {
         Some(operand)
     }
 
-    fn sys(&self, path: &str) -> Option<Term<D>> {
-        Some(Subterm::Name(Name::new(true, intrinsic_path(self.sys, path))).into())
+    fn operation(&self, path: &OperationPath) -> Option<Term<D>> {
+        Some(Subterm::Name(Name::new(true, intrinsic_path(self.sys, path.below_sys()))).into())
     }
 }
 
