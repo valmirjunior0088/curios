@@ -8,8 +8,8 @@ use {
     curios_surface::{Entrypoint, RootSource},
 };
 
-/// How often the members of the recursions of `source` are asked for a value.
-fn asked(source: &str) -> usize {
+/// How often the span `named` opens where `source` is checked, each recursion of which has a value.
+fn opened(named: &str, source: &str) -> usize {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
     // The prelude is restored once a thread, and its restore is no part of the check.
     let _ = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none());
@@ -20,7 +20,12 @@ fn asked(source: &str) -> usize {
     });
     assert!(checked.is_ok(), "each recursion has a value: {source}");
 
-    capture.timeline().named("inhabitant").count()
+    capture.timeline().named(named).count()
+}
+
+/// How often the members of the recursions of `source` are asked for a value.
+fn asked(source: &str) -> usize {
+    opened("inhabitant", source)
 }
 
 /// A ring of `count` members, each answering the next and the last alone showing a value.
@@ -80,4 +85,33 @@ Io/pure(())
         ))
     });
     assert_eq!([number, action, structure], [1, 1, 2]);
+}
+
+/// An arm of `count` actions in a monad its caller chooses, whose last answer needs what the arm's guard says, so that no value is read off it.
+fn sequence(count: usize) -> String {
+    let actions = (0..count)
+        .map(|at| fill!("let () = tick(${at})!; ", at))
+        .collect::<String>();
+
+    fill!(
+        r#"use /std/{Io, Nat}
+use /std/ops/{Monad}
+use /std/Bool/{Holds}
+
+def need(x: Nat, @ok: Holds(6 < x)) -> Nat => x;
+pub def run(@F: (Type) -> Type, use Monad(F), tick: (Nat) -> F({}), n: Nat) -> F(Nat) =>
+    match 6 < n | true => ${actions}Monad/pure(need(n)) | false => run(tick, n + 1) end;
+
+Io/pure(())
+"#,
+        actions
+    )
+}
+
+/// What follows a `!` is elaborated once, however many stand before it: an answer refused by itself is not tried again with each `!` around it.
+#[test]
+fn an_answer_refused_is_tried_once_whatever_stands_before_it() {
+    let [fewer, more] = [5, 20].map(|count| opened("inhabitant::literal", &sequence(count)));
+    assert!(0 < fewer, "a value is tried");
+    assert_eq!(fewer, more);
 }

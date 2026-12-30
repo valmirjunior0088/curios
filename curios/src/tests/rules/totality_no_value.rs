@@ -1270,6 +1270,30 @@ fn what_follows_a_bang_is_an_arm() {
     .for_no_value("/until");
 }
 
+/// An answer that names what two `!` bind is a value with both around it, where what they bind has no value of its own: `A` is the caller's.
+#[test]
+fn an_answer_that_names_what_a_bang_binds_is_tried_with_it() {
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/ops/{Monad}
+        use /std/Bool/{Holds}
+
+        struct Kept(A: Type): Type { one: A, other: A, n: Nat, @ok: Holds(0 < n) }
+        pub def until(@F: (Type) -> Type, use Monad(F), @A: Type, step: () -> F(A), n: Nat) -> F(Kept(A)) =>
+            match n == 7
+            | true => let one = step()!; let other = step()!; Monad/pure(Kept { one = one, other = other, n = 7 })
+            | false => until(step, n + 1)
+            end;
+
+        /std/print("until")
+        "#,
+        b"until",
+    )
+    .refused(&[("n = 7 })", "n = n })")])
+    .for_no_value("/until");
+}
+
 /// A function handed to any other call is an argument of it, and answers what that call makes of it: `(_) => B` is no arm of `spin`, whose value is had of `Type` itself, so nothing holds `spin` to the level of its `B`, and `used` may hand it a type that names `g`. Written as an arm, `B` holds it so.
 #[test]
 fn a_function_handed_to_a_call_is_no_arm() {

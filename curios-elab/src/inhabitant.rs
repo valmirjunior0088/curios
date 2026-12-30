@@ -116,6 +116,7 @@ pub fn inhabitant(
         asked_again: 0,
         stopped: false,
         gave_up: false,
+        refused: false,
         unmet: Vec::new(),
     };
     // The carriers the search assumes are the literal's own to bind, so none is in scope past it.
@@ -189,6 +190,8 @@ struct Search<'b> {
     stopped: bool,
     /// Whether the prover stopped short of its end on a proof asked for.
     gave_up: bool,
+    /// Whether the answer read last was typed by itself and refused, so that whatever holds it where it stands is refused with it ([`Search::answered`]).
+    refused: bool,
     /// What the arms being read bind and no value stands for, each a name an answer may not hold.
     unmet: Vec<Free>,
 }
@@ -257,6 +260,7 @@ impl Search<'_> {
         value: &Term,
         type_: &Term,
     ) -> Result<Option<Term>, Error> {
+        profile!("inhabitant::literal");
         let value = self.stating(0, value.clone());
         let mut bound = Vec::<(Plicity, Free, Term)>::new();
         for carrier in self.carriers.iter().rev() {
@@ -292,6 +296,8 @@ impl Search<'_> {
     /// What an arm of `body` answers that is a value of `type_`, the first that is one, read past a block's bindings and a lambda applied on the spot, with what each binds in scope ([`Search::under`]), under the parameters of a lambda, and in what follows a `!` ([`Search::continued`]).
     ///
     /// **An arm's answer is a value only where it is one of the parameters alone.** What the arm's guard establishes holds in the arm, so an answer typed under it and not without it is none.
+    ///
+    /// **What follows a `!` is read before the `!` is tried around it**, so an arm of many is elaborated once and not again from each. An answer typed by itself and refused is refused in whatever holds it, which is then not tried. The whole is tried where the answer was not: it names what the `!` binds, or a match stands between, whose arm may know what the answer needs.
     fn answered(
         &mut self,
         context: &mut Context,
@@ -309,6 +315,7 @@ impl Search<'_> {
                     }
                 }
                 self.unmet.truncate(around);
+                self.refused = false;
 
                 found
             }
@@ -345,6 +352,7 @@ impl Search<'_> {
                 })
             }
             _ => {
+                self.refused = false;
                 if let Subterm::Func(Func { telescope: lambda }) = &**body
                     && let Subterm::FuncType(FuncType { telescope }) =
                         &*reduce_with(context, type_)?
@@ -359,11 +367,14 @@ impl Search<'_> {
                     }
                 }
                 let answer = zonk_solved_term_metas(context, body);
-                if !self.is_barred(&answer) && self.literal(context, &answer, type_)?.is_some() {
-                    return Ok(Some(answer));
+                let follows = self.continued(context, type_, &answer)?;
+                if follows.is_some() || self.refused || self.is_barred(&answer) {
+                    return Ok(follows);
                 }
+                let fits = self.literal(context, &answer, type_)?.is_some();
+                self.refused = !fits;
 
-                self.continued(context, type_, &answer)
+                Ok(fits.then_some(answer))
             }
         })
     }
