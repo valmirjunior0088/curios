@@ -4,7 +4,7 @@ status = "fixed"
 [[witness]]
 what = "`d` proved of the package standing in for `/std`, which a later build unmounts, and put over the archived `/std`, where it states `False`"
 step = [
-    { mount = "/std", source = "std.crs" },
+    { mount = "/std", source = "std.crsc" },
     { mount = "/p", source = "p.crsc" },
     { unmount = "/std" },
     { source = "proof.crsc" },

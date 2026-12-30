@@ -1,7 +1,0 @@
--- A package standing in for the archived `/std`: its `Nat/NonZero` holds of every number, where the archived one is `Bool/Holds(n != 0)`. It is stated by no other declaration, so `NonZero` alone is another thing under either.
-pub mod Nat {
-    pub use /sys/{def Nat}
-
-    pub def NonZero(n: Nat) -> Prop =>
-        (P: Prop, p: P) -> P;
-}

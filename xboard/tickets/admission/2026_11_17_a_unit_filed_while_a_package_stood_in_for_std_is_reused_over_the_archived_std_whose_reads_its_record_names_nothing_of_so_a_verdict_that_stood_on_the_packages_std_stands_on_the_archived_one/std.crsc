@@ -1,0 +1,3 @@
+-- A package standing in for the archived `/std`: its `Nat/NonZero` holds of every number, where the archived one is `Bool/Holds(n != 0)`. It states nothing else, so `NonZero` alone is another thing under either, and it is written in Curios/Core, where it takes no universe level, as the archived one takes none.
+def /std/Nat/NonZero: (n: #NatType) -> Prop =
+    (n: #NatType) => (P: Prop, p: P) -> P;
