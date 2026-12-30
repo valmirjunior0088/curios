@@ -9,7 +9,7 @@ use {
         SyntaxName, Transient, WrittenField, WrittenProj, WrittenStruct, WrittenTuple,
     },
     curios_common::{InfixOp, recurse},
-    curios_core::{Apply, Build, Declared, Extent, Func, Global, Intrinsic, Subterm},
+    curios_core::{Build, Declared, Extent, Func, Global, Intrinsic, Subterm},
     curios_num::Binary,
     std::collections::BTreeSet,
 };
@@ -175,19 +175,10 @@ impl Lowered {
     ///
     /// The declared type must declare a type as written ([`Declared::defined`]): a sort past function-type telescopes alone. The body is then peeled through function literals, the `let`s it opens with and application spines, again structurally and without reduction or substitution. A computed head and a local one name no declaration, and an aliased universe annotation declares no type.
     pub fn direct_type_alias_target(&self, declared_type: &Lowered) -> Option<Global> {
-        fn application_head(mut term: &Lowered) -> Option<Global> {
-            loop {
-                match &**term {
-                    Node::Core(Subterm::Apply(Apply { head, .. })) => term = head,
-                    Node::Transient(Transient::Name(name)) => return Some(*name),
-                    _ => return None,
-                }
-            }
-        }
-
         matches!(Declared::defined(declared_type), Declared::Type)
-            .then(|| application_head(self.answer()))
+            .then(|| self.answer().headed())
             .flatten()
+            .map(|(name, _)| name)
     }
 
     /// Whether this alias writes whatever the declaration that heads it does: its name alone, or applied to parameters of the alias's own, each once, in any order. `Flip(A, B) => Pair(B, A)` does, and `Zero => Tag(0)` writes one.
@@ -211,23 +202,46 @@ impl Lowered {
         }
     }
 
-    /// The terms a type is written of, where this value is one: what it answers under its parameters, each arm's answer where a `match` gives it, and what the `let`s on the way hold, each read the same way. What a parameter or such a `let` is annotated with is none of them, nor what a `match` reads: who reads the type meets neither.
+    /// The declaration that heads this term, by its name alone or applied, with what it is applied to: `None` where no declaration does.
+    fn headed(&self) -> Option<(Global, Vec<&Lowered>)> {
+        let mut term = self;
+        let mut arguments = Vec::new();
+        loop {
+            match &**term {
+                Node::Core(Subterm::Apply(apply)) => {
+                    arguments.extend(apply.params());
+                    term = &apply.head;
+                }
+                Node::Transient(Transient::Name(name)) => return Some((*name, arguments)),
+                _ => return None,
+            }
+        }
+    }
+
+    /// The terms a type is written of beside the declaration that heads it, where this value is one: what it answers under its parameters, each arm's answer where a `match` gives it, and what the `let`s on the way hold, each read the same way. The declaration that heads what it answers outright is what the type stands for ([`Lowered::direct_type_alias_target`]), and what that is applied to is written; one that heads an arm is written itself. What a parameter or such a `let` is annotated with is none of them, nor what a `match` reads: who reads the type meets neither.
     pub fn written_of(&self) -> Vec<&Lowered> {
         let mut written = Vec::new();
-        let mut pending = vec![self];
-        while let Some(term) = pending.pop() {
+        // Each term, beside whether what it answers is what the whole does.
+        let mut pending = vec![(self, true)];
+        while let Some((term, outright)) = pending.pop() {
             match &**term {
                 Node::Core(Subterm::Func(Func { telescope, .. })) => {
-                    pending.push(telescope.terminal());
+                    pending.push((telescope.terminal(), outright));
                 }
                 Node::Core(Subterm::Let(block)) => {
-                    pending.push(block.tail().body());
-                    pending.extend(block.bindings().iter().map(|binding| binding.value()));
+                    pending.push((block.tail().body(), outright));
+                    let held = block.bindings().iter().map(|binding| binding.value());
+                    pending.extend(held.map(|value| (value, false)));
                 }
                 Node::Transient(Transient::Matrix(matrix)) => {
-                    pending.extend(matrix.rows().map(|row| row.body().body()));
+                    let alone = matrix.sole_row().is_some();
+                    let answers = matrix.rows().map(|row| row.body().body());
+                    pending.extend(answers.map(|answer| (answer, outright && alone)));
                 }
-                _ => written.push(term),
+                _ => match term.headed().filter(|_| outright) {
+                    Some((_, arguments)) => written.extend(arguments),
+                    None => written.push(term),
+                },
             }
         }
 

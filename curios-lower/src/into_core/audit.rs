@@ -324,13 +324,15 @@ pub fn audit_public_exposures(
                 )
             };
 
-            // An alias states the types it writes, whatever heads it and whatever its chain ends at: `Open(Tag)`, `List(Tag)`, `{Tag, Nat}`, `F(Tag)` over a parameter `F`, and `Tag` in an arm of a `match`, by itself as inside another, since which arm it is is not written. What else it names is its module's, a function that computes a proposition or a length, or a proof an argument takes: who reads the alias by its name writes none of that. The declaration that heads it is passed over: a public type may be a private one at some argument, which shows that one alone ([`Aliases::showing`]). So is a name met on the way there, which the public one is a second name for: the own name of a type that names itself. Asked of a name some reader cannot see alone, in the unit that declares it.
+            // An alias states the types it writes, whatever heads it and whatever its chain ends at: `Open(Tag)`, `List(Tag)`, `{Tag, Nat}`, `F(Tag)` over a parameter `F`, and `Tag` in an arm of a `match`, by itself as inside another, since which arm it is is not written. What else it names is its module's, a function that computes a proposition or a length, or a proof an argument takes: who reads the alias by its name writes none of that. The declaration that heads it is none of what it writes ([`Lowered::written_of`]): a public type may be a private one at some argument, which shows that one alone ([`Aliases::showing`]). So is a name met on the way there, which the public one is a second name for: the own name of a type that names itself. Asked of a name some reader cannot see alone, in the unit that declares it.
             for (position, (_, alias)) in traversed.iter().enumerate() {
                 let met = &traversed[..=position];
-                let beside_its_head = alias.dependencies.iter().flatten().filter(|name| {
-                    Some(**name) != alias.target && !met.iter().any(|(met, _)| met == *name)
-                });
-                for name in beside_its_head {
+                let stated = alias
+                    .dependencies
+                    .iter()
+                    .flatten()
+                    .filter(|name| !met.iter().any(|(met, _)| met == *name));
+                for name in stated {
                     let seen = audit_dependencies(audiences, aliases, &exposure, &item, [*name]);
                     if let Err(unseen) = seen
                         && scope.is_type(name, aliases)

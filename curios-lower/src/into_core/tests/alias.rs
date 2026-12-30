@@ -278,6 +278,27 @@ fn an_alias_of_a_type_that_names_itself_states_what_else_it_holds() {
     assert!(error.contains("names the private `Hidden`"), "{error}");
 }
 
+/// A private type that heads a public one is what that stands for, and the same type among its arguments is one it states.
+#[test]
+fn a_type_that_heads_an_alias_is_stated_where_it_is_an_argument_too() {
+    let program = |written: &str| {
+        fill!(
+            r#"
+            mod M {
+                struct Hidden(A : Type) : pub Type { value : A }
+                pub def Alias : Type = Hidden(${written});
+            }
+            Type
+            "#,
+            written
+        )
+    };
+
+    run(&program("Type"));
+    let error = run_err(&program("Hidden(Type)"));
+    assert!(error.contains("names the private `Hidden`"), "{error}");
+}
+
 /// A `let` ahead of what a type answers leaves it the alias it is: the representation it exposes is audited.
 #[test]
 fn a_type_past_a_let_is_an_alias_of_what_heads_it() {
